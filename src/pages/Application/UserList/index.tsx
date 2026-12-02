@@ -1,3 +1,4 @@
+import { UserOutlined } from '@ant-design/icons';
 import {
   type ActionType,
   type ProColumns,
@@ -6,6 +7,8 @@ import {
 import { Button, Result } from 'antd';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { statusOf } from '@/services/rehab/auth';
+import { DirectoryPane, StaffName } from '../Personnel/DirectoryPane';
+import styles from '../Personnel/DirectoryPane.module.css';
 import CreateUserDrawer from './CreateUserDrawer';
 import {
   getRoleAccess,
@@ -30,6 +33,7 @@ const columns: ProColumns<UserRow>[] = [
   {
     title: '姓名',
     dataIndex: 'full_name',
+    render: (_, row) => <StaffName name={row.full_name || row.name} />,
     search: false,
     sorter: true,
     ellipsis: true,
@@ -83,16 +87,29 @@ const columns: ProColumns<UserRow>[] = [
   },
 ];
 
-export default function UserList() {
+export type PersonnelAccountActions = {
+  onCreate?: () => void;
+  onEdit?: (user: string) => void;
+};
+
+export default function UserList({
+  initialKeyword,
+  personnelActions,
+}: {
+  initialKeyword?: string;
+  personnelActions?: PersonnelAccountActions;
+} = {}) {
   const actionRef = useRef<ActionType>(undefined);
   const [failure, setFailure] = useState<'403' | '500'>();
   const [roleAccess, setRoleAccess] = useState<RoleAccess>();
   const [roleUser, setRoleUser] = useState<string>();
+  const inPersonnel = !!personnelActions;
   const refreshRoleAccess = useCallback(() => {
+    if (inPersonnel) return;
     getRoleAccess()
       .then(setRoleAccess)
       .catch(() => setRoleAccess(undefined));
-  }, []);
+  }, [inPersonnel]);
   useEffect(refreshRoleAccess, [refreshRoleAccess]);
   if (failure) {
     return (
@@ -108,45 +125,88 @@ export default function UserList() {
     );
   }
   return (
-    <>
+    <div className={styles.workspace}>
+      <DirectoryPane
+        title="登录账号"
+        icon={<UserOutlined />}
+        detail="账号状态、用户类型与角色"
+        actions={
+          personnelActions
+            ? [
+                personnelActions.onCreate && (
+                  <Button
+                    key="add-person"
+                    type="primary"
+                    onClick={personnelActions.onCreate}
+                  >
+                    新增人员
+                  </Button>
+                ),
+              ]
+            : [
+                <CreateUserDrawer
+                  key="create-user"
+                  onCreated={() => {
+                    void actionRef.current?.reload();
+                  }}
+                />,
+              ]
+        }
+      />
       <ProTable<UserRow, UserSearch>
         actionRef={actionRef}
-        toolBarRender={() => [
-          <CreateUserDrawer
-            key="create-user"
-            onCreated={() => {
-              void actionRef.current?.reload();
-            }}
-          />,
-        ]}
+        form={{ initialValues: { keyword: initialKeyword } }}
         rowKey="name"
         columns={
-          roleAccess?.can_view
-            ? [
-                ...columns,
-                {
-                  title: '操作',
-                  key: 'role_actions',
-                  valueType: 'option',
-                  width: 140,
-                  fixed: 'right',
-                  render: (_, row) =>
-                    !roleAccess.is_administrator &&
-                    ['Administrator', 'Guest'].includes(row.name) ? null : (
-                      <Button type="link" onClick={() => setRoleUser(row.name)}>
-                        {roleAccess.can_edit &&
-                        !['Administrator', 'Guest'].includes(row.name)
-                          ? '角色与权限'
-                          : '查看角色'}
-                      </Button>
-                    ),
-                },
-              ]
-            : columns
+          personnelActions
+            ? personnelActions.onEdit
+              ? [
+                  ...columns,
+                  {
+                    title: '操作',
+                    valueType: 'option',
+                    key: 'personnel-jobs',
+                    render: (_, row) =>
+                      !['Administrator', 'Guest'].includes(row.name) && (
+                        <Button
+                          type="link"
+                          onClick={() => personnelActions.onEdit?.(row.name)}
+                        >
+                          配置康复岗位
+                        </Button>
+                      ),
+                  },
+                ]
+              : columns
+            : roleAccess?.can_view
+              ? [
+                  ...columns,
+                  {
+                    title: '操作',
+                    key: 'role_actions',
+                    valueType: 'option',
+                    width: 140,
+                    fixed: 'right',
+                    render: (_, row) =>
+                      !roleAccess.is_administrator &&
+                      ['Administrator', 'Guest'].includes(row.name) ? null : (
+                        <Button
+                          type="link"
+                          onClick={() => setRoleUser(row.name)}
+                        >
+                          {roleAccess.can_edit &&
+                          !['Administrator', 'Guest'].includes(row.name)
+                            ? '角色与权限'
+                            : '查看角色'}
+                        </Button>
+                      ),
+                  },
+                ]
+              : columns
         }
         request={getUsers}
         headerTitle="用户列表"
-        search={{ labelWidth: 'auto', defaultCollapsed: false }}
+        search={{ labelWidth: 'auto', defaultCollapsed: true }}
         pagination={{
           defaultPageSize: 20,
           pageSizeOptions: [10, 20, 50, 100],
@@ -161,14 +221,16 @@ export default function UserList() {
             window.dispatchEvent(new Event('rehab:session-expired'));
         }}
       />
-      <UserRolesDrawer
-        user={roleUser}
-        onClose={() => setRoleUser(undefined)}
-        onSaved={() => {
-          void actionRef.current?.reload();
-          refreshRoleAccess();
-        }}
-      />
-    </>
+      {!inPersonnel && (
+        <UserRolesDrawer
+          user={roleUser}
+          onClose={() => setRoleUser(undefined)}
+          onSaved={() => {
+            void actionRef.current?.reload();
+            refreshRoleAccess();
+          }}
+        />
+      )}
+    </div>
   );
 }

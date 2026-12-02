@@ -1,20 +1,26 @@
 import {
+  ApartmentOutlined,
+  PlusOutlined,
+  ToolOutlined,
+} from '@ant-design/icons';
+import {
   type EditableFormInstance,
   EditableProTable,
   type ProColumns,
 } from '@ant-design/pro-components';
-import { Button } from 'antd';
+import { Button, Empty, Space, Typography } from 'antd';
 import React, {
   forwardRef,
   useImperativeHandle,
   useRef,
   useState,
 } from 'react';
-import { type Link, links, type Relation, type RelationField } from './service';
+import { DataSection } from '../DataWorkspace';
+import { links, type Relation, type RelationField } from './service';
 
 export type RelationsHandle = { values: () => Promise<Relation[]> };
 type Props = {
-  field: RelationField;
+  field: Exclude<RelationField, 'rehab_order_items'>;
   initial: Relation[];
   editable: boolean;
   readFields: string[];
@@ -29,15 +35,9 @@ export default forwardRef<RelationsHandle, Props>(function Relations(
     initial.map((row) => ({ ...row, _key: row.name || crypto.randomUUID() })),
   );
   const tableForm = useRef<EditableFormInstance<Relation>>(undefined);
-  const options = useRef(new Map<string, Link>());
   const department = field === 'rehab_departments';
-  const orders = field === 'rehab_order_items';
-  const link = department
-    ? 'department'
-    : orders
-      ? 'order_item'
-      : 'equipment_type';
-  const label = department ? '执行科室' : orders ? '医嘱项目' : '设备类型';
+  const link = department ? 'department' : 'equipment_type';
+  const label = department ? '执行科室' : '设备类型';
   useImperativeHandle(ref, () => ({
     async values() {
       await tableForm.current?.validateFields();
@@ -52,9 +52,7 @@ export default forwardRef<RelationsHandle, Props>(function Relations(
                 company: value.company || '',
                 is_default: Number(Boolean(value.is_default)),
               }
-            : field === 'rehab_equipment_types'
-              ? { quantity: value.quantity || 1 }
-              : {}),
+            : { quantity: value.quantity || 1 }),
         };
       });
     },
@@ -111,15 +109,8 @@ export default forwardRef<RelationsHandle, Props>(function Relations(
       params: department
         ? (row: Relation) => ({ company: row.company || '' })
         : undefined,
-      request: async ({ keyWords, company }) => {
-        const values = await links(
-          link,
-          keyWords || '',
-          department ? company || '' : '',
-        );
-        for (const value of values) options.current.set(value.value, value);
-        return values;
-      },
+      request: ({ keyWords, company }) =>
+        links(link, keyWords || '', department ? company || '' : ''),
       fieldProps: {
         'aria-label': label,
         showSearch: true,
@@ -142,46 +133,6 @@ export default forwardRef<RelationsHandle, Props>(function Relations(
           },
         ]
       : []),
-    ...(orders
-      ? [
-          {
-            title: '名称',
-            key: 'item_name',
-            width: 160,
-            editable: false as const,
-            render: (_: unknown, row: Relation) =>
-              options.current.get(row.order_item || '')?.item_name ||
-              row.item_name ||
-              '—',
-          },
-          {
-            title: '医嘱类型',
-            key: 'order_term',
-            width: 100,
-            editable: false as const,
-            render: (_: unknown, row: Relation) => {
-              const term =
-                options.current.get(row.order_item || '')?.order_term ||
-                row.order_term;
-              return term === 'Long Term'
-                ? '长期'
-                : term === 'Temporary'
-                  ? '临时'
-                  : '未指定';
-            },
-          },
-          {
-            title: '默认次数',
-            key: 'default_sessions',
-            width: 100,
-            editable: false as const,
-            render: (_: unknown, row: Relation) =>
-              options.current.get(row.order_item || '')?.default_sessions ??
-              row.default_sessions ??
-              '—',
-          },
-        ]
-      : []),
     ...(department
       ? [
           {
@@ -198,64 +149,81 @@ export default forwardRef<RelationsHandle, Props>(function Relations(
       valueType: 'option',
       width: 80,
       hideInTable: !editable,
-      render: (_, row) => (
-        <Button
-          type="link"
-          danger
-          onClick={() => {
-            setRows((current) =>
-              current.filter((entry) => entry._key !== row._key),
-            );
-            onDirty();
-          }}
-        >
-          移除
-        </Button>
-      ),
     },
   ];
   return (
-    <EditableProTable<Relation>
-      rowKey="_key"
-      headerTitle={
-        orders
-          ? '可承接医嘱项目'
-          : department
-            ? '执行机构和医疗科室'
-            : '设备类型与每次所需台数'
+    <DataSection
+      title={department ? '执行机构和医疗科室' : '设备类型与每次所需台数'}
+      icon={department ? <ApartmentOutlined /> : <ToolOutlined />}
+      extra={
+        <Space wrap size="small">
+          <Typography.Text type="secondary">{rows.length} 项</Typography.Text>{' '}
+          {editable && (
+            <Button
+              icon={<PlusOutlined aria-hidden="true" />}
+              size="small"
+              type="dashed"
+              disabled={rows.length >= 100}
+              onClick={() => {
+                setRows((current) => [
+                  ...current,
+                  {
+                    _key: crypto.randomUUID(),
+                    ...(department ? { is_default: 0 } : { quantity: 1 }),
+                  },
+                ]);
+                onDirty();
+              }}
+            >
+              添加{label}
+            </Button>
+          )}
+        </Space>
       }
-      columns={columns}
-      value={rows}
-      onChange={update}
-      editableFormRef={tableForm}
-      search={false}
-      options={false}
-      scroll={{ x: orders ? 800 : department ? 620 : 360 }}
-      recordCreatorProps={false}
-      editable={{
-        type: 'multiple',
-        editableKeys: editable ? rows.map((row) => row._key) : [],
-        onValuesChange: (_, values) => update(values),
-      }}
-      toolBarRender={() =>
-        editable
-          ? [
-              <Button
-                key="add"
-                disabled={rows.length >= 100}
-                onClick={() => {
-                  setRows((current) => [
-                    ...current,
-                    { _key: crypto.randomUUID(), is_default: 0 },
-                  ]);
-                  onDirty();
-                }}
-              >
-                添加{label}
-              </Button>,
-            ]
-          : []
-      }
-    />
+    >
+      <EditableProTable<Relation>
+        rowKey="_key"
+        size="small"
+        cardProps={false}
+        locale={{
+          emptyText: (
+            <Empty
+              image={Empty.PRESENTED_IMAGE_SIMPLE}
+              description={department ? '暂无执行科室关联' : '暂未指定设备类型'}
+            />
+          ),
+        }}
+        columns={columns}
+        value={rows}
+        onChange={update}
+        editableFormRef={tableForm}
+        search={false}
+        options={false}
+        scroll={{ x: department ? 620 : 360 }}
+        recordCreatorProps={false}
+        editable={{
+          type: 'multiple',
+          actionRender: (row) => [
+            <Button
+              key="remove"
+              aria-label="移除"
+              type="link"
+              danger
+              onClick={() => {
+                setRows((current) =>
+                  current.filter((entry) => entry._key !== row._key),
+                );
+                onDirty();
+              }}
+            >
+              移除
+            </Button>,
+          ],
+          editableKeys: editable ? rows.map((row) => row._key) : [],
+          onValuesChange: (_, values) => update(values),
+        }}
+        toolBarRender={false}
+      />
+    </DataSection>
   );
 });

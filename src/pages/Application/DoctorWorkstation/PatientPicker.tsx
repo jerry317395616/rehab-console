@@ -1,7 +1,6 @@
 import {
   Alert,
   Button,
-  Col,
   Divider,
   Empty,
   Flex,
@@ -9,7 +8,6 @@ import {
   Modal,
   Pagination,
   Radio,
-  Row,
   Segmented,
   Select,
   Space,
@@ -20,9 +18,11 @@ import {
 import { type ReactNode, useCallback, useEffect, useState } from 'react';
 import { errorMessage } from '../ChargeCatalog/feedback';
 import { states } from '../PatientVisits/service';
+import styles from './PatientPicker.module.css';
 import * as S from './service';
 
 const pageSize = 5;
+const sourceLabels = { outpatient: '门诊', inpatient: '住院' };
 type Page<T> = { data: T[]; total: number };
 
 function usePickerPage<T>(load: () => Promise<Page<T>>, enabled = true) {
@@ -106,21 +106,26 @@ function PickerResults<T>({
 }
 
 export default function PatientPicker({
+  sources,
   hasDoctor,
   locked,
   onCancel,
   onConfirm,
 }: {
+  sources: S.PatientSource[];
   hasDoctor: boolean;
   locked: boolean;
   onCancel: () => void;
   onConfirm: (key: string) => Promise<void>;
 }) {
-  const [kind, setKind] = useState<S.VisitKind>('outpatient');
+  const [kind, setKind] = useState(sources[0].kind);
+  const source = sources.find((item) => item.kind === kind) || sources[0];
   const [scope, setScope] = useState<S.PatientScope>(
     hasDoctor ? 'mine' : 'authorized',
   );
-  const [view, setView] = useState<S.VisitView>('today');
+  const [view, setView] = useState<S.VisitView>(
+    source.today ? 'today' : 'current',
+  );
   const [keyword, setKeyword] = useState('');
   const [patientPage, setPatientPage] = useState(1);
   const [visitPage, setVisitPage] = useState(1);
@@ -192,7 +197,7 @@ export default function PatientPicker({
       styles={{ body: { maxHeight: '65dvh', overflowY: 'auto' } }}
       footer={(_, { CancelBtn, OkBtn }) => (
         <Flex justify="space-between" align="center" wrap gap={12}>
-          <Typography.Text type="secondary">
+          <Typography.Text type="secondary" className={styles.footerSelection}>
             {selected
               ? `已选 ${selected.patient_name} · ${selected.name}`
               : '请选择一次就诊'}
@@ -205,20 +210,30 @@ export default function PatientPicker({
       )}
     >
       <Flex wrap gap={12}>
-        <Segmented<S.VisitKind>
-          aria-label="就诊类型"
-          value={kind}
-          disabled={disabled}
-          options={[
-            { label: '门诊', value: 'outpatient' },
-            { label: '在院', value: 'inpatient' },
-          ]}
-          onChange={(value) => {
-            setKind(value);
-            setView(value === 'inpatient' ? 'current' : 'today');
-            resetSearch();
-          }}
-        />
+        {sources.length === 1 ? (
+          <Typography.Text type="secondary" style={{ alignSelf: 'center' }}>
+            当前可查询{sourceLabels[kind]}患者
+          </Typography.Text>
+        ) : (
+          <Segmented<S.VisitKind>
+            aria-label="就诊类型"
+            value={kind}
+            disabled={disabled}
+            options={sources.map((item) => ({
+              label: sourceLabels[item.kind],
+              value: item.kind,
+            }))}
+            onChange={(value) => {
+              setKind(value);
+              setView(
+                sources.find((item) => item.kind === value)?.today
+                  ? 'today'
+                  : 'current',
+              );
+              resetSearch();
+            }}
+          />
+        )}
         <Select<S.PatientScope>
           aria-label="接诊范围"
           value={scope}
@@ -239,7 +254,7 @@ export default function PatientPicker({
           disabled={disabled}
           popupMatchSelectWidth={false}
           options={[
-            ...(kind === 'outpatient'
+            ...(source.today
               ? [{ label: '今日', value: 'today' as const }]
               : []),
             {
@@ -255,8 +270,8 @@ export default function PatientPicker({
         />
       </Flex>
       <Divider />
-      <Row gutter={[24, 20]}>
-        <Col xs={24} md={9}>
+      <div className={styles.results}>
+        <section aria-label="患者清单">
           <Flex vertical gap={12}>
             <Typography.Text strong>患者</Typography.Text>
             <Input.Search
@@ -319,8 +334,8 @@ export default function PatientPicker({
               )}
             </PickerResults>
           </Flex>
-        </Col>
-        <Col xs={24} md={15}>
+        </section>
+        <section aria-label="就诊清单">
           <Flex vertical gap={12} style={{ minHeight: 280 }}>
             <Space wrap>
               <Typography.Text strong>
@@ -399,8 +414,8 @@ export default function PatientPicker({
               />
             )}
           </Flex>
-        </Col>
-      </Row>
+        </section>
+      </div>
     </Modal>
   );
 }

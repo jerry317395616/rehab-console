@@ -5,8 +5,9 @@ import {
   ProFormRadio,
   ProFormTextArea,
 } from '@ant-design/pro-components';
-import { Alert, App, Button, Form, Typography } from 'antd';
-import React, { useEffect, useRef, useState } from 'react';
+import { Alert, App, Button, Form } from 'antd';
+import { useEffect, useRef, useState } from 'react';
+import { OpsSection } from '../OpsWorkspace';
 import {
   errorMessage,
   inspectionApi,
@@ -30,6 +31,9 @@ export default function InspectionEditor({
   const [saving, setSaving] = useState(false);
   const [uncertain, setUncertain] = useState(false);
   const [attempt, setAttempt] = useState(0);
+  const pendingItem = context?.schema.find(
+    (item) => !values?.[item.key]?.result,
+  );
   const working = useRef(false);
   const dirty = useRef(false);
   const requestId = useRef('');
@@ -69,6 +73,7 @@ export default function InspectionEditor({
   }
   return (
     <DrawerForm
+      scrollToFirstError={{ block: 'center', focus: true }}
       name="equipment-inspect"
       form={form}
       title="执行设备巡检"
@@ -176,16 +181,18 @@ export default function InspectionEditor({
       )}
       {context && (
         <>
-          <ProDescriptions
-            column={1}
-            dataSource={context.plan}
-            columns={[
-              { title: '计划', dataIndex: 'plan_title' },
-              { title: '设备', dataIndex: 'resource' },
-              { title: '责任人', dataIndex: 'assigned_to' },
-              { title: '巡检依据', dataIndex: 'reference' },
-            ]}
-          />
+          <OpsSection title="本次巡检">
+            <ProDescriptions
+              column={{ xs: 1, sm: 2 }}
+              dataSource={context.plan}
+              columns={[
+                { title: '计划', dataIndex: 'plan_title' },
+                { title: '设备', dataIndex: 'resource' },
+                { title: '责任人', dataIndex: 'assigned_to' },
+                { title: '巡检依据', dataIndex: 'reference' },
+              ]}
+            />
+          </OpsSection>
           {!context.can_inspect && (
             <Alert
               type="warning"
@@ -204,11 +211,29 @@ export default function InspectionEditor({
             name="performed_at"
             label={`实际巡检时间（${context.timezone}，留空使用保存时刻）`}
           />
+          <div aria-live="polite">
+            已填写{' '}
+            {context.schema.filter((item) => values?.[item.key]?.result).length}{' '}
+            / {context.schema.length} 项检查结果
+          </div>
+          <div>
+            {pendingItem && context.can_inspect && (
+              <Button
+                size="small"
+                type="link"
+                onClick={() =>
+                  form.scrollToField(['answers', pendingItem.key, 'result'], {
+                    block: 'center',
+                    focus: true,
+                  })
+                }
+              >
+                转到未填写项
+              </Button>
+            )}
+          </div>
           {context.schema.map((item, index) => (
-            <React.Fragment key={item.key}>
-              <Typography.Paragraph strong>
-                {index + 1}. {item.label}
-              </Typography.Paragraph>
+            <OpsSection key={item.key} title={`${index + 1}. ${item.label}`}>
               <ProFormRadio.Group
                 name={['answers', item.key, 'result']}
                 label="检查结果"
@@ -232,7 +257,7 @@ export default function InspectionEditor({
                 fieldProps={{ maxLength: 1000 }}
                 disabled={!context.can_inspect || saving || uncertain}
               />
-            </React.Fragment>
+            </OpsSection>
           ))}
           <ProFormTextArea
             name="notes"

@@ -20,10 +20,9 @@ Frappe owns the session cookie. Client writes send the CSRF token from the activ
 
 ```bash
 npm ci
-npm run build
-node scripts/package-rehab-console.mjs
+npm run package:release
 ```
 
-The package script prints the output directory and creates a SHA-256 manifest alongside the assets under `rehab/public/console/`. An optional first argument selects a new output directory. Copy the assets into the compatible Rehab app as part of its release. The backend must serve the shell for `/console/*` and serve the built assets from `/assets/rehab/console/` on the same origin.
+Run the release command from a clean checkout of the frontend commit you intend to deploy. It builds the project and creates a manifest with the source commit and SHA-256 hashes under `rehab/public/console/` in the output directory. Use `npm run package:release -- <output-dir>` to select a new output directory. Install those assets into the compatible Rehab app as part of its release. The backend serves the shell for `/console/*` and the assets from `/assets/rehab/console/` on the same origin.
 
 For validation, use synthetic patient and billing data on an isolated site. Confirm that unauthenticated requests cannot read business records, and check one authorized and one unauthorized role for workflows you change.

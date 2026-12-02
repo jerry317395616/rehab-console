@@ -5,11 +5,16 @@ import {
   ProFormText,
   ProFormTextArea,
   ProFormTimePicker,
-  ProTable,
 } from '@ant-design/pro-components';
 import { Alert, App, Button, Form } from 'antd';
 import dayjs from 'dayjs';
 import { useRef, useState } from 'react';
+import {
+  OpsDetailTable,
+  OpsReview,
+  OpsReviewSteps,
+  OpsSection,
+} from '../OpsWorkspace';
 import {
   type Action,
   actions,
@@ -53,6 +58,7 @@ export default function ChangeModal({
   };
   return (
     <ModalForm
+      scrollToFirstError={{ block: 'center', focus: true }}
       name="roster-detail-change"
       title={`${actions[action]} · 预览与确认`}
       open
@@ -169,108 +175,114 @@ export default function ChangeModal({
         title={`${row.work_date} ${row.person} ${row.starts_at.slice(11, 16)}–${row.ends_at.slice(11, 16)} · ${row.projects.map((p) => p.label).join('、') || '无预约项目'}`}
         description={`时间按站点设置（${timezone}）。确认前检查人员、项目和占用；变更不自动调整患者预约或治疗任务。`}
       />
+      <OpsReviewSteps preview={Boolean(preview)} />
       {error && <Alert type="error" showIcon title={error} />}
-      {action === 'adjust' && (
-        <>
-          <ProFormTimePicker
-            name="start"
-            label="调整后开始时间"
-            fieldProps={{ format: 'HH:mm' }}
-            rules={[{ required: true }]}
-            disabled={working}
-          />
-          <ProFormTimePicker
-            name="end"
-            label="调整后结束时间"
-            fieldProps={{ format: 'HH:mm' }}
-            rules={[{ required: true }]}
-            disabled={working}
-          />
-        </>
-      )}
-      {action === 'replace' && (
-        <ProFormSelect
-          name="therapist"
-          label="接替治疗师"
-          rules={[{ required: true }]}
-          params={{ name: row.name }}
-          request={({ keyWords }) =>
-            api<Choice[]>('people', { name: row.name, keyword: keyWords || '' })
-          }
-          fieldProps={{ showSearch: true, filterOption: false }}
-          disabled={working}
-        />
-      )}
-      {action === 'swap' && (
-        <>
-          <ProFormDateRangePicker
-            name="candidate_dates"
-            label="候选班次日期范围"
-            disabled={working}
-          />
+      <OpsSection title="班次变更内容" columns={2}>
+        {action === 'adjust' && (
+          <>
+            <ProFormTimePicker
+              name="start"
+              label="调整后开始时间"
+              fieldProps={{ format: 'HH:mm' }}
+              rules={[{ required: true }]}
+              disabled={working}
+            />
+            <ProFormTimePicker
+              name="end"
+              label="调整后结束时间"
+              fieldProps={{ format: 'HH:mm' }}
+              rules={[{ required: true }]}
+              disabled={working}
+            />
+          </>
+        )}
+        {action === 'replace' && (
           <ProFormSelect
-            name="second_name"
-            label="交换的另一班次"
+            name="therapist"
+            label="接替治疗师"
             rules={[{ required: true }]}
-            params={{
-              name: row.name,
-              start: candidateStart,
-              end: candidateEnd,
-            }}
+            params={{ name: row.name }}
             request={({ keyWords }) =>
-              api<Choice[]>('swap_options', {
+              api<Choice[]>('people', {
                 name: row.name,
                 keyword: keyWords || '',
-                starts_on: candidateStart,
-                ends_on: candidateEnd,
               })
             }
-            fieldProps={{
-              showSearch: true,
-              filterOption: false,
-              onChange: (_, option) => {
-                secondVersion.current =
-                  option && !Array.isArray(option)
-                    ? String(option.modified || '')
-                    : undefined;
-              },
-            }}
+            fieldProps={{ showSearch: true, filterOption: false }}
             disabled={working}
           />
-        </>
-      )}
-      {(action === 'replace' || action === 'swap' || action === 'enable') && (
-        <ProFormText
-          name="evidence"
-          label={
-            action === 'swap'
-              ? '接替第一班次的资质核验依据'
-              : '接替或恢复的资质核验依据'
-          }
-          rules={
-            row.projects.length
-              ? [{ required: true }, { max: 140 }]
-              : [{ max: 140 }]
-          }
+        )}
+        {action === 'swap' && (
+          <>
+            <ProFormDateRangePicker
+              name="candidate_dates"
+              label="候选班次日期范围"
+              disabled={working}
+            />
+            <ProFormSelect
+              name="second_name"
+              label="交换的另一班次"
+              rules={[{ required: true }]}
+              params={{
+                name: row.name,
+                start: candidateStart,
+                end: candidateEnd,
+              }}
+              request={({ keyWords }) =>
+                api<Choice[]>('swap_options', {
+                  name: row.name,
+                  keyword: keyWords || '',
+                  starts_on: candidateStart,
+                  ends_on: candidateEnd,
+                })
+              }
+              fieldProps={{
+                showSearch: true,
+                filterOption: false,
+                onChange: (_, option) => {
+                  secondVersion.current =
+                    option && !Array.isArray(option)
+                      ? String(option.modified || '')
+                      : undefined;
+                },
+              }}
+              disabled={working}
+            />
+          </>
+        )}
+        {(action === 'replace' || action === 'swap' || action === 'enable') && (
+          <ProFormText
+            name="evidence"
+            label={
+              action === 'swap'
+                ? '接替第一班次的资质核验依据'
+                : '接替或恢复的资质核验依据'
+            }
+            rules={
+              row.projects.length
+                ? [{ required: true }, { max: 140 }]
+                : [{ max: 140 }]
+            }
+            disabled={working}
+          />
+        )}
+        {action === 'swap' && (
+          <ProFormText
+            name="second_evidence"
+            label="接替另一班次的资质核验依据"
+            rules={[{ required: true }, { max: 140 }]}
+            disabled={working}
+          />
+        )}
+        <ProFormTextArea
+          name="reason"
+          label="变更原因"
+          rules={[{ required: true }, { max: 1000 }]}
           disabled={working}
         />
-      )}
-      {action === 'swap' && (
-        <ProFormText
-          name="second_evidence"
-          label="接替另一班次的资质核验依据"
-          rules={[{ required: true }, { max: 140 }]}
-          disabled={working}
-        />
-      )}
-      <ProFormTextArea
-        name="reason"
-        label="变更原因"
-        rules={[{ required: true }, { max: 1000 }]}
-        disabled={working}
-      />
+      </OpsSection>
       {preview && (
-        <>
+        <OpsReview>
           <Alert
             type={preview.can_confirm ? 'success' : 'warning'}
             showIcon
@@ -281,7 +293,7 @@ export default function ChangeModal({
             }
             description={preview.issues.map((i) => i.message).join('；')}
           />
-          <ProTable
+          <OpsDetailTable
             rowKey="name"
             dataSource={preview.changes}
             search={false}
@@ -330,7 +342,7 @@ export default function ChangeModal({
               },
             ]}
           />
-        </>
+        </OpsReview>
       )}
     </ModalForm>
   );

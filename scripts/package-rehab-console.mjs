@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -7,6 +8,18 @@ const project = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
   '..',
 );
+const { repository } = JSON.parse(
+  await fs.readFile(path.join(project, 'package.json'), 'utf8'),
+);
+const git = (...args) =>
+  execFileSync('git', args, { cwd: project, encoding: 'utf8' }).trim();
+if (git('status', '--porcelain', '--untracked-files=no')) {
+  throw new Error('Commit tracked frontend changes before packaging a release');
+}
+const source = {
+  repository: repository.url,
+  commit: git('rev-parse', '--verify', 'HEAD'),
+};
 const output = path.resolve(
   process.argv[2] || path.join(project, '.temp', `rehab-console-${Date.now()}`),
 );
@@ -46,8 +59,14 @@ async function hashFiles(directory) {
 await hashFiles(publicRoot);
 await fs.writeFile(
   path.join(publicRoot, 'manifest.json'),
-  JSON.stringify({ scripts, styles, files }, null, 2),
+  JSON.stringify({ source, scripts, styles, files }, null, 2),
 );
 console.log(
-  JSON.stringify({ output, scripts, styles, files: Object.keys(files).length }),
+  JSON.stringify({
+    output,
+    source,
+    scripts,
+    styles,
+    files: Object.keys(files).length,
+  }),
 );

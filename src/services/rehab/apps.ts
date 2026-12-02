@@ -25,8 +25,10 @@ export type ApplicationContext = {
 
 export async function getApplication(appName: string): Promise<ApplicationContext> {
   const response = await request<{ message: ApplicationContext }>(
-    '/api/method/rehab.frontend_auth.get_application',
-    { method: 'GET', params: { app_name: appName }, skipErrorHandler: true },
+    appName === 'rehab'
+      ? '/api/method/rehab.personnel_directory.get_console_application'
+      : '/api/method/rehab.frontend_auth.get_application',
+    { method: 'GET', params: appName === 'rehab' ? undefined : { app_name: appName }, skipErrorHandler: true },
   );
   return response.message;
 }
@@ -64,5 +66,5 @@ export function safeApplicationPath(value?: string | null): string | undefined {
 
 export function filterApplications(apps: DesktopApp[], query: string) {
   const text = query.trim().toLocaleLowerCase();
-  return apps.filter(app => (app.title || app.name).toLocaleLowerCase().includes(text));
+  return apps.filter(app => [app.title, app.name].some(value => value?.toLocaleLowerCase().includes(text)));
 }

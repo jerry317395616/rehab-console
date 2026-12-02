@@ -20,6 +20,8 @@ export type ChargeItem = {
   name: string;
   modified: string;
   item_code?: string;
+  rehab_his_code?: string;
+  rehab_insurance_code?: string;
   item_name?: string;
   item_group?: string;
   stock_uom?: string;
@@ -223,8 +225,8 @@ export function getItems(
     current: params.current ?? 1,
     page_size: params.pageSize ?? 20,
     pageSize: undefined,
-    sort_field: order?.[0] || 'modified',
-    sort_order: order?.[1] || 'descend',
+    sort_field: order?.[0] || params.sort_field || 'modified',
+    sort_order: order?.[1] || params.sort_order || 'descend',
   });
 }
 export const getOrderItems = (

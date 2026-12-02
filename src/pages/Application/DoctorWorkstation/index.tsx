@@ -29,6 +29,7 @@ import {
 } from 'antd';
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { errorMessage } from '../ChargeCatalog/feedback';
+import styles from '../PatientIntake/clinical.module.css';
 import type { ScoreDetails } from '../ScaleBank/service';
 import { ScoreBreakdown } from '../ScaleBank/Trial';
 import OrderEditor from './OrderEditor';
@@ -175,7 +176,13 @@ export default function DoctorWorkstation({
         setError('');
       })
       .catch((e) => {
-        if (active) setError(errorMessage(e));
+        if (active)
+          setError(
+            errorMessage(
+              e,
+              '当前账号无法访问医生工作站。请联系管理员核对患者、就诊来源和康复医嘱的访问权限，授权后重试。',
+            ),
+          );
       });
     return () => {
       active = false;
@@ -710,6 +717,7 @@ export default function DoctorWorkstation({
       />
     );
   if (!options) return <Spin />;
+  const patientSources = options.patient_sources ?? [];
   const related = context?.visit.related;
   const recordView = recordFiltersByKind[orderKind];
   const listedOrders: ListedOrder[] = (context?.records || []).flatMap(
@@ -742,6 +750,14 @@ export default function DoctorWorkstation({
   return (
     <Space orientation="vertical" size="middle" style={{ width: '100%' }}>
       {options.notice && <Alert showIcon type="info" title={options.notice} />}
+      {!patientSources.length && (
+        <Alert
+          showIcon
+          type="warning"
+          title="当前账号没有可查询的就诊来源"
+          description="请联系管理员核对门诊接诊或住院记录及其状态字段的读取权限，授权后刷新页面。"
+        />
+      )}
       {handoffError && (
         <Alert
           showIcon
@@ -813,7 +829,7 @@ export default function DoctorWorkstation({
             <Button
               type={context ? 'default' : 'primary'}
               loading={contextLoading}
-              disabled={locked}
+              disabled={locked || !patientSources.length}
               onClick={() => setPatientPicker(true)}
             >
               {context ? '切换患者' : '选择患者'}
@@ -939,8 +955,9 @@ export default function DoctorWorkstation({
           <Empty description="选择患者及本次就诊后查看医嘱" />
         </ProCard>
       )}
-      {patientPicker && (
+      {patientPicker && patientSources.length > 0 && (
         <PatientPicker
+          sources={patientSources}
           hasDoctor={Boolean(options.doctor.length)}
           locked={locked}
           onCancel={() => setPatientPicker(false)}
@@ -1124,6 +1141,7 @@ export default function DoctorWorkstation({
         ) : null}
       </Drawer>
       <ModalForm<Record<string, unknown>>
+        scrollToFirstError={{ focus: true, block: 'center' }}
         key={`${action?.row.name}:${action?.action}`}
         title={action ? actionNames[action.action] : ''}
         open={Boolean(action)}
@@ -1184,8 +1202,13 @@ export default function DoctorWorkstation({
           }
         }}
       >
+        <div className={styles.formContext}>
+          <strong>{context?.visit.row.patient_name}</strong>
+          <span>本次就诊 {context?.visit.row.name}</span>
+        </div>
         <ProDescriptions
-          column={1}
+          size="small"
+          column={{ xs: 1, sm: 2 }}
           dataSource={action?.row}
           columns={[
             { title: '医嘱', dataIndex: 'title' },
@@ -1270,7 +1293,8 @@ export default function DoctorWorkstation({
           <Space orientation="vertical" size="middle" style={{ width: '100%' }}>
             <Alert type="info" showIcon title={preview.notice} />
             <ProDescriptions
-              column={1}
+              size="small"
+              column={{ xs: 1, sm: 2 }}
               dataSource={{
                 patient: context?.visit.row.patient_name,
                 key: context?.context.key,

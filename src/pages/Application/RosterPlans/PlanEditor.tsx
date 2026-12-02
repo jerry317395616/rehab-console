@@ -4,12 +4,12 @@ import {
   ProFormSelect,
   ProFormText,
   ProFormTextArea,
-  ProTable,
 } from '@ant-design/pro-components';
 import { Alert, App, Button, Form, Space, Tabs } from 'antd';
 import dayjs from 'dayjs';
 import { useEffect, useRef, useState } from 'react';
 import { medicalOptions } from '../DepartmentList/medicalService';
+import { OpsDetailTable, OpsSection, revealOpsField } from '../OpsWorkspace';
 import DetailDrawer from '../RosterSlots/DetailDrawer';
 import { PersonEditor, SlotEditor, TeamImport } from './RuleEditors';
 import {
@@ -39,6 +39,7 @@ export default function PlanEditor({
   onClose: () => void;
   onSaved: () => void;
 }) {
+  const [tab, setTab] = useState('basic');
   const [form] = Form.useForm();
   const company = Form.useWatch('company', form),
     department = Form.useWatch('department', form);
@@ -108,6 +109,12 @@ export default function PlanEditor({
   };
   return (
     <DrawerForm
+      scrollToFirstError={{ block: 'center', focus: true }}
+      onFinishFailed={(failure) =>
+        revealOpsField(form, failure, (field) => {
+          if (field !== 'reason') setTab('basic');
+        })
+      }
       name="roster-plan-editor"
       title={
         readOnly
@@ -167,7 +174,12 @@ export default function PlanEditor({
       onFinish={async (values) => {
         if (!editable || busy.current) return false;
         if (!people.length || !slots.length) {
-          setError('请在适用人员和每周班次中完成配置。');
+          setTab(!people.length ? 'people' : 'slots');
+          setError(
+            !people.length
+              ? '请至少添加一名适用人员。'
+              : '请至少添加一个每周班次。',
+          );
           return false;
         }
         busy.current = true;
@@ -219,6 +231,8 @@ export default function PlanEditor({
         />
       )}
       <Tabs
+        activeKey={tab}
+        onChange={setTab}
         items={[
           {
             key: 'basic',
@@ -226,39 +240,42 @@ export default function PlanEditor({
             forceRender: true,
             children: (
               <>
-                <ProFormText
-                  name="plan_title"
-                  label="计划名称"
-                  disabled={!editable}
-                  rules={[{ required: true }, { max: 140 }]}
-                />
-                <ProFormSelect
-                  name="company"
-                  label="机构"
-                  options={options.companies}
-                  disabled={existing || !editable}
-                  fieldProps={{ showSearch: true }}
-                  rules={[{ required: true }]}
-                />
-                <ProFormSelect
-                  name="department"
-                  label="医疗科室"
-                  params={{ company, current: plan?.department }}
-                  request={({ keyWords, current }) =>
-                    company
-                      ? medicalOptions(company, keyWords || '', current || '')
-                      : Promise.resolve([])
-                  }
-                  disabled={existing || !editable}
-                  fieldProps={{ showSearch: true }}
-                  rules={[{ required: true }]}
-                />
-                <ProFormDateRangePicker
-                  name="dates"
-                  label="有效日期范围"
-                  disabled={!editable}
-                  rules={[{ required: true }]}
-                />
+                <OpsSection title="计划归属与有效期" columns={2}>
+                  <ProFormText
+                    name="plan_title"
+                    label="计划名称"
+                    fieldProps={{ 'aria-label': '计划名称' }}
+                    disabled={!editable}
+                    rules={[{ required: true }, { max: 140 }]}
+                  />
+                  <ProFormSelect
+                    name="company"
+                    label="机构"
+                    options={options.companies}
+                    disabled={existing || !editable}
+                    fieldProps={{ showSearch: true }}
+                    rules={[{ required: true }]}
+                  />
+                  <ProFormSelect
+                    name="department"
+                    label="医疗科室"
+                    params={{ company, current: plan?.department }}
+                    request={({ keyWords, current }) =>
+                      company
+                        ? medicalOptions(company, keyWords || '', current || '')
+                        : Promise.resolve([])
+                    }
+                    disabled={existing || !editable}
+                    fieldProps={{ showSearch: true }}
+                    rules={[{ required: true }]}
+                  />
+                  <ProFormDateRangePicker
+                    name="dates"
+                    label="有效日期范围"
+                    disabled={!editable}
+                    rules={[{ required: true }]}
+                  />
+                </OpsSection>
               </>
             ),
           },
@@ -273,7 +290,7 @@ export default function PlanEditor({
                   showIcon
                   title="上班、值班需要逐人填写实际资质核验依据；生成时另行核验项目范围和已有资质。人员清单不会随治疗组自动变化。"
                 />
-                <ProTable<Person>
+                <OpsDetailTable<Person>
                   rowKey="therapist"
                   dataSource={people}
                   search={false}
@@ -360,7 +377,7 @@ export default function PlanEditor({
                   type="info"
                   title="同一天的班次不能重叠；支持同日分段，单个时段最多 12 小时。"
                 />
-                <ProTable<Slot>
+                <OpsDetailTable<Slot>
                   rowKey={(r) => `${r.weekday}:${r.start}:${r.end}`}
                   dataSource={slots}
                   search={false}
@@ -442,7 +459,7 @@ export default function PlanEditor({
             label: '生成记录',
             children:
               existing && plan?.can_view_generated ? (
-                <ProTable<{
+                <OpsDetailTable<{
                   name: string;
                   person: string;
                   work_date: string;
@@ -520,7 +537,7 @@ export default function PlanEditor({
             key: 'history',
             label: '操作记录',
             children: existing ? (
-              <ProTable<{
+              <OpsDetailTable<{
                 name: string;
                 creation: string;
                 actor: string;

@@ -1,3 +1,4 @@
+import { CalendarOutlined, FileSearchOutlined } from '@ant-design/icons';
 import {
   Alert,
   Button,
@@ -10,6 +11,11 @@ import {
 } from 'antd';
 import { useEffect, useRef, useState } from 'react';
 import { errorMessage } from '../ChargeCatalog/feedback';
+import {
+  ClinicalSection,
+  ClinicalTitle,
+} from '../PatientIntake/ClinicalSection';
+import styles from '../PatientIntake/clinical.module.css';
 import PatientEditor from '../PatientRegistration/PatientEditor';
 import * as P from '../PatientRegistration/service';
 import * as S from './service';
@@ -133,88 +139,111 @@ export default function VisitIntake({
   return (
     <>
       <Drawer
-        title="登记就诊"
+        title={
+          <ClinicalTitle icon={<CalendarOutlined />}>登记就诊</ClinicalTitle>
+        }
         size={screens.md ? 760 : '100%'}
         open={open && !creating}
         onClose={onClose}
       >
         <Space orientation="vertical" size="middle" style={{ width: '100%' }}>
           {!selected ? (
-            <>
-              <Input.Search
-                aria-label="查找患者"
-                placeholder="姓名、手机号或患者编号"
-                enterButton="查找患者"
-                value={keyword}
-                maxLength={120}
-                loading={loading}
-                onChange={(e) => {
-                  generation.current++;
-                  setKeyword(e.target.value);
-                  setResults(undefined);
-                  setLoading(false);
-                  setError('');
-                }}
-                onSearch={() => search()}
-              />
-              {results && (
-                <Table<P.Patient>
-                  rowKey="name"
-                  size="small"
-                  dataSource={results.data}
+            <ClinicalSection title="查找患者档案" icon={<FileSearchOutlined />}>
+              <div className={styles.workspace}>
+                <Input.Search
+                  aria-label="查找患者"
+                  placeholder="姓名、手机号或患者编号"
+                  enterButton="查找患者"
+                  value={keyword}
+                  maxLength={120}
                   loading={loading}
-                  scroll={{ x: 520 }}
-                  locale={{ emptyText: '未找到匹配的启用患者档案' }}
-                  pagination={{
-                    current: results.current,
-                    pageSize: 10,
-                    total: results.total,
-                    showSizeChanger: false,
-                    onChange: search,
+                  onChange={(e) => {
+                    generation.current++;
+                    setKeyword(e.target.value);
+                    setResults(undefined);
+                    setLoading(false);
+                    setError('');
                   }}
-                  columns={[
-                    { title: '患者姓名', dataIndex: 'patient_name' },
-                    { title: '患者编号', dataIndex: 'name' },
-                    { title: '性别', dataIndex: 'sex' },
-                    { title: '出生日期', dataIndex: 'dob' },
-                    {
-                      title: '操作',
-                      render: (_, r) => (
-                        <Button
-                          type="link"
-                          onClick={() =>
-                            choose({ value: r.name, label: r.patient_name })
-                          }
-                        >
-                          选择患者
-                        </Button>
-                      ),
-                    },
-                  ]}
+                  onSearch={() => search()}
                 />
-              )}
-              {results &&
-                allowRegistration &&
-                registrationOptions?.can_create && (
-                  <Button onClick={() => setCreating(true)}>
-                    新建患者档案
-                  </Button>
+                {results && (
+                  <Table<P.Patient>
+                    rowKey="name"
+                    size="small"
+                    dataSource={results.data}
+                    loading={loading}
+                    scroll={screens.md ? { x: 520 } : undefined}
+                    locale={{ emptyText: '未找到匹配的启用患者档案' }}
+                    pagination={{
+                      current: results.current,
+                      pageSize: 10,
+                      total: results.total,
+                      showSizeChanger: false,
+                      onChange: search,
+                    }}
+                    columns={[
+                      ...(screens.md
+                        ? [
+                            { title: '患者姓名', dataIndex: 'patient_name' },
+                            { title: '患者编号', dataIndex: 'name' },
+                            { title: '性别', dataIndex: 'sex' },
+                            { title: '出生日期', dataIndex: 'dob' },
+                          ]
+                        : [
+                            {
+                              title: '患者档案',
+                              render: (_: unknown, row: P.Patient) => (
+                                <div className={styles.rowIdentity}>
+                                  <strong>{row.patient_name}</strong>
+                                  <small>{row.name}</small>
+                                  <small>
+                                    {[row.sex, row.dob]
+                                      .filter(Boolean)
+                                      .join(' · ')}
+                                  </small>
+                                </div>
+                              ),
+                            },
+                          ]),
+                      {
+                        title: '操作',
+                        render: (_, r) => (
+                          <Button
+                            type="link"
+                            onClick={() =>
+                              choose({ value: r.name, label: r.patient_name })
+                            }
+                          >
+                            选择患者
+                          </Button>
+                        ),
+                      },
+                    ]}
+                  />
                 )}
-              {results && allowRegistration && optionsError && (
-                <Alert
-                  type="warning"
-                  title={optionsError}
-                  action={
-                    <Button onClick={() => setRetryOptions((v) => v + 1)}>
-                      重新读取建档权限
+                {results &&
+                  allowRegistration &&
+                  registrationOptions?.can_create && (
+                    <Button onClick={() => setCreating(true)}>
+                      新建患者档案
                     </Button>
-                  }
-                />
-              )}
-            </>
+                  )}
+                {results && allowRegistration && optionsError && (
+                  <Alert
+                    type="warning"
+                    title={optionsError}
+                    action={
+                      <Button onClick={() => setRetryOptions((v) => v + 1)}>
+                        重新读取建档权限
+                      </Button>
+                    }
+                  />
+                )}
+              </div>
+            </ClinicalSection>
           ) : (
             <>
-              <Space wrap>
+              <div className={styles.formContext}>
                 <Typography.Text strong>{selected.label}</Typography.Text>
                 {selected.label !== selected.value && (
                   <Typography.Text>{selected.value}</Typography.Text>
@@ -233,7 +262,7 @@ export default function VisitIntake({
                     更换患者
                   </Button>
                 )}
-              </Space>
+              </div>
               {loading && (
                 <Typography.Text>
                   正在查询该患者当日的进行中门诊…

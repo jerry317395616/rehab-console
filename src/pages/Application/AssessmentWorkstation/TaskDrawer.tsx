@@ -1,4 +1,10 @@
 import {
+  AuditOutlined,
+  FormOutlined,
+  ProfileOutlined,
+  ReadOutlined,
+} from '@ant-design/icons';
+import {
   Alert,
   Button,
   Drawer,
@@ -7,13 +13,20 @@ import {
   InputNumber,
   Modal,
   Popconfirm,
+  Progress,
   Select,
   Space,
   Spin,
+  Tag,
   Typography,
 } from 'antd';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { errorMessage } from '../ChargeCatalog/feedback';
+import {
+  ClinicalSection,
+  ClinicalTitle,
+} from '../PatientIntake/ClinicalSection';
+import styles from '../PatientIntake/clinical.module.css';
 import * as S from './service';
 
 export default function TaskDrawer({
@@ -83,7 +96,7 @@ export default function TaskDrawer({
     <Drawer
       open
       size="min(820px, 100vw)"
-      title="患者评估"
+      title={<ClinicalTitle icon={<AuditOutlined />}>患者评估</ClinicalTitle>}
       onClose={() => leave(close)}
       keyboard={!busy}
       extra={
@@ -141,6 +154,7 @@ function AssessmentForm({
   completed,
 }: FormProps) {
   const { task, capabilities, identity } = data;
+  const fieldPrefix = useId();
   const [scores, setScores] = useState(() => S.initialScores(task.responses));
   const [assessed, setAssessed] = useState(task.assessed_at || '');
   const [conclusion, setConclusion] = useState(task.conclusion || '');
@@ -205,6 +219,19 @@ function AssessmentForm({
   const ready = advanced
     ? rule?.ready
     : answers.length > 0 && answers.every((row) => row.answered);
+  const activeCount = rule?.active ?? task.responses.length;
+  const answeredCount =
+    rule?.answered ?? answers.filter((row) => row.answered).length;
+  const missing = advanced
+    ? rule?.trace.find((row) => row.required && row.state === 'Unanswered')?.idx
+    : answers.find((row) => !row.answered)?.idx;
+  function focusField(field: string) {
+    requestAnimationFrame(() => {
+      const element = document.getElementById(`${fieldPrefix}-${field}`);
+      element?.scrollIntoView({ block: 'center' });
+      element?.focus({ preventScroll: true });
+    });
+  }
   const locked = !editable || busy;
   const mark = () => {
     setDirty(true);
@@ -217,6 +244,9 @@ function AssessmentForm({
       (!capabilities.can_submit || !ready || !assessed || !conclusion.trim())
     ) {
       setError('请完成量表要求的作答，并填写实际评估时间和评估结论。');
+      if (missing != null) focusField(String(missing));
+      else if (!assessed) focusField('time');
+      else if (!conclusion.trim()) focusField('conclusion');
       return;
     }
     pending.current = true;
@@ -240,148 +270,201 @@ function AssessmentForm({
     }
   };
   return (
-    <Space orientation="vertical" size="middle" style={{ width: '100%' }}>
-      <Typography.Title level={4}>
-        {identity.patient_name} · {task.assessment_template}
-      </Typography.Title>
-      <Space wrap>
-        <span>患者编号 {identity.name}</span>
-        <span>
-          {identity.scope_label} {identity.episode?.name}
-        </span>
-        <span>{S.stages[task.stage] || task.stage}</span>
-        <span>{S.statuses[task.status] || task.status}</span>
-      </Space>
+    <div className={styles.workspace}>
+      <ClinicalSection
+        title={identity.patient_name}
+        icon={<ProfileOutlined />}
+        extra={
+          <Tag color={editable ? 'processing' : 'default'}>
+            {S.statuses[task.status] || task.status}
+          </Tag>
+        }
+      >
+        <Space wrap>
+          <span>患者编号 {identity.name}</span>
+          <span>
+            {identity.scope_label} {identity.episode?.name}
+          </span>
+          <Tag>{S.stages[task.stage] || task.stage}</Tag>
+        </Space>
+      </ClinicalSection>
       {error && <Alert showIcon type="error" title={error} />}
       {ruleError && <Alert showIcon type="error" title={ruleError} />}
-      <Form layout="vertical" disabled={locked}>
-        {task.responses.map((question) => {
-          const trace = rule?.trace.find((row) => row.idx === question.idx);
-          const skipped = trace?.state === 'Skipped';
-          const options = S.scoreOptions(question);
-          const label = `${question.idx}. ${question.parameter}`;
-          const update = (value: number | null | undefined) => {
-            setScores((previous) => ({
-              ...previous,
-              [question.idx]: value ?? null,
-            }));
-            mark();
-          };
-          return (
-            <Form.Item
-              key={question.idx}
-              label={label}
-              required={editable && (advanced ? trace?.required : true)}
-              extra={question.description}
-            >
-              {skipped ? (
-                <Typography.Text type="secondary">
-                  按量表规则跳过
-                </Typography.Text>
-              ) : options.length ? (
-                <Select
-                  aria-label={label}
-                  placeholder="选择评分"
-                  value={scores[question.idx] ?? undefined}
-                  options={options}
-                  allowClear
-                  onChange={update}
-                />
-              ) : (
-                <InputNumber
-                  aria-label={label}
-                  placeholder={`${question.minimum_score}～${question.maximum_score} 分`}
-                  value={scores[question.idx]}
-                  min={question.minimum_score}
-                  max={question.maximum_score}
-                  precision={0}
-                  style={{ width: '100%' }}
-                  onChange={update}
-                />
-              )}
-            </Form.Item>
-          );
-        })}
-        <Form.Item
-          label={`实际评估时间（${data.timezone}）`}
-          required={editable}
+      <Form layout="vertical" disabled={locked} className={styles.workspace}>
+        <ClinicalSection
+          title={task.assessment_template}
+          icon={<ReadOutlined />}
+          extra={
+            <Typography.Text type="secondary">
+              {task.responses.length} 道题
+            </Typography.Text>
+          }
         >
-          <Input
-            aria-label="实际评估时间"
-            type="datetime-local"
-            step={1}
-            value={assessed.slice(0, 19).replace(' ', 'T')}
-            onChange={(e) => {
-              setAssessed(e.target.value.replace('T', ' '));
-              mark();
-            }}
-          />
-        </Form.Item>
-        <Form.Item label="评估结论" required={editable}>
-          <Input.TextArea
-            aria-label="评估结论"
-            autoSize
-            value={conclusion}
-            onChange={(e) => {
-              setConclusion(e.target.value);
-              mark();
-            }}
-          />
-        </Form.Item>
-        <Form.Item label="康复建议">
-          <Input.TextArea
-            aria-label="康复建议"
-            autoSize
-            value={recommendations}
-            onChange={(e) => {
-              setRecommendations(e.target.value);
-              mark();
-            }}
-          />
-        </Form.Item>
-      </Form>
-      <Space wrap>
-        <strong>
-          {editable ? '当前得分' : '评估得分'} {score ?? '—'}
-        </strong>
-        {rule?.grades?.total?.label}
-        {rule?.norm?.status === 'Matched' && (
-          <span>标准分 {rule.norm.value}</span>
-        )}
-        {rule?.dimensions.map((row) => (
-          <span key={row.label}>
-            {row.label} {row.score}
-          </span>
-        ))}
-        {editable && advanced && !rule && !ruleError && <Spin size="small" />}
-      </Space>
-      {editable && (
-        <Space>
-          <Button
-            disabled={!dirty || busy || (advanced && !rule)}
-            onClick={() => save(false)}
-          >
-            保存草稿
-          </Button>
-          {capabilities.can_submit && (
-            <Popconfirm
-              title="提交并归档本次评估？"
-              description="提交后评分与结论将锁定。"
-              okText="确认提交"
-              cancelText="继续填写"
-              onConfirm={() => save(true)}
-            >
-              <Button
-                type="primary"
-                loading={busy}
-                disabled={advanced && !rule}
-              >
-                提交评估
-              </Button>
-            </Popconfirm>
+          {editable && (!advanced || rule) && (
+            <div className={styles.scoreProgress}>
+              <div>
+                <strong>
+                  已作答 {answeredCount} / {activeCount}
+                </strong>
+                {missing != null && (
+                  <Button
+                    type="link"
+                    size="small"
+                    onClick={() => focusField(String(missing))}
+                  >
+                    定位未答必填题
+                  </Button>
+                )}
+              </div>
+              <Progress
+                percent={
+                  activeCount
+                    ? Math.round((answeredCount / activeCount) * 100)
+                    : 0
+                }
+                size="small"
+                showInfo={false}
+              />
+            </div>
           )}
+          {task.responses.map((question) => {
+            const trace = rule?.trace.find((row) => row.idx === question.idx);
+            const skipped = trace?.state === 'Skipped';
+            const options = S.scoreOptions(question);
+            const label = `${question.idx}. ${question.parameter}`;
+            const update = (value: number | null | undefined) => {
+              setScores((previous) => ({
+                ...previous,
+                [question.idx]: value ?? null,
+              }));
+              mark();
+            };
+            return (
+              <div key={question.idx} className={styles.questionRow}>
+                <Form.Item
+                  htmlFor={`${fieldPrefix}-${question.idx}`}
+                  label={label}
+                  required={editable && (advanced ? trace?.required : true)}
+                  extra={question.description}
+                >
+                  {skipped ? (
+                    <Typography.Text type="secondary">
+                      按量表规则跳过
+                    </Typography.Text>
+                  ) : options.length ? (
+                    <Select
+                      id={`${fieldPrefix}-${question.idx}`}
+                      aria-label={label}
+                      placeholder="选择评分"
+                      value={scores[question.idx] ?? undefined}
+                      options={options}
+                      allowClear
+                      onChange={update}
+                    />
+                  ) : (
+                    <InputNumber
+                      id={`${fieldPrefix}-${question.idx}`}
+                      aria-label={label}
+                      placeholder={`${question.minimum_score}～${question.maximum_score} 分`}
+                      value={scores[question.idx]}
+                      min={question.minimum_score}
+                      max={question.maximum_score}
+                      precision={0}
+                      style={{ width: '100%' }}
+                      onChange={update}
+                    />
+                  )}
+                </Form.Item>
+              </div>
+            );
+          })}
+        </ClinicalSection>
+        <ClinicalSection title="评估记录" icon={<FormOutlined />}>
+          <Form.Item
+            label={`实际评估时间（${data.timezone}）`}
+            required={editable}
+          >
+            <Input
+              id={`${fieldPrefix}-time`}
+              aria-label="实际评估时间"
+              type="datetime-local"
+              step={1}
+              value={assessed.slice(0, 19).replace(' ', 'T')}
+              onChange={(e) => {
+                setAssessed(e.target.value.replace('T', ' '));
+                mark();
+              }}
+            />
+          </Form.Item>
+          <Form.Item label="评估结论" required={editable}>
+            <Input.TextArea
+              id={`${fieldPrefix}-conclusion`}
+              aria-label="评估结论"
+              autoSize={{ minRows: 3, maxRows: 9 }}
+              value={conclusion}
+              onChange={(e) => {
+                setConclusion(e.target.value);
+                mark();
+              }}
+            />
+          </Form.Item>
+          <Form.Item label="康复建议">
+            <Input.TextArea
+              aria-label="康复建议"
+              autoSize
+              value={recommendations}
+              onChange={(e) => {
+                setRecommendations(e.target.value);
+                mark();
+              }}
+            />
+          </Form.Item>
+        </ClinicalSection>
+      </Form>
+      <div className={styles.footer}>
+        <Space wrap>
+          <strong>
+            {editable ? '当前得分' : '评估得分'} {score ?? '—'}
+          </strong>
+          {rule?.grades?.total?.label}
+          {rule?.norm?.status === 'Matched' && (
+            <span>标准分 {rule.norm.value}</span>
+          )}
+          {rule?.dimensions.map((row) => (
+            <span key={row.label}>
+              {row.label} {row.score}
+            </span>
+          ))}
+          {editable && advanced && !rule && !ruleError && <Spin size="small" />}
         </Space>
-      )}
-    </Space>
+        {editable && (
+          <Space>
+            <Button
+              disabled={!dirty || busy || (advanced && !rule)}
+              onClick={() => save(false)}
+            >
+              保存草稿
+            </Button>
+            {capabilities.can_submit && (
+              <Popconfirm
+                title="提交并归档本次评估？"
+                description="提交后评分与结论将锁定。"
+                okText="确认提交"
+                cancelText="继续填写"
+                onConfirm={() => save(true)}
+              >
+                <Button
+                  type="primary"
+                  loading={busy}
+                  disabled={advanced && !rule}
+                >
+                  提交评估
+                </Button>
+              </Popconfirm>
+            )}
+          </Space>
+        )}
+      </div>
+    </div>
   );
 }

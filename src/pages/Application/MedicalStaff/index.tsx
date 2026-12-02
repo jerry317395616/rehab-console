@@ -1,15 +1,32 @@
-import { PlusOutlined } from '@ant-design/icons';
+import { MedicineBoxOutlined, PlusOutlined } from '@ant-design/icons';
 import {
   type ActionType,
   DrawerForm,
+  ProCard,
+  ProFormRadio,
   ProFormSelect,
   ProFormText,
   ProTable,
 } from '@ant-design/pro-components';
 import { Link } from '@umijs/max';
-import { Alert, App, Button, Descriptions, Form, Space, Tabs } from 'antd';
+import {
+  Alert,
+  App,
+  Button,
+  Descriptions,
+  Form,
+  Grid,
+  Space,
+  Tabs,
+} from 'antd';
 import { useRef, useState } from 'react';
 import { errorMessage } from '../ChargeCatalog/feedback';
+import {
+  DirectoryPane,
+  StaffName,
+  staffColumns,
+} from '../Personnel/DirectoryPane';
+import styles from '../Personnel/DirectoryPane.module.css';
 import {
   type Counts,
   detail,
@@ -49,9 +66,12 @@ type Entry = Awaited<ReturnType<typeof detail>>;
 
 export default function MedicalStaff({
   links,
+  initialKeyword,
 }: {
   links: Record<string, string>;
+  initialKeyword?: string;
 }) {
+  const wide = Grid.useBreakpoint().md;
   const { message, modal } = App.useApp();
   const action = useRef<ActionType>(undefined);
   const working = useRef(false);
@@ -61,6 +81,7 @@ export default function MedicalStaff({
   const [rights, setRights] = useState<Rights>();
   const [entry, setEntry] = useState<Entry>();
   const [open, setOpen] = useState(false);
+  const [editorTab, setEditorTab] = useState('base');
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
   const [counts, setCounts] = useState<Counts>();
@@ -96,6 +117,7 @@ export default function MedicalStaff({
       setCounts(undefined);
       setRelationsError(undefined);
       dirty.current = false;
+      setEditorTab('base');
       setOpen(true);
     } catch (reason) {
       message.error(errorMessage(reason));
@@ -164,13 +186,39 @@ export default function MedicalStaff({
   }
 
   return (
-    <>
+    <div className={styles.workspace}>
+      <DirectoryPane
+        icon={<MedicineBoxOutlined />}
+        title="医务人员档案"
+        detail="执业身份、服务机构与科室"
+        actions={
+          rights?.can_create && (
+            <Button
+              key="new"
+              type="primary"
+              icon={<PlusOutlined />}
+              disabled={busy}
+              onClick={() => openEditor()}
+            >
+              新增医务人员
+            </Button>
+          )
+        }
+      />
       {error && !open && <Alert type="error" showIcon title={error} />}
       <ProTable<Person>
+        headerTitle="档案清单"
+        search={{ labelWidth: 'auto', defaultCollapsed: true }}
+        className={styles.records}
         actionRef={action}
+        form={{ initialValues: { name: initialKeyword } }}
         rowKey="name"
         scroll={{ x: 1040 }}
-        pagination={{ defaultPageSize: 20 }}
+        pagination={{
+          defaultPageSize: 20,
+          showSizeChanger: Boolean(wide),
+          showTotal: (total) => `共 ${total} 条`,
+        }}
         request={async ({
           current,
           pageSize,
@@ -196,11 +244,13 @@ export default function MedicalStaff({
           return result;
         }}
         onRequestError={(reason) => setError(errorMessage(reason))}
-        columns={[
+        columns={staffColumns<Person>([
           {
             title: '姓名',
             dataIndex: 'name',
-            render: (_, row) => row.practitioner_name || row.name,
+            render: (_, row) => (
+              <StaffName name={row.practitioner_name || row.name} />
+            ),
           },
           {
             title: '工号',
@@ -269,25 +319,22 @@ export default function MedicalStaff({
                 ),
             ],
           },
-        ]}
-        toolBarRender={() =>
-          rights?.can_create
-            ? [
-                <Button
-                  key="new"
-                  type="primary"
-                  icon={<PlusOutlined />}
-                  disabled={busy}
-                  onClick={() => openEditor()}
-                >
-                  新增医务人员
-                </Button>,
-              ]
-            : []
-        }
+        ])}
       />
       <DrawerForm<Person>
         name="medical-staff-editor"
+        onFinishFailed={({ errorFields }) => {
+          const name = errorFields[0]?.name;
+          if (!name) return;
+          setEditorTab(
+            ['user_id', 'employee'].includes(String(name[0]))
+              ? 'identity'
+              : 'base',
+          );
+          requestAnimationFrame(() =>
+            form.scrollToField(name, { block: 'center', focus: true }),
+          );
+        }}
         form={form}
         title={
           entry
@@ -299,7 +346,7 @@ export default function MedicalStaff({
           if (!value) close();
         }}
         drawerProps={{
-          size: 'large',
+          size: wide ? 720 : '100%',
           destroyOnHidden: true,
           closable: !busy,
           keyboard: !busy,
@@ -359,7 +406,9 @@ export default function MedicalStaff({
         {error && <Alert type="error" showIcon title={error} />}
         <Tabs
           key={entry?.doc.name || 'new'}
+          activeKey={editorTab}
           onChange={async (key) => {
+            setEditorTab(key);
             if (key !== 'relations' || !entry || counts) return;
             setRelationsError(undefined);
             try {
@@ -373,73 +422,77 @@ export default function MedicalStaff({
               key: 'base',
               label: '基本资料',
               children: (
-                <>
-                  {has('first_name') && (
-                    <ProFormText
-                      label="姓名"
-                      name="first_name"
-                      readonly={!canWrite('first_name')}
-                      rules={[
-                        {
-                          required: true,
-                          whitespace: true,
-                          message: '请输入姓名',
-                        },
-                      ]}
-                    />
-                  )}
-                  {entry?.doc.last_name && (
-                    <ProFormText
-                      label="姓氏补充"
-                      name="last_name"
-                      readonly={!canWrite('last_name')}
-                    />
-                  )}
-                  {has(kindField) && (
-                    <ProFormSelect
-                      label="人员类别"
-                      name={kindField}
-                      valueEnum={kinds}
-                      readonly={!canWrite(kindField)}
-                      rules={[{ required: true, message: '请选择人员类别' }]}
-                    />
-                  )}
-                  {has(companyField) && (
-                    <ProFormSelect
-                      label="服务机构"
-                      name={companyField}
-                      request={({ keyWords }) =>
-                        options(companyField, keyWords)
-                      }
-                      readonly={
-                        !canWrite(companyField) ||
-                        Boolean(
-                          entry?.doc.employee && entry.doc.rehab_staff_company,
-                        )
-                      }
-                      rules={[{ required: true, message: '请选择机构' }]}
-                    />
-                  )}
-                  {has('department') && (
-                    <ProFormSelect
-                      label="医疗科室"
-                      name="department"
-                      params={{ company }}
-                      request={({ keyWords, company: selected }) =>
-                        options('department', keyWords, selected)
-                      }
-                      readonly={!canWrite('department')}
-                      rules={[{ required: true, message: '请选择医疗科室' }]}
-                    />
-                  )}
-                  {has('rehab_staff_post') && (
-                    <ProFormText
-                      label="院内岗位"
-                      name="rehab_staff_post"
-                      readonly={!canWrite('rehab_staff_post')}
-                    />
-                  )}
-                </>
+                <ProCard className={styles.panel}>
+                  <div className={styles.grid}>
+                    {has('first_name') && (
+                      <ProFormText
+                        label="姓名"
+                        name="first_name"
+                        readonly={!canWrite('first_name')}
+                        rules={[
+                          {
+                            required: true,
+                            whitespace: true,
+                            message: '请输入姓名',
+                          },
+                        ]}
+                      />
+                    )}
+                    {entry?.doc.last_name && (
+                      <ProFormText
+                        label="姓氏补充"
+                        name="last_name"
+                        readonly={!canWrite('last_name')}
+                      />
+                    )}
+                    {has(kindField) && (
+                      <ProFormRadio.Group
+                        radioType="button"
+                        label="人员类别"
+                        name={kindField}
+                        valueEnum={kinds}
+                        readonly={!canWrite(kindField)}
+                        rules={[{ required: true, message: '请选择人员类别' }]}
+                      />
+                    )}
+                    {has(companyField) && (
+                      <ProFormSelect
+                        label="服务机构"
+                        name={companyField}
+                        request={({ keyWords }) =>
+                          options(companyField, keyWords)
+                        }
+                        readonly={
+                          !canWrite(companyField) ||
+                          Boolean(
+                            entry?.doc.employee &&
+                              entry.doc.rehab_staff_company,
+                          )
+                        }
+                        rules={[{ required: true, message: '请选择机构' }]}
+                      />
+                    )}
+                    {has('department') && (
+                      <ProFormSelect
+                        label="医疗科室"
+                        name="department"
+                        params={{ company }}
+                        request={({ keyWords, company: selected }) =>
+                          options('department', keyWords, selected)
+                        }
+                        readonly={!canWrite('department')}
+                        rules={[{ required: true, message: '请选择医疗科室' }]}
+                      />
+                    )}
+                    {has('rehab_staff_post') && (
+                      <ProFormText
+                        label="院内岗位"
+                        name="rehab_staff_post"
+                        readonly={!canWrite('rehab_staff_post')}
+                      />
+                    )}
+                  </div>
+                </ProCard>
               ),
             },
             {
@@ -447,64 +500,66 @@ export default function MedicalStaff({
               label: '账号与人事',
               forceRender: true,
               children: (
-                <>
-                  {has('user_id') && (
-                    <ProFormSelect
-                      name="user_id"
-                      label="登录账号"
-                      readonly={
-                        !canWrite('user_id') ||
-                        !base?.can_select_user ||
-                        Boolean(entry?.doc.user_id)
-                      }
-                      request={({ keyWords }) => options('user_id', keyWords)}
-                      fieldProps={{ showSearch: { filterOption: false } }}
-                      extra="选择已有个人账号。角色和登录权限在用户管理维护。"
-                    />
-                  )}
-                  {has('employee') && (
-                    <ProFormSelect
-                      name="employee"
-                      label="人事档案"
-                      readonly={
-                        !canWrite('employee') ||
-                        !base?.can_select_employee ||
-                        Boolean(entry?.doc.employee)
-                      }
-                      params={{ company }}
-                      request={({ keyWords, company: selected }) =>
-                        options('employee', keyWords, selected)
-                      }
-                      fieldProps={{
-                        showSearch: { filterOption: false },
-                        disabled: !company && !entry?.doc.employee,
-                      }}
-                      extra="先选择服务机构，再选择该机构的在职员工。"
-                    />
-                  )}
-                  {entry?.doc.employee && (
-                    <Descriptions
-                      column={1}
-                      items={[
-                        {
-                          key: 'code',
-                          label: '工号',
-                          children: entry.doc.employee_number || '—',
-                        },
-                        {
-                          key: 'org',
-                          label: '组织部门',
-                          children: entry.doc.organization_department || '—',
-                        },
-                        {
-                          key: 'post',
-                          label: '人事岗位',
-                          children: entry.doc.designation || '—',
-                        },
-                      ]}
-                    />
-                  )}
-                </>
+                <ProCard className={styles.panel}>
+                  <div className={styles.grid}>
+                    {has('user_id') && (
+                      <ProFormSelect
+                        name="user_id"
+                        label="登录账号"
+                        readonly={
+                          !canWrite('user_id') ||
+                          !base?.can_select_user ||
+                          Boolean(entry?.doc.user_id)
+                        }
+                        request={({ keyWords }) => options('user_id', keyWords)}
+                        fieldProps={{ showSearch: { filterOption: false } }}
+                        extra="选择已有个人账号。角色和登录权限在用户管理维护。"
+                      />
+                    )}
+                    {has('employee') && (
+                      <ProFormSelect
+                        name="employee"
+                        label="人事档案"
+                        readonly={
+                          !canWrite('employee') ||
+                          !base?.can_select_employee ||
+                          Boolean(entry?.doc.employee)
+                        }
+                        params={{ company }}
+                        request={({ keyWords, company: selected }) =>
+                          options('employee', keyWords, selected)
+                        }
+                        fieldProps={{
+                          showSearch: { filterOption: false },
+                          disabled: !company && !entry?.doc.employee,
+                        }}
+                        extra="先选择服务机构，再选择该机构的在职员工。"
+                      />
+                    )}
+                    {entry?.doc.employee && (
+                      <Descriptions
+                        column={1}
+                        items={[
+                          {
+                            key: 'code',
+                            label: '工号',
+                            children: entry.doc.employee_number || '—',
+                          },
+                          {
+                            key: 'org',
+                            label: '组织部门',
+                            children: entry.doc.organization_department || '—',
+                          },
+                          {
+                            key: 'post',
+                            label: '人事岗位',
+                            children: entry.doc.designation || '—',
+                          },
+                        ]}
+                      />
+                    )}
+                  </div>
+                </ProCard>
               ),
             },
             ...(entry
@@ -550,6 +605,6 @@ export default function MedicalStaff({
           ]}
         />
       </DrawerForm>
-    </>
+    </div>
   );
 }

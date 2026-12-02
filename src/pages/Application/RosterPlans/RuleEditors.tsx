@@ -1,5 +1,6 @@
 import {
   ModalForm,
+  ProFormCheckbox,
   ProFormDependency,
   ProFormSelect,
   ProFormText,
@@ -7,6 +8,7 @@ import {
 } from '@ant-design/pro-components';
 import { Alert, App } from 'antd';
 import { useRef } from 'react';
+import { OpsScope, OpsSection } from '../OpsWorkspace';
 import {
   api,
   choices,
@@ -35,6 +37,7 @@ export function SlotEditor({
   const labels = useRef(projectOptions);
   return (
     <ModalForm
+      scrollToFirstError={{ block: 'center', focus: true }}
       name="roster-week-slot"
       title={slot ? '编辑每周班次' : '添加每周班次'}
       open
@@ -69,34 +72,36 @@ export function SlotEditor({
         return true;
       }}
     >
-      <ProFormSelect
-        name="weekdays"
-        label="星期"
-        options={Object.entries(weekdays).map(([value, label]) => ({
-          value: Number(value),
-          label,
-        }))}
-        fieldProps={{ mode: 'multiple' }}
-        rules={[{ required: true }]}
-      />
-      <ProFormTimePicker
-        name="start"
-        label="开始时间"
-        fieldProps={{ format: 'HH:mm' }}
-        rules={[{ required: true }]}
-      />
-      <ProFormTimePicker
-        name="end"
-        label="结束时间"
-        fieldProps={{ format: 'HH:mm' }}
-        rules={[{ required: true }]}
-      />
-      <ProFormSelect
-        name="kind"
-        label="工作类型"
-        valueEnum={kinds}
-        rules={[{ required: true }]}
-      />
+      <OpsScope company={company} department={department} />
+      <OpsSection title="每周工作时段" columns={2}>
+        <ProFormCheckbox.Group
+          name="weekdays"
+          label="星期"
+          options={Object.entries(weekdays).map(([value, label]) => ({
+            value: Number(value),
+            label,
+          }))}
+          rules={[{ required: true }]}
+        />
+        <ProFormTimePicker
+          name="start"
+          label="开始时间"
+          fieldProps={{ format: 'HH:mm' }}
+          rules={[{ required: true }]}
+        />
+        <ProFormTimePicker
+          name="end"
+          label="结束时间"
+          fieldProps={{ format: 'HH:mm' }}
+          rules={[{ required: true }]}
+        />
+        <ProFormSelect
+          name="kind"
+          label="工作类型"
+          valueEnum={kinds}
+          rules={[{ required: true }]}
+        />
+      </OpsSection>
       <ProFormDependency name={['kind']}>
         {({ kind }) =>
           ['Work', 'Duty'].includes(kind) ? (
@@ -154,6 +159,7 @@ export function PersonEditor({
   const selectedLabel = useRef(person?.person);
   return (
     <ModalForm
+      scrollToFirstError={{ block: 'center', focus: true }}
       name="roster-plan-person"
       title={person ? '编辑适用人员' : '添加适用人员'}
       open
@@ -171,6 +177,7 @@ export function PersonEditor({
         return true;
       }}
     >
+      <OpsScope company={company} department={department} />
       <ProFormSelect
         name="therapist"
         label="治疗师"
@@ -223,6 +230,7 @@ export function TeamImport({
   const { message } = App.useApp();
   return (
     <ModalForm
+      scrollToFirstError={{ block: 'center', focus: true }}
       name="roster-plan-team-import"
       title="从治疗组加入当前成员"
       open
@@ -250,6 +258,7 @@ export function TeamImport({
         showIcon
         title="加入的是当前成员清单，之后治疗组变更不会自动改写计划。请逐人补充真实的资质核验依据。"
       />
+      <OpsScope company={company} department={department} />
       <ProFormSelect
         name="team"
         label="治疗组"

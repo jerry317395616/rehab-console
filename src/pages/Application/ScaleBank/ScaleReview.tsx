@@ -1,3 +1,4 @@
+import { AuditOutlined, DiffOutlined } from '@ant-design/icons';
 import { ProCard } from '@ant-design/pro-components';
 import {
   Alert,
@@ -15,6 +16,7 @@ import {
 } from 'antd';
 import { useState } from 'react';
 import { errorMessage } from '../ChargeCatalog/feedback';
+import { DataSection } from '../DataWorkspace';
 import RuleComparison from './RuleComparison';
 import * as S from './service';
 import Trial from './Trial';
@@ -97,6 +99,17 @@ export default function ScaleReview({
   const [error, setError] = useState('');
   const before = detail.baseline?.content.items || detail.original?.items || [];
   const after = detail.content.items;
+  const [changedOnly, setChangedOnly] = useState(false);
+  const comparison = compare(before, after);
+  const changedRows = comparison.filter(
+    ({ before: old, after: next }) =>
+      !old ||
+      !next ||
+      old.position !== next.position ||
+      scoringText(old.item) !== scoringText(next.item) ||
+      old.item.description !== next.item.description ||
+      old.item.kind !== next.item.kind,
+  );
   const currentDescription =
     detail.content.base_snapshot?.description ?? detail.content.description;
   const oldDescription =
@@ -150,6 +163,7 @@ export default function ScaleReview({
     };
     modal.confirm({
       title: titles[decision],
+      content: `${profile.title} · V${profile.version} · ${reason.trim()}`,
       onOk: () => write(decision),
       okText: '确认',
       cancelText: '取消',
@@ -217,68 +231,83 @@ export default function ScaleReview({
           />
         )}
         {error && <Alert type="error" showIcon title={error} />}
-        <Table<Difference>
-          size="small"
-          bordered
-          rowKey="key"
-          dataSource={compare(before, after)}
-          scroll={{ x: 600 }}
-          pagination={{ hideOnSinglePage: true, defaultPageSize: 20 }}
-          columns={[
-            {
-              title: detail.baseline
-                ? `V${detail.baseline.profile.version} 修订前`
-                : '原量表',
-              render: (_, row) =>
-                side(
-                  row.before,
-                  !!row.before &&
-                    (!row.after ||
-                      scoringText(row.before.item) !==
-                        scoringText(row.after.item) ||
-                      row.before.item.description !==
-                        row.after.item.description),
-                ),
-            },
-            {
-              title: `V${profile.version} ${S.labels[profile.status]}`,
-              render: (_, row) =>
-                side(
-                  row.after,
-                  !!row.after &&
-                    (!row.before ||
-                      scoringText(row.before.item) !==
-                        scoringText(row.after.item) ||
-                      row.before.item.description !==
-                        row.after.item.description),
-                ),
-            },
-            {
-              title: '变更',
-              width: 120,
-              render: (_, row) => {
-                if (!row.before) return <Tag color="green">新增</Tag>;
-                if (!row.after) return <Tag color="red">移除</Tag>;
-                const changed =
-                  scoringText(row.before.item) !==
-                    scoringText(row.after.item) ||
-                  row.before.item.description !== row.after.item.description ||
-                  row.before.item.kind !== row.after.item.kind;
-                return (
-                  <Space size={0} wrap>
-                    {changed && <Tag color="gold">评分修改</Tag>}
-                    {row.before.position !== row.after.position && (
-                      <Tag color="blue">顺序变化</Tag>
-                    )}
-                    {!changed &&
-                      row.before.position === row.after.position &&
-                      '—'}
-                  </Space>
-                );
+        <DataSection
+          title="题目修订对照"
+          icon={<DiffOutlined />}
+          extra={
+            <Checkbox
+              checked={changedOnly}
+              onChange={(e) => setChangedOnly(e.target.checked)}
+            >
+              仅看变更（{changedRows.length}）
+            </Checkbox>
+          }
+        >
+          <Table<Difference>
+            size="small"
+            bordered
+            rowKey="key"
+            dataSource={changedOnly ? changedRows : comparison}
+            locale={{ emptyText: changedOnly ? '没有题目变更' : '暂无题目' }}
+            scroll={{ x: 600 }}
+            pagination={{ hideOnSinglePage: true, defaultPageSize: 20 }}
+            columns={[
+              {
+                title: detail.baseline
+                  ? `V${detail.baseline.profile.version} 修订前`
+                  : '原量表',
+                render: (_, row) =>
+                  side(
+                    row.before,
+                    !!row.before &&
+                      (!row.after ||
+                        scoringText(row.before.item) !==
+                          scoringText(row.after.item) ||
+                        row.before.item.description !==
+                          row.after.item.description),
+                  ),
               },
-            },
-          ]}
-        />
+              {
+                title: `V${profile.version} ${S.labels[profile.status]}`,
+                render: (_, row) =>
+                  side(
+                    row.after,
+                    !!row.after &&
+                      (!row.before ||
+                        scoringText(row.before.item) !==
+                          scoringText(row.after.item) ||
+                        row.before.item.description !==
+                          row.after.item.description),
+                  ),
+              },
+              {
+                title: '变更',
+                width: 120,
+                render: (_, row) => {
+                  if (!row.before) return <Tag color="green">新增</Tag>;
+                  if (!row.after) return <Tag color="red">移除</Tag>;
+                  const changed =
+                    scoringText(row.before.item) !==
+                      scoringText(row.after.item) ||
+                    row.before.item.description !==
+                      row.after.item.description ||
+                    row.before.item.kind !== row.after.item.kind;
+                  return (
+                    <Space size={0} wrap>
+                      {changed && <Tag color="gold">评分修改</Tag>}
+                      {row.before.position !== row.after.position && (
+                        <Tag color="blue">顺序变化</Tag>
+                      )}
+                      {!changed &&
+                        row.before.position === row.after.position &&
+                        '—'}
+                    </Space>
+                  );
+                },
+              },
+            ]}
+          />
+        </DataSection>
         <Descriptions
           bordered
           column={1}
@@ -336,73 +365,80 @@ export default function ScaleReview({
           </>
         )}
         {(detail.can_review || detail.can_withdraw) && (
-          <Flex vertical gap={10}>
-            <Typography.Text strong>
-              {detail.can_review ? '审核意见' : '停用原因'}
-            </Typography.Text>
-            <Input.TextArea
-              aria-label={detail.can_review ? '审核意见' : '停用原因'}
-              placeholder={detail.can_review ? '填写审核意见' : '填写停用原因'}
-              rows={3}
-              maxLength={2000}
-              showCount
-              value={reason}
-              disabled={busy}
-              onChange={(event) => setReason(event.target.value)}
-            />
-            {detail.can_review && (
-              <Flex vertical gap={6}>
-                <Checkbox
-                  checked={clinical}
-                  disabled={busy}
-                  onChange={(event) => setClinical(event.target.checked)}
-                >
-                  已核对题目、逐项评分及适用范围
-                </Checkbox>
-                <Checkbox
-                  checked={rights}
-                  disabled={busy}
-                  onChange={(event) => setRights(event.target.checked)}
-                >
-                  已核对评分依据与内容权属
-                </Checkbox>
-              </Flex>
-            )}
-            <Flex justify="flex-end" gap={8} wrap>
-              {detail.can_review ? (
-                <>
-                  <Button
-                    disabled={busy || !reason.trim()}
-                    onClick={() => confirmAction('reject')}
+          <DataSection
+            title={detail.can_review ? '办理审核' : '办理停用'}
+            icon={<AuditOutlined />}
+          >
+            <Flex vertical gap={10}>
+              <Typography.Text strong>
+                {detail.can_review ? '审核意见' : '停用原因'}
+              </Typography.Text>
+              <Input.TextArea
+                aria-label={detail.can_review ? '审核意见' : '停用原因'}
+                placeholder={
+                  detail.can_review ? '填写审核意见' : '填写停用原因'
+                }
+                rows={3}
+                maxLength={2000}
+                showCount
+                value={reason}
+                disabled={busy}
+                onChange={(event) => setReason(event.target.value)}
+              />
+              {detail.can_review && (
+                <Flex vertical gap={6}>
+                  <Checkbox
+                    checked={clinical}
+                    disabled={busy}
+                    onChange={(event) => setClinical(event.target.checked)}
                   >
-                    退回修订
-                  </Button>
-                  <Button
-                    type="primary"
-                    loading={busy}
-                    disabled={
-                      !reason.trim() ||
-                      !clinical ||
-                      !rights ||
-                      !detail.source_current
-                    }
-                    onClick={() => confirmAction('approve')}
+                    已核对题目、逐项评分及适用范围
+                  </Checkbox>
+                  <Checkbox
+                    checked={rights}
+                    disabled={busy}
+                    onChange={(event) => setRights(event.target.checked)}
                   >
-                    审核通过
-                  </Button>
-                </>
-              ) : (
-                <Button
-                  danger
-                  loading={busy}
-                  disabled={!reason.trim()}
-                  onClick={() => confirmAction('withdraw')}
-                >
-                  停用版本
-                </Button>
+                    已核对评分依据与内容权属
+                  </Checkbox>
+                </Flex>
               )}
+              <Flex justify="flex-end" gap={8} wrap>
+                {detail.can_review ? (
+                  <>
+                    <Button
+                      disabled={busy || !reason.trim()}
+                      onClick={() => confirmAction('reject')}
+                    >
+                      退回修订
+                    </Button>
+                    <Button
+                      type="primary"
+                      loading={busy}
+                      disabled={
+                        !reason.trim() ||
+                        !clinical ||
+                        !rights ||
+                        !detail.source_current
+                      }
+                      onClick={() => confirmAction('approve')}
+                    >
+                      审核通过
+                    </Button>
+                  </>
+                ) : (
+                  <Button
+                    danger
+                    loading={busy}
+                    disabled={!reason.trim()}
+                    onClick={() => confirmAction('withdraw')}
+                  >
+                    停用版本
+                  </Button>
+                )}
+              </Flex>
             </Flex>
-          </Flex>
+          </DataSection>
         )}
         {detail.events.length > 0 && (
           <Table

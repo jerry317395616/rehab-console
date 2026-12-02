@@ -9,7 +9,14 @@ import { Alert, Button, Checkbox, Flex, Spin, Tag, Typography } from 'antd';
 import dayjs from 'dayjs';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import styles from './BookingPanel.module.css';
-import type { Draft, Filters, NewSlot, OrderPlanning, Slot } from './service';
+import type {
+  Draft,
+  Filters,
+  NewSlot,
+  OrderPlanning,
+  Slot,
+  SlotResult,
+} from './service';
 import { create, errorMessage, read, slotKey, slots } from './service';
 
 type Resources = {
@@ -104,15 +111,16 @@ function OrderBooking({
   const planning = plan?.date === date ? plan.value : undefined;
   const [revision, setRevision] = useState(0);
   const [planRevision, setPlanRevision] = useState(0);
-  const [result, setResult] = useState<{
-    key: string;
-    slots: Slot[];
-    reasons: string[];
-    error?: string;
-  }>();
+  const [result, setResult] = useState<
+    SlotResult & {
+      key: string;
+      error?: string;
+    }
+  >();
   const [wholeDay, setWholeDay] = useState(false);
   const [acknowledged, setAcknowledged] = useState<string>();
   const [saving, setSaving] = useState(false);
+  const confirmation = useRef<HTMLElement>(null);
   const submitting = useRef(false);
   const receipt = useRef<{ body: string; id: string }>(undefined);
   const lookupId = useRef(0);
@@ -149,6 +157,14 @@ function OrderBooking({
   const riskChecked = Boolean(selectionKey && acknowledged === selectionKey);
   useEffect(() => {
     setAcknowledged(undefined);
+  }, [selectionKey]);
+  useEffect(() => {
+    if (!selectionKey || !window.matchMedia('(max-width: 680px)').matches)
+      return;
+    const frame = requestAnimationFrame(() =>
+      confirmation.current?.scrollIntoView({ block: 'nearest' }),
+    );
+    return () => cancelAnimationFrame(frame);
   }, [selectionKey]);
   const roomChoices =
     planning?.resources.filter((r) => r.resource_type === 'Room') || [];
@@ -398,6 +414,12 @@ function OrderBooking({
             label="治疗场地"
             rules={[{ required: true }]}
             placeholder="选择治疗场地"
+            extra={
+              planning && !roomChoices.length
+                ? '当前医嘱没有可选治疗场地，请核对机构、科室和已启用的场地档案。'
+                : undefined
+            }
+            showSearch
             options={roomChoices.map((r) => ({
               value: r.name,
               label: r.resource_name,
@@ -405,6 +427,12 @@ function OrderBooking({
           />
           <ProFormSelect
             name="equipment"
+            showSearch
+            extra={
+              planning?.rules.requires_equipment && !equipmentChoices.length
+                ? '该项目需要设备，当前没有匹配的可选设备。'
+                : undefined
+            }
             label="治疗设备"
             mode="multiple"
             placeholder={
@@ -478,30 +506,76 @@ function OrderBooking({
           type="warning"
           title="当前条件下没有可约时段"
           description={
-            checked.reasons.join(' ') || '请核对治疗日期、责任分派与场地安排。'
-          }
-          action={
-            <Flex gap={6} wrap>
-              {at && (
-                <Button size="small" onClick={() => setWholeDay(true)}>
-                  查看当天其他时段
-                </Button>
+            <Flex vertical gap={8} className={styles.blockingReasons}>
+              <Typography.Text type="secondary">
+                {at
+                  ? `所选开始时间 ${dayjs(at).format('YYYY-MM-DD HH:mm')}`
+                  : `治疗日期 ${date}`}
+                {duration ? ` · 单次 ${duration} 分钟` : ''}
+              </Typography.Text>
+              {checked.reasons.length ? (
+                <ul className={styles.reasonList}>
+                  {checked.reasons.map((reason) => {
+                    const detail = checked.reason_details?.[reason];
+                    return (
+                      <li key={reason}>
+                        <Typography.Text strong>
+                          {detail?.summary || reason}
+                        </Typography.Text>
+                        {detail && (
+                          <Flex
+                            vertical
+                            gap={2}
+                            className={styles.reasonDetail}
+                          >
+                            {detail.lines.map((line) => (
+                              <Typography.Text key={line}>
+                                {line}
+                              </Typography.Text>
+                            ))}
+                            <Typography.Text type="secondary">
+                              {detail.next_step}
+                            </Typography.Text>
+                          </Flex>
+                        )}
+                      </li>
+                    );
+                  })}
+                </ul>
+              ) : (
+                <Typography.Text>
+                  请核对治疗日期、责任分派与场地安排。
+                </Typography.Text>
               )}
-              {onDateChange && nextDate <= searchUntil && (
+              {lastValidDate === date && (
+                <Typography.Text type="secondary">
+                  此医嘱有效期截至当天，无法预约到之后的日期。
+                </Typography.Text>
+              )}
+              <Flex gap={6} wrap>
+                {at && (
+                  <Button size="small" onClick={() => setWholeDay(true)}>
+                    查看当天其他时段
+                  </Button>
+                )}
+                {onDateChange && nextDate <= searchUntil && (
+                  <Button
+                    size="small"
+                    loading={searching}
+                    onClick={findAvailableDate}
+                  >
+                    查找未来 7 天可约日
+                  </Button>
+                )}
                 <Button
                   size="small"
-                  loading={searching}
-                  onClick={findAvailableDate}
+                  aria-label="刷新可约时段"
+                  icon={<ReloadOutlined />}
+                  onClick={() => setRevision((v) => v + 1)}
                 >
-                  查找未来 7 天可约日
+                  刷新可约时段
                 </Button>
-              )}
-              <Button
-                size="small"
-                aria-label="刷新可约时段"
-                icon={<ReloadOutlined />}
-                onClick={() => setRevision((v) => v + 1)}
-              />
+              </Flex>
             </Flex>
           }
         />
@@ -519,7 +593,11 @@ function OrderBooking({
       )}
       {children}
       {planning && (
-        <section className={styles.confirmation} aria-label="预约核对">
+        <section
+          ref={confirmation}
+          className={styles.confirmation}
+          aria-label="预约核对"
+        >
           <Flex align="center" justify="space-between" gap={8} wrap>
             <Flex align="center" gap={8} wrap>
               {selection ? (

@@ -1,7 +1,9 @@
 import { PlusOutlined } from '@ant-design/icons';
 import {
   DrawerForm,
+  ProCard,
   ProFormDependency,
+  ProFormRadio,
   ProFormSelect,
   ProFormSwitch,
   ProFormText,
@@ -9,6 +11,9 @@ import {
 import { Alert, App, Button, Form, Grid } from 'antd';
 import React, { useEffect, useRef, useState } from 'react';
 import { statusOf } from '@/services/rehab/auth';
+import FormSectionNav from '../FormSectionNav';
+import styles from '../Personnel/DirectoryPane.module.css';
+import useConfirmFormClose from '../useConfirmFormClose';
 import { creationError } from './creationErrors';
 import {
   type CreateUserValues,
@@ -31,6 +36,8 @@ export default function CreateUserDrawer({
   const [open, setOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const savingRef = useRef(false);
+  const dirty = useRef(false);
+  const confirmClose = useConfirmFormClose();
   const [error, setError] = useState<string>();
 
   useEffect(() => {
@@ -64,6 +71,7 @@ export default function CreateUserDrawer({
       }
       form.resetFields();
       setError(undefined);
+      dirty.current = false;
       setOpen(true);
     } catch (reason) {
       setLoadFailed(true);
@@ -76,6 +84,14 @@ export default function CreateUserDrawer({
   }
 
   if (!loading && !loadFailed && !options?.can_create) return null;
+  function close() {
+    if (savingRef.current) return;
+    confirmClose(dirty.current, '放弃尚未保存的账号资料？', () => {
+      setOpen(false);
+      form.resetFields();
+      setError(undefined);
+    });
+  }
   return (
     <>
       <Button
@@ -87,8 +103,8 @@ export default function CreateUserDrawer({
         {loadFailed ? '重试加载添加权限' : '添加用户'}
       </Button>
       <DrawerForm<CreateUserValues>
-        key={screens.md ? 'desktop' : 'mobile'}
         name="create-user"
+        scrollToFirstError={{ block: 'center', focus: true }}
         title="添加用户"
         width={screens.md ? 560 : '100%'}
         form={form}
@@ -101,12 +117,8 @@ export default function CreateUserDrawer({
           roles: [],
         }}
         onOpenChange={(value) => {
-          if (!value && savingRef.current) return;
-          setOpen(value);
-          if (!value) {
-            form.resetFields();
-            setError(undefined);
-          }
+          if (value) setOpen(true);
+          else if (!savingRef.current) close();
         }}
         drawerProps={{
           placement: 'right',
@@ -117,9 +129,15 @@ export default function CreateUserDrawer({
         }}
         submitter={{
           searchConfig: { submitText: '保存', resetText: '取消' },
-          resetButtonProps: { disabled: saving },
+          render: (_, buttons) => [
+            <Button key="cancel" disabled={saving} onClick={close}>
+              取消
+            </Button>,
+            buttons[1],
+          ],
         }}
         onValuesChange={(changed) => {
+          dirty.current = true;
           setError(undefined);
           if ('credential_mode' in changed)
             form.setFieldsValue({
@@ -141,6 +159,7 @@ export default function CreateUserDrawer({
                   ? '用户已创建，配置桌面角色后可登录工作台。'
                   : '用户已创建，当前处于停用状态。',
             );
+            dirty.current = false;
             onCreated();
             return true;
           } catch (reason) {
@@ -157,121 +176,153 @@ export default function CreateUserDrawer({
         }}
       >
         {error && <Alert type="error" title={error} showIcon />}
-        <ProFormText
-          name="email"
-          label="邮箱"
-          rules={[
-            { required: true, message: '请输入邮箱' },
-            { type: 'email', message: '请输入有效的邮箱地址' },
-          ]}
-          fieldProps={{ autoComplete: 'off', maxLength: 140 }}
-        />
-        <ProFormText
-          name="first_name"
-          label="姓名"
-          rules={[{ required: true, whitespace: true, message: '请输入姓名' }]}
-          fieldProps={{ autoComplete: 'off', maxLength: 140 }}
-        />
-        <ProFormText
-          name="last_name"
-          label="姓氏（可选）"
-          fieldProps={{ autoComplete: 'off', maxLength: 140 }}
-        />
-        <ProFormText
-          name="username"
-          label="用户名"
-          extra="留空时由系统自动生成。"
-          fieldProps={{ autoComplete: 'off', maxLength: 140 }}
-        />
-        <ProFormSwitch name="enabled" label="启用账号" />
-        {options?.can_assign_roles ? (
-          <ProFormSelect
-            name="roles"
-            label="角色"
-            mode="multiple"
-            showSearch
-            options={options.roles.map((role) => ({
-              value: role.name,
-              label: role.label,
-            }))}
-            fieldProps={{ optionFilterProp: 'label' }}
-            placeholder="选择该用户需要的角色"
+        <FormSectionNav sections={['账号资料', '账号与授权', '登录凭据']} />
+        <ProCard
+          className={styles.panel}
+          title="账号资料"
+          data-form-section="账号资料"
+          tabIndex={-1}
+        >
+          <div className={styles.grid}>
+            <ProFormText
+              name="email"
+              label="邮箱"
+              rules={[
+                { required: true, message: '请输入邮箱' },
+                { type: 'email', message: '请输入有效的邮箱地址' },
+              ]}
+              fieldProps={{ autoComplete: 'off', maxLength: 140 }}
+            />
+            <ProFormText
+              name="first_name"
+              label="姓名"
+              rules={[
+                { required: true, whitespace: true, message: '请输入姓名' },
+              ]}
+              fieldProps={{ autoComplete: 'off', maxLength: 140 }}
+            />
+            <ProFormText
+              name="last_name"
+              label="姓氏（可选）"
+              fieldProps={{ autoComplete: 'off', maxLength: 140 }}
+            />
+            <ProFormText
+              name="username"
+              label="用户名"
+              extra="留空时由系统自动生成。"
+              fieldProps={{ autoComplete: 'off', maxLength: 140 }}
+            />
+          </div>
+        </ProCard>
+        <ProCard
+          className={styles.panel}
+          title="账号与授权"
+          data-form-section="账号与授权"
+          tabIndex={-1}
+        >
+          <ProFormSwitch name="enabled" label="启用账号" />
+          {options?.can_assign_roles ? (
+            <ProFormSelect
+              name="roles"
+              label="角色"
+              mode="multiple"
+              showSearch
+              options={options.roles.map((role) => ({
+                value: role.name,
+                label: role.label,
+              }))}
+              fieldProps={{ optionFilterProp: 'label' }}
+              placeholder="选择该用户需要的角色"
+            />
+          ) : (
+            <Alert
+              type="info"
+              showIcon
+              title="角色需由有权限的管理员配置"
+              description="当前账号可以添加基础用户。未分配桌面角色的新用户无法登录工作台。"
+            />
+          )}
+          {options?.can_assign_roles && (
+            <ProFormDependency name={['roles', 'enabled']}>
+              {({ roles, enabled }) => (
+                <Alert
+                  type="info"
+                  showIcon
+                  title={
+                    !enabled
+                      ? '停用账号暂时无法登录。'
+                      : options.roles.some(
+                            (role) =>
+                              roles?.includes(role.name) && role.desk_access,
+                          )
+                        ? '系统用户：登录后按角色权限显示应用。'
+                        : '网站用户：分配桌面角色后可登录工作台。'
+                  }
+                />
+              )}
+            </ProFormDependency>
+          )}
+        </ProCard>
+        <ProCard
+          className={styles.panel}
+          title="登录凭据"
+          data-form-section="登录凭据"
+          tabIndex={-1}
+        >
+          <ProFormRadio.Group
+            name="credential_mode"
+            label="登录方式"
+            radioType="button"
+            options={[
+              { value: 'password', label: '设置初始密码' },
+              {
+                value: 'invitation',
+                label: '发送邀请邮件',
+                disabled: !options?.email_invitation_available,
+              },
+            ]}
+            extra={
+              !options?.email_invitation_available
+                ? '当前无法发送邀请邮件，请设置初始密码。'
+                : undefined
+            }
           />
-        ) : (
-          <Alert
-            type="info"
-            showIcon
-            title="角色需由有权限的管理员配置"
-            description="当前账号可以添加基础用户。未分配桌面角色的新用户无法登录工作台。"
-          />
-        )}
-        {options?.can_assign_roles && (
-          <ProFormDependency name={['roles', 'enabled']}>
-            {({ roles, enabled }) => (
-              <Alert
-                type="info"
-                showIcon
-                title={
-                  !enabled
-                    ? '停用账号暂时无法登录。'
-                    : options.roles.some(
-                          (role) =>
-                            roles?.includes(role.name) && role.desk_access,
-                        )
-                      ? '系统用户：登录后按角色权限显示应用。'
-                      : '网站用户：分配桌面角色后可登录工作台。'
-                }
-              />
-            )}
+          <ProFormDependency name={['credential_mode']}>
+            {({ credential_mode }) =>
+              credential_mode === 'password' && (
+                <>
+                  <ProFormText.Password
+                    name="password"
+                    label="初始密码"
+                    rules={[{ required: true, message: '请输入初始密码' }]}
+                    fieldProps={{
+                      autoComplete: 'new-password',
+                      maxLength: 512,
+                    }}
+                  />
+                  <ProFormText.Password
+                    name="password_confirm"
+                    label="确认密码"
+                    dependencies={['password']}
+                    rules={[
+                      { required: true, message: '请再次输入初始密码' },
+                      ({ getFieldValue }) => ({
+                        validator: (_, value) =>
+                          !value || getFieldValue('password') === value
+                            ? Promise.resolve()
+                            : Promise.reject(new Error('两次输入的密码不一致')),
+                      }),
+                    ]}
+                    fieldProps={{
+                      autoComplete: 'new-password',
+                      maxLength: 512,
+                    }}
+                  />
+                </>
+              )
+            }
           </ProFormDependency>
-        )}
-        <ProFormSelect
-          name="credential_mode"
-          label="登录方式"
-          allowClear={false}
-          options={[
-            { value: 'password', label: '设置初始密码' },
-            {
-              value: 'invitation',
-              label: '发送邀请邮件',
-              disabled: !options?.email_invitation_available,
-            },
-          ]}
-          extra={
-            !options?.email_invitation_available
-              ? '当前无法发送邀请邮件，请设置初始密码。'
-              : undefined
-          }
-        />
-        <ProFormDependency name={['credential_mode']}>
-          {({ credential_mode }) =>
-            credential_mode === 'password' && (
-              <>
-                <ProFormText.Password
-                  name="password"
-                  label="初始密码"
-                  rules={[{ required: true, message: '请输入初始密码' }]}
-                  fieldProps={{ autoComplete: 'new-password', maxLength: 512 }}
-                />
-                <ProFormText.Password
-                  name="password_confirm"
-                  label="确认密码"
-                  dependencies={['password']}
-                  rules={[
-                    { required: true, message: '请再次输入初始密码' },
-                    ({ getFieldValue }) => ({
-                      validator: (_, value) =>
-                        !value || getFieldValue('password') === value
-                          ? Promise.resolve()
-                          : Promise.reject(new Error('两次输入的密码不一致')),
-                    }),
-                  ]}
-                  fieldProps={{ autoComplete: 'new-password', maxLength: 512 }}
-                />
-              </>
-            )
-          }
-        </ProFormDependency>
+        </ProCard>
       </DrawerForm>
     </>
   );

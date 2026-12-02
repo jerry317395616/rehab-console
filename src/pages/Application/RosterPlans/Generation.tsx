@@ -3,11 +3,16 @@ import {
   ProFormDateRangePicker,
   ProFormSelect,
   ProFormTextArea,
-  ProTable,
 } from '@ant-design/pro-components';
 import { Alert, App, Button, Form, Tag } from 'antd';
 import dayjs from 'dayjs';
 import { useEffect, useRef, useState } from 'react';
+import {
+  OpsDetailTable,
+  OpsReview,
+  OpsReviewSteps,
+  OpsSection,
+} from '../OpsWorkspace';
 import {
   api,
   errorMessage,
@@ -71,6 +76,7 @@ export default function Generation({
   };
   return (
     <ModalForm
+      scrollToFirstError={{ block: 'center', focus: true }}
       name="roster-generation"
       title="生成排班 · 预览与确认"
       open
@@ -161,6 +167,7 @@ export default function Generation({
         return false;
       }}
     >
+      <OpsReviewSteps preview={Boolean(preview)} />
       {error && <Alert type="error" showIcon title={error} />}
       {plan && (
         <Alert
@@ -170,28 +177,30 @@ export default function Generation({
           description={`时间按站点设置（${plan.site_timezone || '本地时间'}）。仅生成实际班次，不生成患者预约或治疗任务。每次最多 31 天、300 条明细；已有日期保留原记录。`}
         />
       )}
-      <ProFormDateRangePicker
-        name="dates"
-        label="生成日期范围"
-        rules={[{ required: true }]}
-        disabled={working || loading}
-      />
-      <ProFormSelect
-        name="therapists"
-        label="生成适用人员"
-        options={plan?.staff_choices}
-        fieldProps={{ mode: 'multiple' }}
-        rules={[{ required: true }]}
-        disabled={working || loading}
-      />
-      <ProFormTextArea
-        name="reason"
-        label="生成说明"
-        rules={[{ required: true }, { max: 1000 }]}
-        disabled={working || loading}
-      />
+      <OpsSection title="生成范围与说明" columns={2}>
+        <ProFormDateRangePicker
+          name="dates"
+          label="生成日期范围"
+          rules={[{ required: true }]}
+          disabled={working || loading}
+        />
+        <ProFormSelect
+          name="therapists"
+          label="生成适用人员"
+          options={plan?.staff_choices}
+          fieldProps={{ mode: 'multiple' }}
+          rules={[{ required: true }]}
+          disabled={working || loading}
+        />
+        <ProFormTextArea
+          name="reason"
+          label="生成说明"
+          rules={[{ required: true }, { max: 1000 }]}
+          disabled={working || loading}
+        />
+      </OpsSection>
       {preview && (
-        <>
+        <OpsReview>
           <Alert
             type={preview.counts.Blocked ? 'warning' : 'success'}
             showIcon
@@ -202,7 +211,7 @@ export default function Generation({
                 : '请核对下表后确认；提交时会再次检查权限、人员范围及时间冲突。'
             }
           />
-          <ProTable<PreviewRow>
+          <OpsDetailTable<PreviewRow>
             rowKey="key"
             dataSource={preview.rows}
             search={false}
@@ -255,7 +264,7 @@ export default function Generation({
               },
             ]}
           />
-        </>
+        </OpsReview>
       )}
     </ModalForm>
   );

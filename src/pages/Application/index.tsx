@@ -1,7 +1,7 @@
 import { AppstoreOutlined, UserOutlined } from '@ant-design/icons';
-import { PageContainer, ProLayout } from '@ant-design/pro-components';
+import { PageContainer, ProCard, ProLayout } from '@ant-design/pro-components';
 import { history, useLocation, useModel, useParams } from '@umijs/max';
-import { Avatar, Button, Card, Empty, Grid, Result, Spin } from 'antd';
+import { Avatar, Button, Empty, Grid, Result, Spin } from 'antd';
 import React, { useEffect, useState } from 'react';
 import { AvatarDropdown } from '@/components/RightContent/AvatarDropdown';
 import {
@@ -16,6 +16,7 @@ import { type RehabUser, statusOf } from '@/services/rehab/auth';
 import { localRoute } from '@/services/rehab/session';
 import defaultSettings from '../../../config/defaultSettings';
 import ApplicationNavigation from './ApplicationNavigation';
+import navigationStyles from './ApplicationNavigation.module.css';
 import ChargeCatalog from './ChargeCatalog';
 import ChargeInvoice from './ChargeCatalog/ChargeInvoice';
 import OrderCatalog from './ChargeCatalog/OrderCatalog';
@@ -41,6 +42,7 @@ import {
 } from './PatientIntake/navigation';
 import PatientRegistration from './PatientRegistration';
 import PatientVisits from './PatientVisits';
+import { viewForTarget } from './Personnel/service';
 import RoleList from './RoleList';
 import RosterPlans from './RosterPlans';
 import RosterSlots from './RosterSlots';
@@ -57,6 +59,7 @@ import UserList from './UserList';
 const AssessmentWorkstation = React.lazy(
   () => import('./AssessmentWorkstation'),
 );
+const Personnel = React.lazy(() => import('./Personnel'));
 
 function Application({ appName, user }: { appName: string; user: RehabUser }) {
   const { moduleName, itemId } = useParams<{
@@ -119,10 +122,18 @@ function Application({ appName, user }: { appName: string; user: RehabUser }) {
   const selected = data?.modules.find((module) => module.name === moduleName);
   const selectedItem = selected?.items?.find((item) => item.id === itemId);
   const intake = appName === 'rehab' ? intakeTab(selectedItem) : undefined;
+  const personnelView =
+    appName === 'rehab' &&
+    selectedItem?.target?.type === 'Console' &&
+    selectedItem.id === 'personnel'
+      ? 'all'
+      : appName === 'rehab' && selectedItem?.target?.type === 'DocType'
+        ? viewForTarget(selectedItem.target.name)
+        : undefined;
   const selectedNavigation =
     intake && selected
       ? navigationEntries(selected).find(({ item }) => intakeTab(item))
-      : selectedEntry(selected, itemId, nodeKey);
+      : selectedEntry(selected, personnelView ? 'personnel' : itemId, nodeKey);
   const handoff = location.state as { encounterKey?: unknown } | null;
   const encounterKey =
     typeof handoff?.encounterKey === 'string'
@@ -138,9 +149,26 @@ function Application({ appName, user }: { appName: string; user: RehabUser }) {
     return undefined;
   };
   const workstationRoute = routeFor('Rehab Doctor Workstation');
+  const staffLinks = () =>
+    Object.fromEntries(
+      (data?.modules ?? []).flatMap((module) =>
+        module.items.flatMap((item) =>
+          [
+            'Rehab Staff Project Scope',
+            'Rehab Therapy Team',
+            'Rehab Staff Roster Plan',
+            'Rehab Staff Roster Slot',
+          ].includes(item.target?.name || '')
+            ? [[item.title, menuItemRoute(appName, module.name, item.id)]]
+            : [],
+        ),
+      ),
+    );
   const pageTitle = intake
     ? intakeTitle
-    : selectedItem?.title || selected?.title || data?.app.title || '应用';
+    : personnelView
+      ? '人员管理'
+      : selectedItem?.title || selected?.title || data?.app.title || '应用';
   const back = (
     <Button
       aria-label="返回应用桌面"
@@ -151,15 +179,15 @@ function Application({ appName, user }: { appName: string; user: RehabUser }) {
       {screens.md ? '返回应用桌面' : null}
     </Button>
   );
-  // ProLayout retains measured action width; reset it when the header changes shape.
   return (
     <ProLayout
-      key={screens.md ? 'desktop' : 'mobile'}
       {...defaultSettings}
+      className={navigationStyles.shell}
       title={data?.app.title || '应用'}
       logo={safeApplicationPath(data?.app.logo) || defaultSettings.logo}
       layout="mix"
       splitMenus={false}
+      siderWidth={232}
       menu={{ locale: false, defaultOpenAll: false }}
       menuRender={data?.modules.length ? undefined : false}
       location={{ pathname: localRoute(location.pathname) }}
@@ -259,6 +287,38 @@ function Application({ appName, user }: { appName: string; user: RehabUser }) {
                 )
               }
             />
+          ) : personnelView ? (
+            <React.Suspense fallback={<Spin />}>
+              <Personnel
+                key={selectedItem?.id}
+                initialView={personnelView}
+                projectRoute={routeFor('Rehab Staff Project Scope')}
+                teamRoute={routeFor('Rehab Therapy Team')}
+                renderDirectory={(source, keyword, actions) => {
+                  if (source === 'user')
+                    return (
+                      <UserList
+                        initialKeyword={keyword}
+                        personnelActions={actions}
+                      />
+                    );
+                  if (source === 'employee')
+                    return (
+                      <EmployeeList
+                        initialKeyword={keyword}
+                        userRoute={routeFor('User')}
+                        practitionerRoute={routeFor('Healthcare Practitioner')}
+                      />
+                    );
+                  return (
+                    <MedicalStaff
+                      initialKeyword={keyword}
+                      links={staffLinks()}
+                    />
+                  );
+                }}
+              />
+            </React.Suspense>
           ) : appName === 'rehab' &&
             selectedItem?.target?.type === 'DocType' &&
             selectedItem.target.name === 'Sales Invoice' ? (
@@ -416,25 +476,7 @@ function Application({ appName, user }: { appName: string; user: RehabUser }) {
             selectedItem.target.name === 'Healthcare Practitioner' ? (
             <MedicalStaff
               key={`${appName}:${selectedItem.id}`}
-              links={Object.fromEntries(
-                (data?.modules ?? []).flatMap((module) =>
-                  module.items.flatMap((item) =>
-                    [
-                      'Rehab Staff Project Scope',
-                      'Rehab Therapy Team',
-                      'Rehab Staff Roster Plan',
-                      'Rehab Staff Roster Slot',
-                    ].includes(item.target?.name || '')
-                      ? [
-                          [
-                            item.title,
-                            menuItemRoute(appName, module.name, item.id),
-                          ],
-                        ]
-                      : [],
-                  ),
-                ),
-              )}
+              links={staffLinks()}
             />
           ) : selectedItem?.target?.type === 'DocType' &&
             selectedItem.target.name === 'Medical Department' ? (
@@ -443,8 +485,12 @@ function Application({ appName, user }: { appName: string; user: RehabUser }) {
             selectedItem.target.name === 'Department' ? (
             <DepartmentList key={`${appName}:${selectedItem.id}`} />
           ) : (
-            <Card>
+            <ProCard
+              variant="outlined"
+              style={{ maxWidth: 760, marginInline: 'auto' }}
+            >
               <Empty
+                image={Empty.PRESENTED_IMAGE_SIMPLE}
                 description={
                   !data?.supported
                     ? '该应用的新前端暂未开发'
@@ -454,8 +500,15 @@ function Application({ appName, user }: { appName: string; user: RehabUser }) {
                         ? '菜单内容暂未开发'
                         : '当前模块暂无可用菜单'
                 }
-              />
-            </Card>
+              >
+                <Button
+                  onClick={() => history.push('/apps')}
+                  icon={<AppstoreOutlined />}
+                >
+                  返回应用桌面
+                </Button>
+              </Empty>
+            </ProCard>
           ))}
       </PageContainer>
     </ProLayout>

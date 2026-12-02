@@ -1,17 +1,34 @@
-import { PlusOutlined } from '@ant-design/icons';
+import { IdcardOutlined, PlusOutlined } from '@ant-design/icons';
 import {
   type ActionType,
   DrawerForm,
   ModalForm,
+  ProCard,
   ProFormDatePicker,
+  ProFormRadio,
   ProFormSelect,
   ProFormText,
   ProTable,
 } from '@ant-design/pro-components';
 import { Link } from '@umijs/max';
-import { Alert, App, Button, Descriptions, Form, Space, Tabs } from 'antd';
+import {
+  Alert,
+  App,
+  Button,
+  Descriptions,
+  Form,
+  Grid,
+  Space,
+  Tabs,
+} from 'antd';
 import { useRef, useState } from 'react';
 import { errorMessage } from '../ChargeCatalog/feedback';
+import {
+  DirectoryPane,
+  StaffName,
+  staffColumns,
+} from '../Personnel/DirectoryPane';
+import styles from '../Personnel/DirectoryPane.module.css';
 import {
   choices,
   type Detail,
@@ -48,10 +65,13 @@ type StatusValues = { status?: Status; relieving_date?: string };
 export default function EmployeeList({
   userRoute,
   practitionerRoute,
+  initialKeyword,
 }: {
   userRoute?: string;
   practitionerRoute?: string;
+  initialKeyword?: string;
 }) {
+  const wide = Grid.useBreakpoint().md;
   const { message, modal } = App.useApp();
   const table = useRef<ActionType>(undefined);
   const working = useRef(false);
@@ -64,6 +84,7 @@ export default function EmployeeList({
   const [entry, setEntry] = useState<Detail>();
   const [impact, setImpact] = useState<Impact>();
   const [open, setOpen] = useState(false);
+  const [editorTab, setEditorTab] = useState('basic');
   const [error, setError] = useState<string>();
   const [statusError, setStatusError] = useState<string>();
   const [busy, setBusy] = useState(false);
@@ -99,6 +120,7 @@ export default function EmployeeList({
       form.setFieldsValue(next?.doc || {});
       setError(undefined);
       dirty.current = false;
+      setEditorTab('basic');
       setOpen(true);
     } catch (reason) {
       message.error(errorMessage(reason));
@@ -125,13 +147,39 @@ export default function EmployeeList({
   }
 
   return (
-    <>
+    <div className={styles.workspace}>
+      <DirectoryPane
+        icon={<IdcardOutlined />}
+        title="员工档案"
+        detail="入职、岗位及在职状态"
+        actions={
+          listing?.can_create && (
+            <Button
+              key="create"
+              type="primary"
+              icon={<PlusOutlined aria-hidden />}
+              disabled={busy}
+              onClick={() => openEditor()}
+            >
+              新增员工
+            </Button>
+          )
+        }
+      />
       {error && !open && <Alert type="error" showIcon title={error} />}
       <ProTable<Employee>
+        headerTitle="档案清单"
+        search={{ labelWidth: 'auto', defaultCollapsed: true }}
+        className={styles.records}
         actionRef={table}
+        form={{ initialValues: { name: initialKeyword } }}
         rowKey="name"
         scroll={{ x: 900 }}
-        pagination={{ defaultPageSize: 20 }}
+        pagination={{
+          defaultPageSize: 20,
+          showSizeChanger: Boolean(wide),
+          showTotal: (total) => `共 ${total} 条`,
+        }}
         request={async ({
           current,
           pageSize,
@@ -157,11 +205,13 @@ export default function EmployeeList({
           return result;
         }}
         onRequestError={(reason) => setError(errorMessage(reason))}
-        columns={[
+        columns={staffColumns<Employee>([
           {
             title: '员工姓名',
             dataIndex: 'name',
-            render: (_, row) => row.employee_name || row.name,
+            render: (_, row) => (
+              <StaffName name={row.employee_name || row.name} />
+            ),
           },
           {
             title: '工号',
@@ -169,7 +219,7 @@ export default function EmployeeList({
             search: has('employee_number'),
           },
           {
-            title: '公司',
+            title: '机构',
             dataIndex: 'company',
             valueType: 'select',
             search: has('company'),
@@ -226,25 +276,28 @@ export default function EmployeeList({
               ),
             ],
           },
-        ]}
-        toolBarRender={() =>
-          listing?.can_create
-            ? [
-                <Button
-                  key="create"
-                  type="primary"
-                  icon={<PlusOutlined />}
-                  disabled={busy}
-                  onClick={() => openEditor()}
-                >
-                  新增员工
-                </Button>,
-              ]
-            : []
-        }
+        ])}
       />
       <DrawerForm<Employee>
         name="employee-directory-editor"
+        onFinishFailed={({ errorFields }) => {
+          const name = errorFields[0]?.name;
+          if (!name) return;
+          setEditorTab(
+            [
+              'company',
+              'department',
+              'designation',
+              'reports_to',
+              'date_of_joining',
+            ].includes(String(name[0]))
+              ? 'appointment'
+              : 'basic',
+          );
+          requestAnimationFrame(() =>
+            form.scrollToField(name, { block: 'center', focus: true }),
+          );
+        }}
         form={form}
         open={open}
         dateFormatter="string"
@@ -257,7 +310,7 @@ export default function EmployeeList({
           if (!value) close();
         }}
         drawerProps={{
-          size: 'large',
+          size: wide ? 720 : '100%',
           destroyOnHidden: true,
           closable: !busy,
           keyboard: !busy,
@@ -317,63 +370,67 @@ export default function EmployeeList({
         {error && <Alert type="error" showIcon title={error} />}
         <Tabs
           key={entry?.doc.name || 'new'}
+          activeKey={editorTab}
+          onChange={setEditorTab}
           items={[
             {
               key: 'basic',
               label: '基本资料',
               children: (
-                <>
-                  {has('first_name') && (
-                    <ProFormText
-                      name="first_name"
-                      label={
-                        entry?.doc.last_name || entry?.doc.middle_name
-                          ? '名字'
-                          : '姓名'
-                      }
-                      readonly={!writable('first_name')}
-                      rules={required}
-                    />
-                  )}
-                  {entry?.doc.middle_name && (
-                    <ProFormText
-                      name="middle_name"
-                      label="中间名"
-                      readonly={!writable('middle_name')}
-                    />
-                  )}
-                  {entry?.doc.last_name && (
-                    <ProFormText
-                      name="last_name"
-                      label="姓氏"
-                      readonly={!writable('last_name')}
-                    />
-                  )}
-                  {has('gender') && (
-                    <ProFormSelect
-                      name="gender"
-                      label="性别"
-                      readonly={!writable('gender')}
-                      rules={required}
-                      request={({ keyWords }) => choices('gender', keyWords)}
-                    />
-                  )}
-                  {has('date_of_birth') && (
-                    <ProFormDatePicker
-                      name="date_of_birth"
-                      label="出生日期"
-                      readonly={!writable('date_of_birth')}
-                      rules={required}
-                    />
-                  )}
-                  {has('employee_number') && (
-                    <ProFormText
-                      name="employee_number"
-                      label="工号"
-                      readonly={!writable('employee_number')}
-                    />
-                  )}
-                </>
+                <ProCard className={styles.panel}>
+                  <div className={styles.grid}>
+                    {has('first_name') && (
+                      <ProFormText
+                        name="first_name"
+                        label={
+                          entry?.doc.last_name || entry?.doc.middle_name
+                            ? '名字'
+                            : '姓名'
+                        }
+                        readonly={!writable('first_name')}
+                        rules={required}
+                      />
+                    )}
+                    {entry?.doc.middle_name && (
+                      <ProFormText
+                        name="middle_name"
+                        label="中间名"
+                        readonly={!writable('middle_name')}
+                      />
+                    )}
+                    {entry?.doc.last_name && (
+                      <ProFormText
+                        name="last_name"
+                        label="姓氏"
+                        readonly={!writable('last_name')}
+                      />
+                    )}
+                    {has('gender') && (
+                      <ProFormSelect
+                        name="gender"
+                        label="性别"
+                        readonly={!writable('gender')}
+                        rules={required}
+                        request={({ keyWords }) => choices('gender', keyWords)}
+                      />
+                    )}
+                    {has('date_of_birth') && (
+                      <ProFormDatePicker
+                        name="date_of_birth"
+                        label="出生日期"
+                        readonly={!writable('date_of_birth')}
+                        rules={required}
+                      />
+                    )}
+                    {has('employee_number') && (
+                      <ProFormText
+                        name="employee_number"
+                        label="工号"
+                        readonly={!writable('employee_number')}
+                      />
+                    )}
+                  </div>
+                </ProCard>
               ),
             },
             {
@@ -381,64 +438,66 @@ export default function EmployeeList({
               label: '任职信息',
               forceRender: true,
               children: (
-                <>
-                  {has('company') && (
-                    <ProFormSelect
-                      name="company"
-                      label="公司"
-                      readonly={Boolean(entry) || !writable('company')}
-                      rules={required}
-                      request={({ keyWords }) => choices('company', keyWords)}
-                    />
-                  )}
-                  {has('department') && (
-                    <ProFormSelect
-                      name="department"
-                      label="组织部门"
-                      readonly={!writable('department')}
-                      params={{ company }}
-                      request={({ keyWords, company: selected }) =>
-                        selected
-                          ? choices('department', keyWords, selected)
-                          : Promise.resolve([])
-                      }
-                      fieldProps={{ disabled: !company }}
-                    />
-                  )}
-                  {has('designation') && (
-                    <ProFormSelect
-                      name="designation"
-                      label="岗位"
-                      readonly={!writable('designation')}
-                      request={({ keyWords }) =>
-                        choices('designation', keyWords)
-                      }
-                    />
-                  )}
-                  {has('reports_to') && (
-                    <ProFormSelect
-                      name="reports_to"
-                      label="直属上级"
-                      readonly={!writable('reports_to')}
-                      params={{ company, current: entry?.doc.name }}
-                      request={({ keyWords, company: selected, current }) =>
-                        choices('reports_to', keyWords, selected, current)
-                      }
-                      fieldProps={{
-                        showSearch: { filterOption: false },
-                        disabled: !company,
-                      }}
-                    />
-                  )}
-                  {has('date_of_joining') && (
-                    <ProFormDatePicker
-                      name="date_of_joining"
-                      label="入职日期"
-                      readonly={!writable('date_of_joining')}
-                      rules={required}
-                    />
-                  )}
-                </>
+                <ProCard className={styles.panel}>
+                  <div className={styles.grid}>
+                    {has('company') && (
+                      <ProFormSelect
+                        name="company"
+                        label="机构"
+                        readonly={Boolean(entry) || !writable('company')}
+                        rules={required}
+                        request={({ keyWords }) => choices('company', keyWords)}
+                      />
+                    )}
+                    {has('department') && (
+                      <ProFormSelect
+                        name="department"
+                        label="组织部门"
+                        readonly={!writable('department')}
+                        params={{ company }}
+                        request={({ keyWords, company: selected }) =>
+                          selected
+                            ? choices('department', keyWords, selected)
+                            : Promise.resolve([])
+                        }
+                        fieldProps={{ disabled: !company }}
+                      />
+                    )}
+                    {has('designation') && (
+                      <ProFormSelect
+                        name="designation"
+                        label="岗位"
+                        readonly={!writable('designation')}
+                        request={({ keyWords }) =>
+                          choices('designation', keyWords)
+                        }
+                      />
+                    )}
+                    {has('reports_to') && (
+                      <ProFormSelect
+                        name="reports_to"
+                        label="直属上级"
+                        readonly={!writable('reports_to')}
+                        params={{ company, current: entry?.doc.name }}
+                        request={({ keyWords, company: selected, current }) =>
+                          choices('reports_to', keyWords, selected, current)
+                        }
+                        fieldProps={{
+                          showSearch: { filterOption: false },
+                          disabled: !company,
+                        }}
+                      />
+                    )}
+                    {has('date_of_joining') && (
+                      <ProFormDatePicker
+                        name="date_of_joining"
+                        label="入职日期"
+                        readonly={!writable('date_of_joining')}
+                        rules={required}
+                      />
+                    )}
+                  </div>
+                </ProCard>
               ),
             },
             ...(entry
@@ -507,6 +566,7 @@ export default function EmployeeList({
       </DrawerForm>
       <ModalForm<StatusValues>
         name="employee-directory-status"
+        scrollToFirstError={{ block: 'center', focus: true }}
         form={statusForm}
         title="变更员工状态"
         open={Boolean(impact)}
@@ -604,7 +664,8 @@ export default function EmployeeList({
               />
             )}
             {impact.can_status && (
-              <ProFormSelect
+              <ProFormRadio.Group
+                radioType="button"
                 name="status"
                 label="新状态"
                 rules={required}
@@ -634,6 +695,6 @@ export default function EmployeeList({
           </Space>
         )}
       </ModalForm>
-    </>
+    </div>
   );
 }

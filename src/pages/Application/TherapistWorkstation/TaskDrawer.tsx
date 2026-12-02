@@ -1,4 +1,10 @@
 import {
+  FieldTimeOutlined,
+  FormOutlined,
+  MedicineBoxOutlined,
+  SolutionOutlined,
+} from '@ant-design/icons';
+import {
   ProDescriptions,
   ProForm,
   ProFormCheckbox,
@@ -23,6 +29,12 @@ import dayjs from 'dayjs';
 import { useEffect, useRef, useState } from 'react';
 import { chargeProgressText } from '../ChargeCatalog/executionChargeService';
 import { errorMessage } from '../ChargeCatalog/feedback';
+import {
+  ClinicalFormGroup,
+  ClinicalSection,
+  ClinicalTitle,
+} from '../PatientIntake/ClinicalSection';
+import styles from '../PatientIntake/clinical.module.css';
 import { type Choice, call, command, load, type TaskDetail } from './service';
 
 const titles = {
@@ -248,14 +260,16 @@ export default function TaskDrawer({
 
   return (
     <Drawer
-      title="治疗任务"
+      title={
+        <ClinicalTitle icon={<MedicineBoxOutlined />}>治疗任务</ClinicalTitle>
+      }
       open
       size="min(920px, 100vw)"
       onClose={() => {
         if (!busy) onClose();
       }}
     >
-      <Space orientation="vertical" size="middle" style={{ width: '100%' }}>
+      <div className={styles.workspace}>
         {error && (
           <Alert
             type="error"
@@ -279,41 +293,53 @@ export default function TaskDrawer({
         {!content && !error && <Spin />}
         {content && task && (
           <>
-            <ProDescriptions
-              column={2}
-              dataSource={task}
-              columns={[
-                { title: '患者', render: () => content.identity.patient_name },
-                { title: '本次就诊', render: () => content.visit.name || '—' },
-                { title: '治疗项目', dataIndex: 'therapy_type' },
-                { title: '康复医嘱', dataIndex: 'rehab_order' },
-                { title: '责任治疗师', render: () => content.responsible_name },
-                {
-                  title: '预约时段',
-                  render: () => `${task.starts_at} 至 ${task.ends_at}`,
-                },
-                { title: '治疗场地', dataIndex: 'room_label' },
-                { title: '治疗设备', dataIndex: 'equipment_label' },
-                {
-                  title: '到诊状态',
-                  render: () =>
-                    [content.arrival.label, content.arrival.actual_at]
-                      .filter(Boolean)
-                      .join(' · '),
-                },
-                { title: '医院时区', render: () => content.timezone },
-                ...(content.billing
-                  ? [
-                      {
-                        title: '收费进度',
-                        render: () =>
-                          content.billing &&
-                          chargeProgressText(content.billing),
-                      },
-                    ]
-                  : []),
-              ]}
-            />
+            <ClinicalSection
+              icon={<SolutionOutlined />}
+              title={content.identity.patient_name}
+              extra={<Tag>{content.arrival.label}</Tag>}
+            >
+              <ProDescriptions
+                column={{ xs: 1, sm: 2, md: 2, lg: 2, xl: 2, xxl: 2 }}
+                size="small"
+                dataSource={task}
+                columns={[
+                  {
+                    title: '本次就诊',
+                    render: () => content.visit.name || '—',
+                  },
+                  { title: '治疗项目', dataIndex: 'therapy_type' },
+                  { title: '康复医嘱', dataIndex: 'rehab_order' },
+                  {
+                    title: '责任治疗师',
+                    render: () => content.responsible_name,
+                  },
+                  {
+                    title: '预约时段',
+                    render: () => `${task.starts_at} 至 ${task.ends_at}`,
+                  },
+                  { title: '治疗场地', dataIndex: 'room_label' },
+                  { title: '治疗设备', dataIndex: 'equipment_label' },
+                  {
+                    title: '到诊状态',
+                    render: () =>
+                      [content.arrival.label, content.arrival.actual_at]
+                        .filter(Boolean)
+                        .join(' · '),
+                  },
+                  { title: '医院时区', render: () => content.timezone },
+                  ...(content.billing
+                    ? [
+                        {
+                          title: '收费进度',
+                          render: () =>
+                            content.billing &&
+                            chargeProgressText(content.billing),
+                        },
+                      ]
+                    : []),
+                ]}
+              />
+            </ClinicalSection>
             {task.clinical_notes_snapshot && (
               <Alert
                 type="info"
@@ -389,24 +415,30 @@ export default function TaskDrawer({
               </>
             )}
             {run && (
-              <ProDescriptions
-                column={2}
-                dataSource={run}
-                columns={[
-                  { title: '实际开始', dataIndex: 'actual_start' },
-                  { title: '实际结束', dataIndex: 'actual_end' },
-                  { title: '实际地点', dataIndex: 'actual_location' },
-                  {
-                    title: '执行量',
-                    render: () =>
-                      run.amount === undefined
-                        ? '—'
-                        : `${run.amount ?? '—'} ${run.unit || ''}`,
-                  },
-                  { title: '执行结局', dataIndex: 'result' },
-                  { title: '患者反应', dataIndex: 'reaction' },
-                ]}
-              />
+              <ClinicalSection
+                title="本次治疗执行"
+                icon={<FieldTimeOutlined />}
+              >
+                <ProDescriptions
+                  column={{ xs: 1, sm: 2, md: 2, lg: 2, xl: 2, xxl: 2 }}
+                  size="small"
+                  dataSource={run}
+                  columns={[
+                    { title: '实际开始', dataIndex: 'actual_start' },
+                    { title: '实际结束', dataIndex: 'actual_end' },
+                    { title: '实际地点', dataIndex: 'actual_location' },
+                    {
+                      title: '执行量',
+                      render: () =>
+                        run.amount === undefined
+                          ? '—'
+                          : `${run.amount ?? '—'} ${run.unit || ''}`,
+                    },
+                    { title: '执行结局', dataIndex: 'result' },
+                    { title: '患者反应', dataIndex: 'reaction' },
+                  ]}
+                />
+              </ClinicalSection>
             )}
             {run?.clinical_notice && (
               <Alert type="warning" showIcon title={run.clinical_notice} />
@@ -478,7 +510,7 @@ export default function TaskDrawer({
             )}
           </>
         )}
-      </Space>
+      </div>
     </Drawer>
   );
 }
@@ -503,9 +535,17 @@ function ModeForm({
     label: row.name,
   }));
   return (
-    <>
-      <Typography.Title level={5}>{titles[mode]}</Typography.Title>
+    <ClinicalSection title={titles[mode]} icon={<FormOutlined />}>
+      <div className={styles.formContext}>
+        <strong>{content.identity.patient_name}</strong>
+        <span>{content.task.therapy_type}</span>
+        <small>任务 {content.task.name}</small>
+      </div>
       <ProForm<Record<string, unknown>>
+        name={`therapy-action-${mode}`}
+        scrollToFirstError={{ focus: true, block: 'center' }}
+        grid
+        rowProps={{ gutter: 16 }}
         disabled={busy}
         initialValues={{
           method: '证件与本人核对',
@@ -515,29 +555,40 @@ function ModeForm({
         }}
         onFinish={submit}
         submitter={{
-          searchConfig: { submitText: '确认保存', resetText: '返回' },
+          searchConfig: {
+            submitText:
+              mode === 'finalize'
+                ? '确认提交治疗记录'
+                : mode === 'start'
+                  ? '确认开始治疗'
+                  : '确认保存',
+            resetText: '返回',
+          },
           onReset: close,
           submitButtonProps: { loading: busy },
           resetButtonProps: { disabled: busy },
         }}
       >
         {(mode === 'arrival' || mode === 'identity') && (
-          <>
+          <ClinicalFormGroup title="现场身份核对">
             <ProFormText
+              colProps={{ xs: 24, md: 12 }}
               name="patient_id"
               label="现场核对的患者编号"
               rules={required}
             />
             <ProFormText
+              colProps={{ xs: 24, md: 12 }}
               name="patient_name"
               label="现场核对的患者姓名"
               rules={required}
             />
-          </>
+          </ClinicalFormGroup>
         )}
         {mode === 'arrival' && (
           <>
             <ProFormDateTimePicker
+              colProps={{ xs: 24, md: 12 }}
               name="actual_at"
               label="实际到达时间"
               rules={required}
@@ -547,6 +598,7 @@ function ModeForm({
               })}
             />
             <ProFormSelect
+              colProps={{ xs: 24, md: 12 }}
               name="method"
               label="核对方式"
               rules={required}
@@ -621,14 +673,16 @@ function ModeForm({
           <ProFormTextArea name="content" label="过程观察" rules={required} />
         )}
         {(mode === 'finish' || mode === 'interrupt') && (
-          <>
+          <ClinicalFormGroup title="治疗执行记录">
             <ProFormDigit
+              colProps={{ xs: 24, md: 12 }}
               name="amount"
               label="实际执行量"
               min={0}
               rules={required}
             />
             <ProFormSelect
+              colProps={{ xs: 24, md: 12 }}
               name="unit"
               label="执行量单位"
               options={units}
@@ -644,11 +698,12 @@ function ModeForm({
               label="患者反应"
               rules={required}
             />
-          </>
+          </ClinicalFormGroup>
         )}
         {mode === 'interrupt' && (
           <>
             <ProFormSelect
+              colProps={{ xs: 24, md: 12 }}
               name="receiver"
               label="负责医护接收人"
               rules={required}
@@ -688,6 +743,6 @@ function ModeForm({
           </>
         )}
       </ProForm>
-    </>
+    </ClinicalSection>
   );
 }

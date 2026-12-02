@@ -6,6 +6,7 @@ import {
 } from '@ant-design/pro-components';
 import { Alert, App, Form } from 'antd';
 import React, { useEffect, useRef, useState } from 'react';
+import { OpsSection } from '../OpsWorkspace';
 import {
   api,
   type Context,
@@ -54,6 +55,7 @@ export default function StateModal({
   );
   return (
     <ModalForm
+      scrollToFirstError={{ block: 'center', focus: true }}
       form={form}
       title={activating ? '验收启用设备' : '停用设备'}
       open={Boolean(device)}
@@ -68,7 +70,12 @@ export default function StateModal({
       onOpenChange={(open) => {
         if (!open && !working.current) onClose();
       }}
-      submitter={{ submitButtonProps: { disabled: !canAct } }}
+      submitter={{
+        searchConfig: {
+          submitText: activating ? '确认验收并启用' : '确认停用设备',
+        },
+        submitButtonProps: { disabled: !canAct || saving, danger: !activating },
+      }}
       onFinish={async (values) => {
         if (!context || !canAct || working.current) return false;
         working.current = true;
@@ -115,35 +122,39 @@ export default function StateModal({
           showIcon
         />
       )}
-      {activating && context?.can_read_inspections && (
-        <ProFormSelect
-          name="inspection"
-          label="合格巡检记录"
+      <OpsSection title="启停核验">
+        {activating && context?.can_read_inspections && (
+          <ProFormSelect
+            name="inspection"
+            label="合格巡检记录"
+            placeholder="选择本设备的合格巡检记录"
+            fieldProps={{ notFoundContent: '暂无可用于启用的合格巡检记录' }}
+            rules={[{ required: true }]}
+            request={() =>
+              api('search_inspections', { name: context.device.name })
+            }
+          />
+        )}
+        <ProFormTextArea
+          name="reason"
+          label="操作原因"
           rules={[{ required: true }]}
-          request={() =>
-            api('search_inspections', { name: context.device.name })
-          }
+          fieldProps={{ maxLength: 1000 }}
         />
-      )}
-      <ProFormTextArea
-        name="reason"
-        label="操作原因"
-        rules={[{ required: true }]}
-        fieldProps={{ maxLength: 1000 }}
-      />
-      <ProFormText
-        name="confirm_code"
-        label={`输入设备编号确认：${context?.device.display_label || ''}`}
-        rules={[
-          { required: true },
-          {
-            validator: (_, value) =>
-              value === context?.device.display_label
-                ? Promise.resolve()
-                : Promise.reject(new Error('设备编号不一致')),
-          },
-        ]}
-      />
+        <ProFormText
+          name="confirm_code"
+          label={`输入设备编号确认：${context?.device.display_label || ''}`}
+          rules={[
+            { required: true },
+            {
+              validator: (_, value) =>
+                value === context?.device.display_label
+                  ? Promise.resolve()
+                  : Promise.reject(new Error('设备编号不一致')),
+            },
+          ]}
+        />
+      </OpsSection>
     </ModalForm>
   );
 }
