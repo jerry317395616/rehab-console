@@ -52,8 +52,12 @@ const plan: Plan = {
   project_choices: [{ value: 'pt', label: '运动训练' }],
 };
 function setup(data: Plan = plan) {
-  server.get.mockImplementation(async (_m, method) => {
+  server.get.mockImplementation(async (_m, method, params) => {
     if (method === 'get_plan') return data;
+    if (method === 'search_options' && params.kind === 'person')
+      return [{ value: 'one', label: '示例人员甲' }];
+    if (method === 'search_options' && params.kind === 'project')
+      return [{ value: 'pt', label: '运动训练' }];
     if (method === 'search_options')
       return [{ value: 'group', label: '作业治疗组' }];
     if (method === 'team_people')
@@ -250,13 +254,17 @@ it('copies a plan with a deduplicated group snapshot and requires evidence befor
         name={plan.name}
         copy
         options={options}
-        initialTab="people"
         onSaved={saved}
         onClose={vi.fn()}
       />
     </App>,
   );
   const drawer = page.getByRole('dialog').first();
+  await expect
+    .element(drawer.getByRole('textbox', { name: '计划名称' }))
+    .toHaveValue('门诊工作周（副本）');
+  const next = drawer.getByRole('button', { name: /下一步/ });
+  await next.click();
   await drawer.getByRole('button', { name: '从治疗组加入' }).click();
   await page.getByRole('combobox', { name: /治疗组/ }).click();
   await page.getByText('作业治疗组', { exact: true }).last().click();
@@ -265,11 +273,12 @@ it('copies a plan with a deduplicated group snapshot and requires evidence befor
     .toBeVisible();
   await page.getByRole('button', { name: '加入当前成员' }).click();
   await expect.element(drawer.getByText('示例人员乙')).toBeVisible();
-  await drawer.getByRole('textbox', { name: /本次变更说明/ }).fill('下期排班');
-  await drawer.getByRole('button', { name: '保存计划' }).click();
+  await next.click();
   expect(server.post).not.toHaveBeenCalled();
   await page.getByRole('textbox', { name: /资质核验依据/ }).fill('核验记录乙');
   await page.getByRole('button', { name: '应用修改' }).click();
+  await next.click();
+  await drawer.getByRole('textbox', { name: /创建说明/ }).fill('下期排班');
   await drawer.getByRole('button', { name: '保存计划' }).click();
   await vi.waitFor(() => expect(saved).toHaveBeenCalledOnce());
   expect(server.post).toHaveBeenCalledWith(
@@ -287,3 +296,95 @@ it('copies a plan with a deduplicated group snapshot and requires evidence befor
     }),
   );
 });
+
+it('keeps a new plan in the drawer across steps and saves only its weekly rule', async () => {
+  await page.viewport(1366, 850);
+  const saved = vi.fn();
+  const onClose = vi.fn();
+  server.post.mockResolvedValue({ name: 'PLAN-B', revision: 1 });
+  await render(
+    <App>
+      <PlanEditor options={options} onSaved={saved} onClose={onClose} />
+    </App>,
+  );
+  const drawer = page.getByRole('dialog').first();
+  const title = drawer.getByRole('textbox', { name: '计划名称' });
+  const next = drawer.getByRole('button', { name: /下一步/ });
+  await title.fill('儿童康复周班');
+  await expect
+    .element(drawer.getByText('测试机构', { exact: true }))
+    .toBeVisible();
+  await drawer.getByRole('button', { name: '下个月', exact: true }).click();
+  await expect
+    .element(drawer.getByPlaceholder('开始日期'))
+    .toHaveValue('2027-01-01');
+  await expect
+    .element(drawer.getByPlaceholder('结束日期'))
+    .toHaveValue('2027-01-31');
+  await drawer.getByRole('combobox', { name: /医疗科室/ }).click();
+  await page.getByText('康复科', { exact: true }).last().click();
+  await next.click();
+  await next.click();
+  await expect
+    .element(drawer.getByText('请至少添加一名适用人员。'))
+    .toBeVisible();
+  await drawer.getByRole('button', { name: /上一步/ }).click();
+  await expect.element(title).toHaveValue('儿童康复周班');
+  await next.click();
+  await drawer.getByRole('button', { name: /添加人员|添加适用人员/ }).click();
+  const modal = page.getByRole('dialog').last();
+  await modal.getByRole('combobox', { name: /治疗师/ }).click();
+  await page.getByText('示例人员甲', { exact: true }).last().click();
+  await modal.getByRole('button', { name: '加入人员清单' }).click();
+  await next.click();
+  await drawer.getByRole('textbox', { name: /创建说明/ }).fill('每周常规门诊');
+  await expect
+    .element(drawer.getByText('2027-01-01 至 2027-01-31'))
+    .toBeVisible();
+  const save = drawer.getByRole('button', { name: '保存计划' });
+  await save.click();
+  await expect
+    .element(drawer.getByText('请至少添加一个每周班次。'))
+    .toBeVisible();
+  await drawer.getByRole('button', { name: '为周一添加时段' }).click();
+  await modal.getByRole('combobox', { name: /可安排治疗项目/ }).click();
+  await page.getByText('运动训练', { exact: true }).last().click();
+  await modal.getByRole('button', { name: '应用时段' }).click();
+  await save.click();
+  await page
+    .getByRole('textbox', { name: /资质核验依据/ })
+    .fill('已核对执业资质');
+  await page.getByRole('button', { name: '应用修改' }).click();
+  await next.click();
+  await expect
+    .element(drawer.getByRole('textbox', { name: /创建说明/ }))
+    .toHaveValue('每周常规门诊');
+  expect(server.post).not.toHaveBeenCalled();
+  await save.click();
+  await vi.waitFor(() => expect(saved).toHaveBeenCalledOnce());
+  expect(onClose).toHaveBeenCalledOnce();
+  expect(server.post).toHaveBeenCalledOnce();
+  expect(server.post).toHaveBeenCalledWith(
+    'roster_console',
+    'save_plan',
+    expect.objectContaining({
+      name: undefined,
+      plan_title: '儿童康复周班',
+      starts_on: '2027-01-01',
+      ends_on: '2027-01-31',
+      company: 'ORG',
+      department: '康复科',
+      reason: '每周常规门诊',
+      people: [{ therapist: 'one', evidence: '已核对执业资质' }],
+      slots: [
+        {
+          weekday: 0,
+          start: '08:00',
+          end: '12:00',
+          kind: 'Work',
+          projects: ['pt'],
+        },
+      ],
+    }),
+  );
+}, 30000);

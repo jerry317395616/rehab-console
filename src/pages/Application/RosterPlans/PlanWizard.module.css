@@ -1,0 +1,269 @@
+.drawer {
+  --roster-ink: #193c3b;
+  --roster-muted: #546b72;
+  --roster-accent: #176e65;
+  --roster-rule: #dde7e6;
+}
+.drawer [class~="ant-drawer-header"] {
+  padding: 17px 24px;
+  border-bottom-color: var(--roster-rule);
+}
+.title {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 18px;
+  font-weight: 650;
+  color: var(--roster-ink);
+}
+.title > [class~="anticon"] {
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  background: #e3f2ed;
+  color: var(--roster-accent);
+  font-size: 17px;
+}
+.drawer [class~="ant-drawer-body"] {
+  padding: 20px 24px 26px;
+  background: #f6f8f9;
+}
+.steps {
+  box-sizing: border-box;
+  margin: 0 0 17px;
+  padding: 16px 20px;
+  background: #edf6f3;
+  border: 1px solid #d4e7e1;
+  border-radius: 12px;
+}
+.stage {
+  min-width: 0;
+  display: grid;
+  gap: 14px;
+}
+.stage [hidden] {
+  display: none;
+}
+.section,
+.periodCard {
+  min-width: 0;
+  border: 1px solid var(--roster-rule);
+  border-radius: 12px;
+  background: white;
+  box-shadow: 0 2px 5px rgb(31 61 62 / 3%);
+}
+.section [class~="ant-pro-card-header"] {
+  padding: 18px 20px 0;
+  color: var(--roster-ink);
+  border-bottom: 0;
+}
+.section [class~="ant-pro-card-title"] {
+  color: var(--roster-ink);
+  font-size: 16px;
+  font-weight: 650;
+}
+.section [class~="ant-pro-card-body"] {
+  padding: 16px 20px 20px;
+}
+.identityFields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px 18px;
+}
+.identityFields > :first-child {
+  grid-column: 1 / -1;
+}
+.identityFields [class~="ant-form-item"] {
+  margin-bottom: 0;
+}
+.drawer [class~="ant-form-item-label"] label {
+  color: #293e44;
+  font-weight: 520;
+}
+.identityFields [class~="ant-select"],
+.periodFields [class~="ant-picker"] {
+  width: 100%;
+}
+.periodCard {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(190px, 30%);
+  gap: 26px;
+  align-items: start;
+  padding: 19px 20px;
+}
+.periodFields {
+  min-width: 0;
+}
+.periodFields h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 15px;
+  line-height: 24px;
+  font-size: 16px;
+  font-weight: 650;
+  color: var(--roster-ink);
+}
+.periodFields h3 > span {
+  color: var(--roster-accent);
+}
+.periodFields [class~="ant-form-item"] {
+  margin-bottom: 8px;
+}
+.presets {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.presets button {
+  font-size: 12px;
+  color: var(--roster-muted);
+}
+.dayCount {
+  display: block;
+  margin-top: 12px;
+  color: var(--roster-muted);
+  font-size: 13px;
+}
+.dayCount strong {
+  color: var(--roster-accent);
+  font-variant-numeric: tabular-nums;
+}
+.calendar {
+  min-width: 0;
+  padding: 10px 11px;
+  border-radius: 10px;
+  border: 1px solid #d8e9e3;
+  background: #f5faf8;
+  font-variant-numeric: tabular-nums;
+}
+.calendar header {
+  min-height: 24px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.calendar header strong {
+  font-size: 13px;
+  color: #28524b;
+}
+.calendar header button {
+  width: 24px;
+  height: 24px;
+}
+.calendar table {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  text-align: center;
+  font-size: 11px;
+}
+.calendar thead th {
+  font-weight: 500;
+  color: var(--roster-muted);
+  padding: 5px 0;
+}
+.calendar td {
+  padding: 2px 0;
+  line-height: 18px;
+  color: #61746d;
+}
+.calendar td[data-in-range="true"] {
+  background: #e0efe8;
+  color: #23554b;
+}
+.calendar td[data-endpoint="true"] {
+  background: #176e65;
+  color: white;
+  font-weight: 650;
+  border-radius: 4px;
+}
+.review {
+  margin-top: 14px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.drawer [class~="ant-drawer-footer"] {
+  padding: 12px 24px;
+  border-top-color: var(--roster-rule);
+  background: #fff;
+}
+.footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  width: 100%;
+  gap: 8px;
+}
+.footer [class~="ant-btn-primary"] {
+  background: var(--roster-accent);
+}
+.footer [class~="ant-btn-primary"]:hover {
+  background: #205e58;
+}
+@media (max-width: 600px) {
+  /* The desktop range picker puts forward navigation on its second month. */
+  .datePopup [class~="ant-picker-panels"] > :nth-child(2) {
+    display: none;
+  }
+  .datePopup
+    [class~="ant-picker-panels"]
+    > :first-child
+    [class~="ant-picker-header-next-btn"],
+  .datePopup
+    [class~="ant-picker-panels"]
+    > :first-child
+    [class~="ant-picker-header-super-next-btn"] {
+    /* biome-ignore lint/complexity/noImportantStyles: rc-picker hides these navigation buttons with an inline style. */
+    visibility: visible !important;
+  }
+  .drawer [class~="ant-drawer-header"] {
+    padding: 12px 15px;
+  }
+  .drawer [class~="ant-drawer-body"] {
+    padding: 12px;
+  }
+  .drawer [class~="ant-drawer-footer"] {
+    padding: 10px 12px;
+  }
+  .title {
+    font-size: 16px;
+  }
+  .steps {
+    padding: 11px 10px;
+    margin-bottom: 10px;
+  }
+  .stage {
+    gap: 10px;
+  }
+  .section [class~="ant-pro-card-header"] {
+    padding: 14px 14px 0;
+  }
+  .section [class~="ant-pro-card-body"] {
+    padding: 12px 14px 14px;
+  }
+  .identityFields {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+  .periodCard {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+    padding: 14px;
+  }
+  .periodFields h3 {
+    margin-bottom: 10px;
+  }
+  .calendar {
+    display: none;
+  }
+  .footer {
+    flex-wrap: nowrap;
+  }
+}

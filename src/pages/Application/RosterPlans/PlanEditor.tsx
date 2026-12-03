@@ -1,18 +1,30 @@
 import {
+  ApartmentOutlined,
+  ArrowLeftOutlined,
+  ArrowRightOutlined,
+  CalendarOutlined,
+  CopyOutlined,
+  TeamOutlined,
+  UserAddOutlined,
+} from '@ant-design/icons';
+import {
   DrawerForm,
+  ProCard,
   ProDescriptions,
   ProFormDateRangePicker,
   ProFormSelect,
   ProFormText,
   ProFormTextArea,
 } from '@ant-design/pro-components';
-import { Alert, App, Button, Form, Popconfirm, Space, Tabs, Tag } from 'antd';
+import { Alert, App, Button, Form, Popconfirm, Space, Tag } from 'antd';
 import dayjs from 'dayjs';
 import { useEffect, useRef, useState } from 'react';
 import { medicalOptions } from '../DepartmentList/medicalService';
 import { OpsDetailTable, OpsSection, revealOpsField } from '../OpsWorkspace';
 import DetailDrawer from '../RosterSlots/DetailDrawer';
 import PlanHistory from './PlanHistory';
+import PlanPanels from './PlanPanels';
+import wizard from './PlanWizard.module.css';
 import styles from './RosterEditor.module.css';
 import { PersonEditor, SlotEditor, TeamImport } from './RuleEditors';
 import {
@@ -26,6 +38,7 @@ import {
   type Slot,
 } from './service';
 import WeeklySchedule, { availableKind } from './WeeklySchedule';
+import WizardPeriod from './WizardPeriod';
 
 export type PlanTab = 'basic' | 'people' | 'slots' | 'generated' | 'history';
 
@@ -48,7 +61,7 @@ export default function PlanEditor({
   initialTab?: PlanTab;
   onGenerate?: (name: string) => void;
 }) {
-  const [tab, setTab] = useState<string>(initialTab);
+  const [tab, setTab] = useState<string>(name && !copy ? initialTab : 'basic');
   const [form] = Form.useForm();
   const company = Form.useWatch('company', { form, preserve: true }),
     department = Form.useWatch('department', { form, preserve: true });
@@ -69,6 +82,7 @@ export default function PlanEditor({
     busy = useRef(false);
   const { message, modal } = App.useApp();
   const existing = Boolean(name && !copy);
+  const create = !existing && !readOnly;
   const editable =
     !readOnly &&
     (!name || Boolean(plan)) &&
@@ -76,6 +90,7 @@ export default function PlanEditor({
     (existing ? plan?.can_write : options.can_create);
   const needsEvidence = slots.some((slot) => availableKind(slot.kind));
   const title = Form.useWatch('plan_title', { form, preserve: true });
+  const dates = Form.useWatch('dates', { form, preserve: true });
   useEffect(() => {
     let active = true;
     if (name)
@@ -119,6 +134,112 @@ export default function PlanEditor({
     dirty.current = true;
     setError(undefined);
   };
+  function checkPeople() {
+    if (!people.length) {
+      setTab('people');
+      setError('请至少添加一名适用人员。');
+      return false;
+    }
+    const missing = needsEvidence
+      ? people.findIndex((p) => !p.evidence?.trim())
+      : -1;
+    if (missing >= 0) {
+      setTab('people');
+      setError(
+        `请为${people[missing].person || people[missing].therapist}填写资质核验依据。`,
+      );
+      setPersonEditor({ index: missing });
+      return false;
+    }
+    return true;
+  }
+  async function advance() {
+    if (!editable || saving) return;
+    if (tab === 'basic') {
+      try {
+        await form.validateFields([
+          'plan_title',
+          'company',
+          'department',
+          'dates',
+        ]);
+      } catch (failure) {
+        const first = (failure as { errorFields?: { name: string[] }[] })
+          .errorFields?.[0]?.name;
+        if (first) form.scrollToField(first, { block: 'center', focus: true });
+        return;
+      }
+      setTab('people');
+    } else if (tab === 'people' && checkPeople()) setTab('slots');
+    else return;
+    setError(undefined);
+  }
+  const identityFields = (
+    <>
+      <ProFormText
+        name="plan_title"
+        label="计划名称"
+        placeholder="例如：康复治疗一组常规周班"
+        fieldProps={{ 'aria-label': '计划名称', maxLength: 140 }}
+        disabled={!editable}
+        rules={[
+          { required: true, whitespace: true, message: '请输入计划名称' },
+          { max: 140 },
+        ]}
+      />
+      <ProFormSelect
+        name="company"
+        label="机构"
+        placeholder="选择排班所属机构"
+        options={options.companies}
+        disabled={existing || !editable}
+        fieldProps={{
+          'aria-label': '机构',
+          showSearch: true,
+          optionFilterProp: 'label',
+        }}
+        rules={[{ required: true, message: '请选择机构' }]}
+      />
+      <ProFormSelect
+        name="department"
+        label="医疗科室"
+        placeholder={company ? '选择执行排班的科室' : '先选择机构'}
+        params={{
+          company,
+          current: plan?.company === company ? plan?.department : undefined,
+        }}
+        request={({ keyWords, current }) =>
+          company
+            ? medicalOptions(company, keyWords || '', current || '')
+            : Promise.resolve([])
+        }
+        disabled={existing || !editable || !company}
+        fieldProps={{ 'aria-label': '医疗科室', showSearch: true }}
+        rules={[{ required: true, message: '请选择医疗科室' }]}
+      />
+    </>
+  );
+  const reasonField = (
+    <ProFormTextArea
+      className={styles.reason}
+      name="reason"
+      label={create ? '创建说明' : '本次变更说明'}
+      placeholder={create ? '简述本计划的用途或排班依据' : undefined}
+      rules={[
+        {
+          required: true,
+          whitespace: true,
+          message: create ? '请填写创建说明' : '请填写本次变更说明',
+        },
+        { max: 1000 },
+      ]}
+      fieldProps={{
+        autoSize: { minRows: 2, maxRows: 4 },
+        maxLength: 1000,
+        showCount: true,
+      }}
+    />
+  );
   return (
     <DrawerForm
       scrollToFirstError={{ block: 'center', focus: true }}
@@ -129,25 +250,33 @@ export default function PlanEditor({
       }
       name="roster-plan-editor"
       title={
-        readOnly
-          ? '排班计划详情'
-          : copy
-            ? '复制排班计划'
-            : existing
-              ? '编辑排班计划'
-              : '新增排班计划'
+        create ? (
+          <span className={wizard.title}>
+            {copy ? <CopyOutlined /> : <CalendarOutlined />}
+            {copy ? '复制排班计划' : '新增排班计划'}
+          </span>
+        ) : readOnly ? (
+          '排班计划详情'
+        ) : (
+          '编辑排班计划'
+        )
       }
       open
       form={form}
       initialValues={{
+        company:
+          create && !copy && options.companies.length === 1
+            ? options.companies[0].value
+            : undefined,
         dates: [
           dayjs(options.site_today).format('YYYY-MM-DD'),
           dayjs(options.site_today).add(30, 'day').format('YYYY-MM-DD'),
         ],
       }}
       loading={loading || saving}
-      width="min(1050px, 100vw)"
+      width={create ? 'min(840px, 100vw)' : 'min(1050px, 100vw)'}
       drawerProps={{
+        rootClassName: create ? wizard.drawer : undefined,
         destroyOnHidden: true,
         closable: !saving,
         keyboard: !saving,
@@ -184,56 +313,90 @@ export default function PlanEditor({
         } else apply();
       }}
       submitter={
-        editable
+        create && editable
           ? {
-              searchConfig: { submitText: '保存计划', resetText: '取消' },
-              render: (_, buttons) => [
-                <Button key="cancel" disabled={saving} onClick={close}>
-                  取消
-                </Button>,
-                buttons[1],
-              ],
-            }
-          : {
               render: () => (
-                <Space wrap>
-                  <Button onClick={close}>关闭</Button>
-                  {existing &&
-                  plan?.can_generate &&
-                  plan.enabled &&
-                  !plan.hidden_links &&
-                  onGenerate ? (
-                    <Button
-                      type="primary"
-                      onClick={() => onGenerate(plan.name)}
-                    >
-                      生成排班
-                    </Button>
-                  ) : null}
-                </Space>
+                <div className={wizard.footer}>
+                  <Button disabled={saving} onClick={close}>
+                    取消
+                  </Button>
+                  <Space wrap>
+                    {tab !== 'basic' && (
+                      <Button
+                        disabled={saving}
+                        aria-label="上一步"
+                        icon={<ArrowLeftOutlined />}
+                        onClick={() => {
+                          setError(undefined);
+                          setTab(tab === 'slots' ? 'people' : 'basic');
+                        }}
+                      >
+                        上一步
+                      </Button>
+                    )}
+                    {tab === 'slots' ? (
+                      <Button
+                        type="primary"
+                        loading={saving}
+                        onClick={() => form.submit()}
+                      >
+                        保存计划
+                      </Button>
+                    ) : (
+                      <Button
+                        type="primary"
+                        onClick={advance}
+                        aria-label="下一步"
+                        icon={<ArrowRightOutlined />}
+                        iconPlacement="end"
+                      >
+                        下一步
+                      </Button>
+                    )}
+                  </Space>
+                </div>
               ),
             }
+          : editable
+            ? {
+                searchConfig: { submitText: '保存计划', resetText: '取消' },
+                render: (_, buttons) => [
+                  <Button key="cancel" disabled={saving} onClick={close}>
+                    取消
+                  </Button>,
+                  buttons[1],
+                ],
+              }
+            : {
+                render: () => (
+                  <Space wrap>
+                    <Button onClick={close}>关闭</Button>
+                    {existing &&
+                    plan?.can_generate &&
+                    plan.enabled &&
+                    !plan.hidden_links &&
+                    onGenerate ? (
+                      <Button
+                        type="primary"
+                        onClick={() => onGenerate(plan.name)}
+                      >
+                        生成排班
+                      </Button>
+                    ) : null}
+                  </Space>
+                ),
+              }
       }
       onFinish={async (values) => {
         if (!editable || busy.current) return false;
-        if (!people.length || !slots.length) {
-          setTab(!people.length ? 'people' : 'slots');
-          setError(
-            !people.length
-              ? '请至少添加一名适用人员。'
-              : '请至少添加一个每周班次。',
-          );
+        if (create && tab !== 'slots') {
+          await advance();
           return false;
         }
-        const missing = needsEvidence
-          ? people.findIndex((p) => !p.evidence?.trim())
-          : -1;
-        if (missing >= 0) {
-          setTab('people');
-          setError(
-            `请为${people[missing].person || people[missing].therapist}填写资质核验依据。`,
-          );
-          setPersonEditor({ index: missing });
+        if (!checkPeople()) return false;
+        if (!slots.length) {
+          setTab('slots');
+          setError('请至少添加一个每周班次。');
           return false;
         }
         busy.current = true;
@@ -258,7 +421,6 @@ export default function PlanEditor({
           dirty.current = false;
           message.success('排班规则已保存，可按需生成实际班次。');
           onSaved();
-          onClose();
           return true;
         } catch (reason) {
           setError(errorMessage(reason));
@@ -276,40 +438,43 @@ export default function PlanEditor({
           title="部分关联人员或项目无权查看，当前计划仅供查看。"
         />
       )}
-      <section className={styles.summary} aria-label="当前计划摘要">
-        <div className={styles.summaryTitle}>
-          <h3>{title || (copy ? '计划副本' : '新排班计划')}</h3>
-          {existing && plan && (
-            <Space size={4}>
-              <Tag color={plan.enabled ? 'green' : undefined}>
-                {plan.enabled ? '启用' : '停用'}
-              </Tag>
-              <Tag>版本 {plan.revision}</Tag>
-            </Space>
-          )}
-        </div>
-        <ProDescriptions
-          column={{ xs: 1, sm: 2, md: 3 }}
-          size="small"
-          dataSource={{}}
-          columns={[
-            {
-              title: '计划归属',
-              render: () =>
-                [
-                  options.companies.find((c) => c.value === company)?.label ||
-                    company,
-                  department,
-                ]
-                  .filter(Boolean)
-                  .join(' / ') || '待选择',
-            },
-            { title: '适用人员', render: () => `${people.length} 人` },
-            { title: '每周班次', render: () => `${slots.length} 个时段` },
-          ]}
-        />
-      </section>
-      <Tabs
+      {!create && (
+        <section className={styles.summary} aria-label="当前计划摘要">
+          <div className={styles.summaryTitle}>
+            <h3>{title || (copy ? '计划副本' : '新排班计划')}</h3>
+            {existing && plan && (
+              <Space size={4}>
+                <Tag color={plan.enabled ? 'green' : undefined}>
+                  {plan.enabled ? '启用' : '停用'}
+                </Tag>
+                <Tag>版本 {plan.revision}</Tag>
+              </Space>
+            )}
+          </div>
+          <ProDescriptions
+            column={{ xs: 1, sm: 2, md: 3 }}
+            size="small"
+            dataSource={{}}
+            columns={[
+              {
+                title: '计划归属',
+                render: () =>
+                  [
+                    options.companies.find((c) => c.value === company)?.label ||
+                      company,
+                    department,
+                  ]
+                    .filter(Boolean)
+                    .join(' / ') || '待选择',
+              },
+              { title: '适用人员', render: () => `${people.length} 人` },
+              { title: '每周班次', render: () => `${slots.length} 个时段` },
+            ]}
+          />
+        </section>
+      )}
+      <PlanPanels
+        create={create}
         tabBarGutter={0}
         className={styles.tabs}
         activeKey={tab}
@@ -319,68 +484,53 @@ export default function PlanEditor({
             key: 'basic',
             label: '基本信息',
             forceRender: true,
-            children:
-              !editable && plan ? (
-                <OpsSection title="计划归属与有效期">
-                  <ProDescriptions
-                    column={{ xs: 1, sm: 2 }}
-                    size="small"
-                    dataSource={plan}
-                    columns={[
-                      { title: '计划名称', dataIndex: 'plan_title' },
-                      {
-                        title: '有效期',
-                        render: () => `${plan.starts_on} 至 ${plan.ends_on}`,
-                      },
-                      { title: '机构', dataIndex: 'company' },
-                      { title: '医疗科室', dataIndex: 'department' },
-                    ]}
-                  />
-                </OpsSection>
-              ) : (
-                <OpsSection title="计划归属与有效期" columns={2}>
-                  <ProFormText
-                    name="plan_title"
-                    label="计划名称"
-                    fieldProps={{ 'aria-label': '计划名称' }}
-                    disabled={!editable}
-                    rules={[{ required: true, whitespace: true }, { max: 140 }]}
-                  />
-                  <ProFormSelect
-                    name="company"
-                    label="机构"
-                    options={options.companies}
-                    disabled={existing || !editable}
-                    fieldProps={{ showSearch: true }}
-                    rules={[{ required: true }]}
-                  />
-                  <ProFormSelect
-                    name="department"
-                    label="医疗科室"
-                    params={{
-                      company,
-                      current:
-                        plan && plan.company === company
-                          ? plan.department
-                          : undefined,
-                    }}
-                    request={({ keyWords, current }) =>
-                      company
-                        ? medicalOptions(company, keyWords || '', current || '')
-                        : Promise.resolve([])
-                    }
-                    disabled={existing || !editable}
-                    fieldProps={{ showSearch: true }}
-                    rules={[{ required: true }]}
-                  />
-                  <ProFormDateRangePicker
-                    name="dates"
-                    label="有效日期范围"
-                    disabled={!editable}
-                    rules={[{ required: true }]}
-                  />
-                </OpsSection>
-              ),
+            children: create ? (
+              <>
+                <ProCard
+                  className={wizard.section}
+                  title={
+                    <span>
+                      <ApartmentOutlined /> 计划归属
+                    </span>
+                  }
+                >
+                  <div className={wizard.identityFields}>{identityFields}</div>
+                </ProCard>
+                <WizardPeriod
+                  form={form}
+                  siteToday={options.site_today}
+                  disabled={!editable}
+                  onDirty={mark}
+                />
+              </>
+            ) : !editable && plan ? (
+              <OpsSection title="计划归属与有效期">
+                <ProDescriptions
+                  column={{ xs: 1, sm: 2 }}
+                  size="small"
+                  dataSource={plan}
+                  columns={[
+                    { title: '计划名称', dataIndex: 'plan_title' },
+                    {
+                      title: '有效期',
+                      render: () => `${plan.starts_on} 至 ${plan.ends_on}`,
+                    },
+                    { title: '机构', dataIndex: 'company' },
+                    { title: '医疗科室', dataIndex: 'department' },
+                  ]}
+                />
+              </OpsSection>
+            ) : (
+              <OpsSection title="计划归属与有效期" columns={2}>
+                {identityFields}
+                <ProFormDateRangePicker
+                  name="dates"
+                  label="有效日期范围"
+                  disabled={!editable}
+                  rules={[{ required: true }]}
+                />
+              </OpsSection>
+            ),
           },
           {
             key: 'people',
@@ -388,28 +538,49 @@ export default function PlanEditor({
             forceRender: true,
             children: (
               <>
-                <Alert
-                  type="info"
-                  showIcon
-                  className={styles.scopeHint}
-                  title={
-                    company && department
-                      ? '上班、值班须逐人填写资质核验依据。'
-                      : '请先在基本信息中选择机构和医疗科室。'
-                  }
-                />
+                {create ? (
+                  <ProDescriptions
+                    title="计划人员"
+                    column={{ xs: 1, sm: 2 }}
+                    size="small"
+                    dataSource={{ department, total: `${people.length} 人` }}
+                    columns={[
+                      { title: '医疗科室', dataIndex: 'department' },
+                      { title: '已选人员', dataIndex: 'total' },
+                    ]}
+                  />
+                ) : (
+                  <Alert
+                    type="info"
+                    showIcon
+                    className={styles.scopeHint}
+                    title={
+                      company && department
+                        ? '上班、值班须逐人填写资质核验依据。'
+                        : '请先在基本信息中选择机构和医疗科室。'
+                    }
+                  />
+                )}
                 <OpsDetailTable<Person>
+                  locale={
+                    create
+                      ? { emptyText: '请选择适用人员，或从治疗组加入成员' }
+                      : undefined
+                  }
                   rowKey={(r) => r.therapist || `hidden-${people.indexOf(r)}`}
                   dataSource={people}
                   search={false}
                   options={false}
-                  pagination={{ defaultPageSize: 10 }}
+                  pagination={{ defaultPageSize: 10, hideOnSinglePage: true }}
                   scroll={{ x: 700 }}
                   toolBarRender={() =>
                     editable
                       ? [
                           <Button
                             key="person"
+                            aria-label="添加人员"
+                            type={create ? 'primary' : 'default'}
+                            icon={create ? <UserAddOutlined /> : undefined}
                             disabled={
                               !company || !department || people.length >= 100
                             }
@@ -419,6 +590,8 @@ export default function PlanEditor({
                           </Button>,
                           <Button
                             key="team"
+                            aria-label="从治疗组加入"
+                            icon={create ? <TeamOutlined /> : undefined}
                             disabled={
                               !company || !department || people.length >= 100
                             }
@@ -610,19 +783,40 @@ export default function PlanEditor({
           },
         ]}
       />
-      {editable && (
-        <ProFormTextArea
-          className={styles.reason}
-          name="reason"
-          label="本次变更说明"
-          rules={[{ required: true, whitespace: true }, { max: 1000 }]}
-          fieldProps={{
-            autoSize: { minRows: 2, maxRows: 4 },
-            maxLength: 1000,
-            showCount: true,
-          }}
-        />
-      )}
+      {create && tab === 'slots' ? (
+        <ProCard
+          className={`${wizard.section} ${wizard.review}`}
+          title="保存前核对"
+        >
+          <ProDescriptions
+            column={{ xs: 1, sm: 2 }}
+            size="small"
+            dataSource={{
+              title,
+              period:
+                dates?.length === 2
+                  ? dates
+                      .map((date: string | dayjs.Dayjs) =>
+                        dayjs(date).format('YYYY-MM-DD'),
+                      )
+                      .join(' 至 ')
+                  : undefined,
+              scope: `${department} · ${people.length} 人`,
+              week: `每周 ${slots.length} 个时段`,
+            }}
+            columns={[
+              { title: '计划名称', dataIndex: 'title' },
+              { title: '有效期', dataIndex: 'period' },
+              { title: '适用人员', dataIndex: 'scope' },
+              { title: '每周班次', dataIndex: 'week' },
+            ]}
+          />
+          {editable && reasonField}
+          <small>保存后可在计划目录预览并生成排班。</small>
+        </ProCard>
+      ) : existing && editable ? (
+        reasonField
+      ) : null}
       {personEditor && (
         <PersonEditor
           people={people}

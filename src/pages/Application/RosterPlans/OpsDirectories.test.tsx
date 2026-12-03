@@ -221,12 +221,12 @@ it('filters therapist groups on the server, renders labeled mobile rows and open
   expect(server.post).not.toHaveBeenCalled();
 });
 it.each([1440, 390])(
-  'reveals invalid roster identity fields from its weekly tab at %ipx',
+  'opens a focused first step, validates the required name and protects a draft at %ipx',
   async (width) => {
     await page.viewport(width, 900);
     server.get.mockImplementation(async (_m, method) =>
       method === 'get_options'
-        ? { ...options, can_create: true }
+        ? { ...options, site_today: '2026-12-03', can_create: true }
         : method === 'get_plans'
           ? empty
           : [],
@@ -237,15 +237,28 @@ it.each([1440, 390])(
       </App>,
     );
     await page.getByRole('button', { name: /新增排班计划/ }).click();
-    const drawer = page.getByRole('dialog');
-    await expect.element(drawer.getByText('计划归属与有效期')).toBeVisible();
+    const drawer = page.getByRole('dialog').first();
     const title = drawer.getByRole('textbox', { name: '计划名称' });
-    await title.fill('周排班');
-    await drawer.getByRole('tab', { name: /每周班次/ }).click();
-    await drawer.getByRole('button', { name: '保存计划' }).click();
+    await expect.element(title).toBeVisible();
     await expect
-      .element(drawer.getByRole('tab', { name: '基本信息' }))
-      .toHaveAttribute('aria-selected', 'true');
+      .element(drawer.getByText('新排班计划', { exact: true }))
+      .not.toBeInTheDocument();
+    await expect
+      .element(drawer.getByText('生成记录', { exact: true }))
+      .not.toBeInTheDocument();
+    await expect
+      .element(drawer.getByText('操作记录', { exact: true }))
+      .not.toBeInTheDocument();
+    await expect
+      .element(drawer.getByRole('button', { name: '保存计划' }))
+      .not.toBeInTheDocument();
+    await drawer.getByRole('button', { name: /下一步/ }).click();
+    await expect
+      .element(drawer.getByText('请输入计划名称', { exact: true }))
+      .toBeVisible();
+    await title.fill('周排班');
+    await drawer.getByRole('button', { name: /取\s*消/ }).click();
+    await page.getByRole('button', { name: '继续编辑' }).click();
     await expect.element(title).toHaveValue('周排班');
     expect(drawer.element().getBoundingClientRect().width).toBeLessThanOrEqual(
       width + 1,
