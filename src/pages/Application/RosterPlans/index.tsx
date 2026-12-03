@@ -1,34 +1,40 @@
-import { CalendarOutlined, PlusOutlined } from '@ant-design/icons';
 import {
-  type ActionType,
-  ModalForm,
-  type ProColumns,
-  ProFormTextArea,
-} from '@ant-design/pro-components';
-import { Alert, App, Button, Dropdown, Result, Spin, Tag } from 'antd';
+  CalendarOutlined,
+  MoreOutlined,
+  PlusOutlined,
+  ScheduleOutlined,
+} from '@ant-design/icons';
+import type { ActionType, ProColumns } from '@ant-design/pro-components';
+import { Alert, App, Button, Dropdown, Flex, Result, Spin, Tag } from 'antd';
 import { useEffect, useRef, useState } from 'react';
-import {
-  activeFilters,
-  OpsDirectory,
-  OpsFilter,
-  OpsIdentity,
-} from '../OpsWorkspace';
+import { activeFilters, OpsDirectory, OpsFilter } from '../OpsWorkspace';
 import Generation from './Generation';
 import PlanEditor from './PlanEditor';
-import { api, errorMessage, mutate, type Options, type Plan } from './service';
+import PlanStatusForm from './PlanStatusForm';
+import styles from './roster.module.css';
+import {
+  api,
+  errorMessage,
+  type Options,
+  type Plan,
+  type RosterLinks,
+} from './service';
 
-export default function RosterPlans() {
-  const [statusFilter, setStatusFilter] = useState('all');
-  const [options, setOptions] = useState<Options>(),
-    [error, setError] = useState<string>(),
-    [attempt, setAttempt] = useState(0);
-  const [editor, setEditor] = useState<{
-      name?: string;
-      copy?: boolean;
-      readOnly?: boolean;
-    }>(),
-    [generation, setGeneration] = useState<string>(),
-    [toggle, setToggle] = useState<Plan>();
+type Editor = {
+  name?: string;
+  copy?: boolean;
+  readOnly?: boolean;
+  initialTab?: 'basic' | 'slots' | 'people' | 'generated' | 'history';
+};
+
+export default function RosterPlans({ links = {} }: { links?: RosterLinks }) {
+  const [status, setStatus] = useState('all');
+  const [options, setOptions] = useState<Options>();
+  const [error, setError] = useState('');
+  const [attempt, setAttempt] = useState(0);
+  const [editor, setEditor] = useState<Editor>();
+  const [generation, setGeneration] = useState<string>();
+  const [toggle, setToggle] = useState<Plan>();
   const table = useRef<ActionType>(undefined);
   const { message } = App.useApp();
   useEffect(() => {
@@ -37,160 +43,236 @@ export default function RosterPlans() {
       .then((value) => {
         if (active) {
           setOptions(value);
-          setError(undefined);
+          setError('');
         }
       })
-      .catch((reason) => active && setError(errorMessage(reason)));
+      .catch((cause) => {
+        if (active) setError(errorMessage(cause));
+      });
     return () => {
       active = false;
     };
   }, [attempt]);
+  function generate(name: string) {
+    setEditor(undefined);
+    setGeneration(name);
+  }
   const columns: ProColumns<Plan>[] = [
     {
       title: '计划名称',
       dataIndex: 'plan_title',
       search: false,
-      width: 210,
-      render: (_, r) => (
-        <OpsIdentity
-          name={r.plan_title}
-          detail={`版本 ${r.revision}`}
-          onOpen={() => setEditor({ name: r.name, readOnly: true })}
-        />
+      width: '25%',
+      render: (_, row) => (
+        <div className={styles.cell}>
+          <button
+            type="button"
+            className={styles.titleLink}
+            onClick={() => setEditor({ name: row.name, readOnly: true })}
+          >
+            {row.plan_title}
+          </button>
+          <span className={styles.sub}>
+            {row.company} · {row.department}
+          </span>
+          <Flex gap={6} align="center">
+            <Tag color={row.enabled ? 'success' : undefined}>
+              {row.enabled ? '启用' : '停用'}
+            </Tag>
+            <small className={styles.sub}>版本 {row.revision}</small>
+          </Flex>
+        </div>
       ),
+    },
+    {
+      title: '计划名称',
+      dataIndex: 'keyword',
+      hideInTable: true,
+      order: 5,
+      fieldProps: {
+        'aria-label': '计划名称查询',
+        placeholder: '搜索计划名称',
+        allowClear: true,
+      },
     },
     {
       title: '机构',
       dataIndex: 'company',
       valueType: 'select',
+      hideInTable: true,
+      order: 4,
       fieldProps: {
         'aria-label': '机构',
         showSearch: true,
         options: options?.companies,
       },
-      width: 180,
-    },
-    {
-      title: '计划名称查询',
-      order: 100,
-      dataIndex: 'keyword',
-      hideInTable: true,
-      fieldProps: { 'aria-label': '计划名称查询' },
     },
     {
       title: '医疗科室',
       dataIndex: 'department',
       valueType: 'select',
+      hideInTable: true,
+      order: 3,
       fieldProps: {
         'aria-label': '医疗科室',
         showSearch: true,
         options: options?.departments,
       },
-      width: 160,
     },
     {
       title: '所属周',
       dataIndex: 'week',
       valueType: 'date',
       hideInTable: true,
-      fieldProps: { 'aria-label': '所属周' },
+      fieldProps: { 'aria-label': '所属周', placeholder: '选择周内任一日期' },
     },
     {
       title: '治疗师账号',
       dataIndex: 'therapist',
       hideInTable: true,
-      fieldProps: { 'aria-label': '治疗师账号' },
+      fieldProps: { 'aria-label': '治疗师账号', placeholder: '输入完整账号' },
+    },
+    {
+      title: '人员与项目',
+      key: 'scope',
+      search: false,
+      width: '22%',
+      render: (_, row) => (
+        <div className={styles.cell}>
+          <strong>{row.people_count} 人适用</strong>
+          {Boolean(row.staff_summary?.length) && (
+            <span>
+              {row.staff_summary?.join('、')}
+              {row.people_count > (row.staff_summary?.length || 0) ? ' 等' : ''}
+            </span>
+          )}
+          {Boolean(row.project_summary?.length) && (
+            <span className={styles.sub}>
+              {row.project_summary?.join('、')}
+            </span>
+          )}
+        </div>
+      ),
+    },
+    {
+      title: '每周班次',
+      key: 'weekly',
+      search: false,
+      width: '24%',
+      render: (_, row) => (
+        <div className={styles.cell}>
+          <strong>每周 {row.slots_count} 个时段</strong>
+          {row.weekdays && (
+            <div
+              className={styles.week}
+              role="img"
+              aria-label={
+                '有班次的星期：' +
+                row.weekdays
+                  .map((d) => ['一', '二', '三', '四', '五', '六', '日'][d])
+                  .join('、')
+              }
+            >
+              {['一', '二', '三', '四', '五', '六', '日'].map((day, i) => (
+                <span
+                  key={day}
+                  data-active={row.weekdays?.includes(i)}
+                  title={
+                    '周' +
+                    day +
+                    (row.weekdays?.includes(i) ? '有班次' : '无班次')
+                  }
+                >
+                  {day}
+                </span>
+              ))}
+            </div>
+          )}
+        </div>
+      ),
     },
     {
       title: '有效期',
       key: 'period',
       search: false,
-      width: 220,
-      render: (_, r) => `${r.starts_on} 至 ${r.ends_on}`,
-    },
-    { title: '适用人数', dataIndex: 'people_count', search: false, width: 100 },
-    {
-      title: '每周时段数',
-      dataIndex: 'slots_count',
-      search: false,
-      width: 110,
-    },
-    {
-      title: '状态',
-      dataIndex: 'enabled',
-      search: false,
-      valueType: 'select',
-      valueEnum: { 0: '停用', 1: '启用' },
-      fieldProps: { 'aria-label': '状态' },
-      width: 90,
-      render: (_, r) => (
-        <Tag color={r.enabled ? 'success' : 'default'}>
-          {r.enabled ? '启用' : '停用'}
-        </Tag>
+      width: '13%',
+      render: (_, row) => (
+        <div className={styles.dates}>
+          <span>{row.starts_on}</span>
+          <span className={styles.sub}>至 {row.ends_on}</span>
+        </div>
       ),
     },
     {
       title: '操作',
-      valueType: 'option',
-      fixed: 'right',
-      width: 190,
-      render: (_, r) => [
-        <Button
-          key="view"
-          type="link"
-          onClick={() => setEditor({ name: r.name, readOnly: true })}
-        >
-          查看
-        </Button>,
-        r.can_write && (
-          <Button
-            key="edit"
-            type="link"
-            onClick={() => setEditor({ name: r.name })}
-          >
-            编辑
-          </Button>
-        ),
-        (options?.can_create || r.can_write || r.can_generate) && (
-          <Dropdown
-            key="more"
-            trigger={['click']}
-            menu={{
-              items: [
-                ...(r.can_generate && r.enabled
-                  ? [
-                      {
-                        key: 'generate',
-                        label: '生成排班',
-                        onClick: () => setGeneration(r.name),
-                      },
-                    ]
-                  : []),
-                ...(options?.can_create
-                  ? [
-                      {
-                        key: 'copy',
-                        label: '复制计划',
-                        onClick: () => setEditor({ name: r.name, copy: true }),
-                      },
-                    ]
-                  : []),
-                ...(r.can_write
-                  ? [
-                      {
-                        key: 'toggle',
-                        label: r.enabled ? '停用计划' : '启用计划',
-                        onClick: () => setToggle(r),
-                      },
-                    ]
-                  : []),
-              ],
-            }}
-          >
-            <Button type="link">更多</Button>
-          </Dropdown>
-        ),
-      ],
+      key: 'actions',
+      search: false,
+      render: (_, row) => {
+        const items = [
+          ...(row.can_create && !row.hidden_links
+            ? [
+                {
+                  key: 'copy',
+                  label: '复制计划',
+                  onClick: () => setEditor({ name: row.name, copy: true }),
+                },
+              ]
+            : []),
+          ...(row.can_write
+            ? [
+                {
+                  key: 'toggle',
+                  label: row.enabled ? '停用计划' : '启用计划',
+                  onClick: () => setToggle(row),
+                },
+              ]
+            : []),
+        ];
+        return (
+          <div className={styles.rowActions}>
+            {row.can_generate && Boolean(row.enabled) && (
+              <Button
+                size="small"
+                aria-label="生成排班"
+                icon={<ScheduleOutlined />}
+                onClick={() => generate(row.name)}
+              >
+                生成排班
+              </Button>
+            )}
+            <Flex gap={2} align="center">
+              {row.can_write && (
+                <Button
+                  type="link"
+                  size="small"
+                  onClick={() => setEditor({ name: row.name })}
+                >
+                  编辑
+                </Button>
+              )}
+              {!row.can_write && (
+                <Button
+                  type="link"
+                  size="small"
+                  onClick={() => setEditor({ name: row.name, readOnly: true })}
+                >
+                  查看
+                </Button>
+              )}
+              {items.length > 0 && (
+                <Dropdown trigger={['click']} menu={{ items }}>
+                  <Button
+                    size="small"
+                    type="text"
+                    icon={<MoreOutlined />}
+                    aria-label={row.plan_title + '的更多操作'}
+                  />
+                </Dropdown>
+              )}
+            </Flex>
+          </div>
+        );
+      },
     },
   ];
   if (!options)
@@ -202,48 +284,38 @@ export default function RosterPlans() {
         extra={<Button onClick={() => setAttempt((v) => v + 1)}>重试</Button>}
       />
     ) : (
-      <Spin />
+      <Spin aria-label="正在加载排班计划" />
     );
   return (
-    <>
-      {error && <Alert type="error" showIcon title={error} />}
+    <div className={styles.workspace}>
+      {error && (
+        <Alert
+          showIcon
+          type="error"
+          title={error}
+          action={
+            <Button size="small" onClick={() => table.current?.reload()}>
+              重新查询
+            </Button>
+          }
+        />
+      )}
       <OpsDirectory<Plan>
         heading="排班规则目录"
         icon={<CalendarOutlined />}
-        emptyMessage="没有符合条件的排班计划"
         failed={Boolean(error)}
+        emptyMessage="没有符合条件的排班计划"
         filters={
           <OpsFilter
             label="筛选启停状态"
-            value={statusFilter}
-            onChange={setStatusFilter}
+            value={status}
+            onChange={setStatus}
             options={activeFilters}
           />
         }
-        params={{ enabled: statusFilter !== 'all' ? statusFilter : undefined }}
-        rowKey="name"
-        columns={columns}
-        actionRef={table}
-        scroll={{ x: 1240 }}
-        pagination={{ defaultPageSize: 20, showSizeChanger: true }}
-        request={async (params) => {
-          try {
-            const result = await api<{
-              data: Plan[];
-              total: number;
-              success: boolean;
-            }>('get_plans', { ...params, page_size: params.pageSize });
-            setError(undefined);
-            return result;
-          } catch (reason) {
-            setError(errorMessage(reason));
-            return { data: [], total: 0, success: false };
-          }
-        }}
         primaryAction={
           options.can_create && (
             <Button
-              key="add"
               type="primary"
               icon={<PlusOutlined />}
               onClick={() => setEditor({})}
@@ -252,6 +324,45 @@ export default function RosterPlans() {
             </Button>
           )
         }
+        columns={columns}
+        actionRef={table}
+        rowKey="name"
+        tableLayout="fixed"
+        options={false}
+        toolBarRender={false}
+        params={{ enabled: status === 'all' ? undefined : status }}
+        request={async ({
+          current,
+          pageSize,
+          keyword,
+          company,
+          department,
+          therapist,
+          week,
+          enabled,
+        }) => {
+          try {
+            const result = await api<{
+              data: Plan[];
+              total: number;
+              success: boolean;
+            }>('get_plans', {
+              current,
+              page_size: pageSize,
+              keyword,
+              company,
+              department,
+              therapist,
+              week,
+              enabled,
+            });
+            setError('');
+            return result;
+          } catch (cause) {
+            setError(errorMessage(cause));
+            return { data: [], total: 0, success: false };
+          }
+        }}
       />
       {editor && (
         <PlanEditor
@@ -259,59 +370,37 @@ export default function RosterPlans() {
           options={options}
           onClose={() => setEditor(undefined)}
           onSaved={() => table.current?.reload()}
+          onGenerate={generate}
         />
       )}
       {generation && (
         <Generation
+          key={generation}
           name={generation}
+          links={links}
           onClose={() => setGeneration(undefined)}
+          onOpenPlan={(tab) => {
+            setEditor({
+              name: generation,
+              initialTab: tab,
+              readOnly: tab === 'generated',
+            });
+            setGeneration(undefined);
+          }}
           onSaved={() => table.current?.reload()}
         />
       )}
       {toggle && (
-        <ModalForm
-          scrollToFirstError={{ block: 'center', focus: true }}
-          name="roster-plan-toggle"
-          title={toggle.enabled ? '停用排班计划' : '启用排班计划'}
-          open
-          modalProps={{ destroyOnHidden: true }}
-          onOpenChange={(open) => {
-            if (!open) setToggle(undefined);
+        <PlanStatusForm
+          plan={toggle}
+          onClose={() => setToggle(undefined)}
+          onSaved={() => {
+            setToggle(undefined);
+            message.success('计划状态已更新');
+            table.current?.reload();
           }}
-          onFinish={async (values) => {
-            try {
-              await mutate('set_enabled', {
-                name: toggle.name,
-                modified: toggle.modified,
-                enabled: toggle.enabled ? 0 : 1,
-                reason: values.reason,
-              });
-              message.success('计划状态已更新');
-              setToggle(undefined);
-              table.current?.reload();
-              return true;
-            } catch (reason) {
-              message.error(errorMessage(reason));
-              return false;
-            }
-          }}
-        >
-          <Alert
-            type="info"
-            showIcon
-            title={
-              toggle.enabled
-                ? '停用后阻止后续生成，已有班次和预约继续保留。'
-                : '启用后可以生成班次，生成时仍会逐条校验。'
-            }
-          />
-          <ProFormTextArea
-            name="reason"
-            label="启停说明"
-            rules={[{ required: true }, { max: 1000 }]}
-          />
-        </ModalForm>
+        />
       )}
-    </>
+    </div>
   );
 }

@@ -25,6 +25,9 @@ export type Plan = {
   people: Person[];
   slots: Slot[];
   people_count: number;
+  staff_summary?: string[];
+  project_summary?: string[];
+  weekdays?: number[];
   slots_count: number;
   can_write: boolean;
   can_generate: boolean;
@@ -40,6 +43,7 @@ export type Options = {
   departments: Choice[];
   can_create: boolean;
 };
+export type RosterLinks = Partial<Record<ConflictTarget, string>>;
 export type PreviewRow = {
   key: string;
   person: string;
@@ -50,8 +54,23 @@ export type PreviewRow = {
   projects: string[];
   status: string;
   issue: string;
+  issue_detail?: null | {
+    target: ConflictTarget;
+    instruction: string;
+    project?: string;
+    starts_at?: string;
+    ends_at?: string;
+  };
   previous_revisions: number[];
 };
+export type ConflictTarget =
+  | 'people'
+  | 'schedule'
+  | 'roster_details'
+  | 'qualifications'
+  | 'tasks'
+  | 'bookings'
+  | 'absences';
 export type Preview = {
   token: string;
   rows: PreviewRow[];

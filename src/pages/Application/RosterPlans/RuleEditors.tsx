@@ -6,11 +6,13 @@ import {
   ProFormText,
   ProFormTimePicker,
 } from '@ant-design/pro-components';
-import { Alert, App } from 'antd';
-import { useRef } from 'react';
+import { Alert, App, Button, Form, Space, Spin, Tag } from 'antd';
+import { useEffect, useRef, useState } from 'react';
 import { OpsScope, OpsSection } from '../OpsWorkspace';
+import useConfirmFormClose from '../useConfirmFormClose';
 import {
   api,
+  type Choice,
   choices,
   errorMessage,
   kinds,
@@ -18,9 +20,33 @@ import {
   type Slot,
   weekdays,
 } from './service';
+import { availableKind } from './WeeklySchedule';
+
+function useRuleDialog(onClose: () => void) {
+  const changed = useRef(false);
+  const confirmClose = useConfirmFormClose();
+  return {
+    open: true,
+    modalProps: { destroyOnHidden: true },
+    scrollToFirstError: { block: 'center' as const, focus: true },
+    onValuesChange: () => {
+      changed.current = true;
+    },
+    onOpenChange: (open: boolean) => {
+      if (!open) confirmClose(changed.current, '放弃本次表单修改？', onClose);
+    },
+  };
+}
+
+function minutes(value: string) {
+  const [h, m] = value.split(':').map(Number);
+  return h * 60 + m;
+}
 
 export function SlotEditor({
   slot,
+  day,
+  otherSlots,
   company,
   department,
   projectOptions,
@@ -28,61 +54,104 @@ export function SlotEditor({
   onSave,
 }: {
   slot?: Slot;
+  day?: number;
+  otherSlots: Slot[];
   company: string;
   department: string;
-  projectOptions: { value: string; label: string }[];
+  projectOptions: Choice[];
   onClose: () => void;
-  onSave: (rows: Slot[], labels: { value: string; label: string }[]) => void;
+  onSave: (rows: Slot[], labels: Choice[]) => void;
 }) {
   const labels = useRef(projectOptions);
+  const [form] = Form.useForm();
+  const dialog = useRuleDialog(onClose);
   return (
     <ModalForm
-      scrollToFirstError={{ block: 'center', focus: true }}
+      {...dialog}
+      form={form}
       name="roster-week-slot"
       title={slot ? '编辑每周班次' : '添加每周班次'}
-      open
+      submitter={{
+        searchConfig: { submitText: '应用时段', resetText: '取消' },
+      }}
       initialValues={
         slot
           ? { ...slot, weekdays: [slot.weekday] }
           : {
-              weekdays: [0, 1, 2, 3, 4],
+              weekdays: day === undefined ? [0, 1, 2, 3, 4] : [day],
               start: '08:00',
               end: '12:00',
               kind: 'Work',
               projects: [],
             }
       }
-      modalProps={{ destroyOnHidden: true }}
-      onOpenChange={(open) => {
-        if (!open) onClose();
-      }}
       onFinish={async (values) => {
+        const start = String(values.start).slice(0, 5),
+          end = String(values.end).slice(0, 5);
+        const duration = minutes(end) - minutes(start);
+        const days = values.weekdays as number[];
+        let issue = '';
+        let field = 'end';
+        if (duration <= 0 || duration > 12 * 60) {
+          issue =
+            '结束时间须晚于开始时间，单段最多 12 小时。跨日班次请按天拆分。';
+        } else if (otherSlots.length + days.length > 56) {
+          issue = '每周最多可设置 56 个时段，请减少所选星期。';
+          field = 'weekdays';
+        } else {
+          const overlaps = otherSlots.filter(
+            (other) =>
+              days.includes(other.weekday) &&
+              other.start < end &&
+              other.end > start,
+          );
+          if (overlaps.length) {
+            issue = `${overlaps
+              .map((other) => {
+                const label = weekdays[other.weekday as keyof typeof weekdays];
+                const kind = kinds[other.kind as keyof typeof kinds];
+                const projects = other.projects
+                  .map(
+                    (p) =>
+                      labels.current.find((o) => o.value === p)?.label || p,
+                  )
+                  .join('、');
+                return `${label} ${start}–${end} 与已有${kind} ${other.start}–${other.end}${projects ? `（${projects}）` : ''}重叠`;
+              })
+              .join('。')}。请调整起止时间或所选星期。`;
+          }
+        }
+        if (issue) {
+          form.setFields([{ name: field, errors: [issue] }]);
+          form.scrollToField(field, { focus: true, block: 'center' });
+          return false;
+        }
         onSave(
-          values.weekdays.map((weekday: number) => ({
-            weekday: Number(weekday),
-            start: String(values.start).slice(0, 5),
-            end: String(values.end).slice(0, 5),
+          days.map((weekday) => ({
+            weekday,
+            start,
+            end,
             kind: values.kind,
-            projects: ['Work', 'Duty'].includes(values.kind)
-              ? values.projects || []
-              : [],
+            projects: availableKind(values.kind) ? values.projects : [],
           })),
           labels.current,
         );
-        return true;
+        return false;
       }}
     >
       <OpsScope company={company} department={department} />
-      <OpsSection title="每周工作时段" columns={2}>
+      <OpsSection title="重复规则">
         <ProFormCheckbox.Group
           name="weekdays"
-          label="星期"
-          options={Object.entries(weekdays).map(([value, label]) => ({
-            value: Number(value),
+          label="每周重复"
+          options={Object.entries(weekdays).map(([v, label]) => ({
+            value: Number(v),
             label,
           }))}
-          rules={[{ required: true }]}
+          rules={[{ required: true, message: '至少选择一个星期' }]}
         />
+      </OpsSection>
+      <OpsSection title="班次时段" columns={2}>
         <ProFormTimePicker
           name="start"
           label="开始时间"
@@ -101,174 +170,264 @@ export function SlotEditor({
           valueEnum={kinds}
           rules={[{ required: true }]}
         />
+        <ProFormDependency name={['kind']}>
+          {({ kind }) =>
+            availableKind(kind) ? (
+              <ProFormSelect
+                name="projects"
+                label="可安排治疗项目"
+                rules={[
+                  { required: true, message: '请选择可安排的治疗项目' },
+                  {
+                    type: 'array',
+                    max: 20,
+                    message: '每个时段最多可选 20 个项目',
+                  },
+                ]}
+                params={{ company, department }}
+                options={projectOptions}
+                request={async ({ keyWords }) => {
+                  const found = await choices(
+                    company,
+                    department,
+                    'project',
+                    keyWords || '',
+                  );
+                  labels.current = [
+                    ...new Map(
+                      [...labels.current, ...found].map((o) => [o.value, o]),
+                    ).values(),
+                  ];
+                  return found;
+                }}
+                fieldProps={{
+                  mode: 'multiple',
+                  showSearch: true,
+                  filterOption: false,
+                }}
+              />
+            ) : (
+              <Alert type="info" showIcon title="该时段将标记为不可预约。" />
+            )
+          }
+        </ProFormDependency>
       </OpsSection>
-      <ProFormDependency name={['kind']}>
-        {({ kind }) =>
-          ['Work', 'Duty'].includes(kind) ? (
-            <ProFormSelect
-              name="projects"
-              label="可安排治疗项目"
-              rules={[{ required: true }]}
-              params={{ company, department }}
-              options={projectOptions}
-              request={async ({ keyWords }) => {
-                const values = await choices(
-                  company,
-                  department,
-                  'project',
-                  keyWords || '',
-                );
-                labels.current = [
-                  ...new Map(
-                    [...labels.current, ...values].map((v) => [v.value, v]),
-                  ).values(),
-                ];
-                return values;
-              }}
-              fieldProps={{
-                mode: 'multiple',
-                showSearch: true,
-                filterOption: false,
-              }}
-            />
-          ) : (
-            <Alert
-              type="info"
-              title="请假、调休和出差只生成不可用时段，不产生可预约班次。"
-            />
-          )
-        }
-      </ProFormDependency>
     </ModalForm>
   );
 }
 
 export function PersonEditor({
   person,
+  people,
+  needsEvidence,
   company,
   department,
   onClose,
   onSave,
 }: {
   person?: Person;
+  people: Person[];
+  needsEvidence: boolean;
   company: string;
   department: string;
   onClose: () => void;
   onSave: (person: Person) => void;
 }) {
   const selectedLabel = useRef(person?.person);
+  const dialog = useRuleDialog(onClose);
   return (
     <ModalForm
-      scrollToFirstError={{ block: 'center', focus: true }}
+      {...dialog}
       name="roster-plan-person"
       title={person ? '编辑适用人员' : '添加适用人员'}
-      open
       initialValues={person}
-      modalProps={{ destroyOnHidden: true }}
-      onOpenChange={(open) => {
-        if (!open) onClose();
+      submitter={{
+        searchConfig: {
+          submitText: person ? '应用修改' : '加入人员清单',
+          resetText: '取消',
+        },
       }}
       onFinish={async (values) => {
         onSave({
           therapist: values.therapist,
-          evidence: values.evidence || '',
           person: selectedLabel.current || values.therapist,
+          evidence: (values.evidence || '').trim(),
         });
-        return true;
+        return false;
       }}
     >
       <OpsScope company={company} department={department} />
-      <ProFormSelect
-        name="therapist"
-        label="治疗师"
-        disabled={Boolean(person)}
-        rules={[{ required: true }]}
-        options={
-          person
-            ? [
-                {
-                  value: person.therapist,
-                  label: person.person || person.therapist,
-                },
-              ]
-            : []
-        }
-        params={{ company, department }}
-        request={({ keyWords }) =>
-          choices(company, department, 'person', keyWords || '')
-        }
-        fieldProps={{
-          showSearch: true,
-          filterOption: false,
-          onChange: (_, option) => {
-            if (option && !Array.isArray(option))
-              selectedLabel.current = String(option.label);
-          },
-        }}
-      />
-      <ProFormText
-        name="evidence"
-        label="资质核验依据"
-        tooltip="上班、值班计划必须填写医院实际核验依据；排班不会授予项目权限或专业资格。"
-        fieldProps={{ maxLength: 140 }}
-      />
+      <OpsSection title="人员与资质">
+        <ProFormSelect
+          name="therapist"
+          label="治疗师"
+          disabled={Boolean(person)}
+          rules={[
+            { required: true },
+            {
+              validator: (_, value) =>
+                !person && people.some((p) => p.therapist === value)
+                  ? Promise.reject(new Error('该治疗师已在本计划中'))
+                  : Promise.resolve(),
+            },
+          ]}
+          options={
+            person
+              ? [
+                  {
+                    value: person.therapist,
+                    label: person.person || person.therapist,
+                  },
+                ]
+              : []
+          }
+          params={{ company, department }}
+          request={({ keyWords }) =>
+            choices(company, department, 'person', keyWords || '')
+          }
+          fieldProps={{
+            showSearch: true,
+            filterOption: false,
+            onChange: (_, option) => {
+              if (option && !Array.isArray(option))
+                selectedLabel.current = String(option.label);
+            },
+          }}
+        />
+        <ProFormText
+          name="evidence"
+          label="资质核验依据"
+          extra="上班、值班须填写医院实际核验依据。"
+          rules={[
+            {
+              required: needsEvidence,
+              whitespace: true,
+              message: '请填写该人员的资质核验依据',
+            },
+          ]}
+          fieldProps={{ maxLength: 140, showCount: true }}
+        />
+      </OpsSection>
     </ModalForm>
   );
 }
 
 export function TeamImport({
+  people,
   company,
   department,
   onClose,
   onSave,
 }: {
+  people: Person[];
   company: string;
   department: string;
   onClose: () => void;
   onSave: (people: Person[]) => void;
 }) {
   const { message } = App.useApp();
+  const dialog = useRuleDialog(onClose);
+  const [form] = Form.useForm();
+  const team = Form.useWatch('team', form);
+  const [result, setResult] = useState<{
+    team: string;
+    rows: Person[];
+    error?: string;
+  }>();
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    if (!team) return;
+    let current = true;
+    setResult(undefined);
+    api<Person[]>('team_people', { company, department, team })
+      .then((rows) => {
+        if (current) setResult({ team, rows });
+      })
+      .catch((reason) => {
+        if (current) setResult({ team, rows: [], error: errorMessage(reason) });
+      });
+    return () => {
+      current = false;
+    };
+  }, [team, company, department, attempt]);
+  const ready = result && result.team === team;
+  const existing = new Set(people.map((p) => p.therapist));
+  const rows = ready ? result.rows : [];
+  const additions = rows.filter((p) => !existing.has(p.therapist));
+  const overLimit = people.length + additions.length > 100;
   return (
     <ModalForm
-      scrollToFirstError={{ block: 'center', focus: true }}
+      {...dialog}
+      form={form}
       name="roster-plan-team-import"
       title="从治疗组加入当前成员"
-      open
-      modalProps={{ destroyOnHidden: true }}
-      onOpenChange={(open) => {
-        if (!open) onClose();
+      submitter={{
+        searchConfig: { submitText: '加入当前成员', resetText: '取消' },
+        submitButtonProps: { disabled: !additions.length || overLimit },
       }}
-      onFinish={async (values) => {
-        try {
-          const rows = await api<Person[]>('team_people', {
-            company,
-            department,
-            team: values.team,
-          });
-          onSave(rows);
-          return true;
-        } catch (reason) {
-          message.error(errorMessage(reason));
-          return false;
-        }
+      onFinish={async () => {
+        if (!ready || !additions.length || overLimit) return false;
+        onSave(additions);
+        message.success(
+          `已加入 ${additions.length} 人，跳过已有人员 ${rows.length - additions.length} 人`,
+        );
+        return false;
       }}
     >
-      <Alert
-        type="info"
-        showIcon
-        title="加入的是当前成员清单，之后治疗组变更不会自动改写计划。请逐人补充真实的资质核验依据。"
-      />
       <OpsScope company={company} department={department} />
-      <ProFormSelect
-        name="team"
-        label="治疗组"
-        rules={[{ required: true }]}
-        params={{ company, department }}
-        request={({ keyWords }) =>
-          choices(company, department, 'team', keyWords || '')
-        }
-        fieldProps={{ showSearch: true, filterOption: false }}
-      />
+      <OpsSection title="选择治疗组">
+        <ProFormSelect
+          name="team"
+          label="治疗组"
+          rules={[{ required: true }]}
+          params={{ company, department }}
+          request={({ keyWords }) =>
+            choices(company, department, 'team', keyWords || '')
+          }
+          fieldProps={{ showSearch: true, filterOption: false }}
+          extra="按当前成员清单加入。后续成员变化需在本计划另行维护。"
+        />
+        {team &&
+          (!ready ? (
+            <Spin aria-label="读取治疗组成员" />
+          ) : result.error ? (
+            <Alert
+              type="error"
+              title={result.error}
+              action={
+                <Button onClick={() => setAttempt((n) => n + 1)}>重试</Button>
+              }
+            />
+          ) : (
+            <Space orientation="vertical">
+              <strong>
+                待加入 {additions.length} 人 · 已在计划中{' '}
+                {rows.length - additions.length} 人
+              </strong>
+              {rows.length ? (
+                <Space wrap>
+                  {rows.map((p) => (
+                    <Tag
+                      key={p.therapist}
+                      color={existing.has(p.therapist) ? undefined : 'cyan'}
+                    >
+                      {p.person || p.therapist}
+                      {existing.has(p.therapist) ? ' · 已加入' : ''}
+                    </Tag>
+                  ))}
+                </Space>
+              ) : (
+                <Alert type="info" title="该治疗组没有符合条件的当前成员。" />
+              )}
+              {overLimit && (
+                <Alert
+                  type="warning"
+                  title="加入后将超过 100 名人员，请单独选择。"
+                />
+              )}
+            </Space>
+          ))}
+      </OpsSection>
     </ModalForm>
   );
 }

@@ -22,7 +22,13 @@ import {
   type Row,
 } from './service';
 
-export default function RosterSlots() {
+export default function RosterSlots({
+  initialDay,
+  initialKeyword,
+}: {
+  initialDay?: string;
+  initialKeyword?: string;
+}) {
   const [statusFilter, setStatusFilter] = useState('all');
   const [options, setOptions] = useState<Options>(),
     [error, setError] = useState<string>(),
@@ -72,12 +78,17 @@ export default function RosterSlots() {
       dataIndex: 'dates',
       valueType: 'dateRange',
       hideInTable: true,
-      initialValue: options ? [options.starts_on, options.ends_on] : undefined,
+      initialValue: initialDay
+        ? [initialDay, initialDay]
+        : options
+          ? [options.starts_on, options.ends_on]
+          : undefined,
       formItemProps: { rules: [{ required: true }] },
     },
     {
       title: '人员姓名或账号',
       dataIndex: 'keyword',
+      initialValue: initialKeyword,
       hideInTable: true,
       fieldProps: { 'aria-label': '人员姓名或账号' },
     },

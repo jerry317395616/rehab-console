@@ -1,0 +1,149 @@
+.workspace {
+  min-width: 0;
+  display: grid;
+  gap: 12px;
+}
+.workspace [class~="ant-pro-card-header"] {
+  border-bottom: 0;
+}
+.cell,
+.dates {
+  display: grid;
+  align-content: start;
+  gap: 5px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.cell strong {
+  font-size: 14px;
+  font-weight: 600;
+}
+.titleLink {
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: var(--ant-color-link, #146b62);
+  text-align: start;
+  font: inherit;
+  font-weight: 650;
+  cursor: pointer;
+  justify-self: start;
+  overflow-wrap: anywhere;
+}
+.titleLink:hover {
+  text-decoration: underline;
+}
+.sub {
+  color: var(--ant-color-text-secondary, #596971);
+  font-size: 12px;
+}
+.week {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+}
+.week span {
+  display: grid;
+  place-items: center;
+  width: 21px;
+  height: 22px;
+  border-radius: 5px;
+  font-size: 12px;
+  color: var(--ant-color-text-tertiary, #697780);
+  background: var(--ant-color-fill-quaternary, #f4f6f7);
+}
+.week span[data-active="true"] {
+  background: #e1f2ed;
+  color: #155c4f;
+  font-weight: 650;
+}
+.rowActions {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.rowActions [class~="ant-btn-link"] {
+  padding-inline: 3px;
+}
+.planContext {
+  padding: 14px 16px;
+  background: var(--ant-color-fill-quaternary, #f4f8f7);
+  border: 1px solid var(--ant-color-border-secondary, #dce8e5);
+  border-radius: 10px;
+  margin-block: 12px;
+}
+.contextTitle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 650;
+  font-size: 16px;
+  overflow-wrap: anywhere;
+  margin-bottom: 8px;
+}
+.contextTitle svg {
+  color: #24776a;
+}
+.planContext [class~="ant-descriptions-item"] {
+  padding-bottom: 4px;
+}
+.scopeLine {
+  color: var(--ant-color-text-secondary, #56676c);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.resultTabs {
+  border: 0;
+  padding: 0;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-block: 12px;
+}
+.previewAction {
+  display: block;
+  padding-inline: 0;
+  white-space: normal;
+  height: auto;
+  text-align: left;
+}
+.footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.receipt {
+  padding-block: 18px;
+  text-align: center;
+}
+.receipt h3 {
+  font-weight: 600;
+  margin: 12px 0 4px;
+}
+.receiptIcon {
+  color: #24816e;
+  background: #e4f3ee;
+  padding: 12px;
+  border-radius: 50%;
+  font-size: 28px;
+}
+@media (max-width: 680px) {
+  .workspace [class~="ant-pro-table-search"] [class~="ant-form-item"] {
+    margin-bottom: 9px;
+  }
+  .week {
+    gap: 2px;
+  }
+  .week span {
+    width: 18px;
+    height: 20px;
+  }
+  .footer [class~="ant-btn"] {
+    margin: 0;
+  }
+}

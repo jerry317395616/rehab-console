@@ -1,16 +1,19 @@
 import {
   DrawerForm,
+  ProDescriptions,
   ProFormDateRangePicker,
   ProFormSelect,
   ProFormText,
   ProFormTextArea,
 } from '@ant-design/pro-components';
-import { Alert, App, Button, Form, Space, Tabs } from 'antd';
+import { Alert, App, Button, Form, Popconfirm, Space, Tabs, Tag } from 'antd';
 import dayjs from 'dayjs';
 import { useEffect, useRef, useState } from 'react';
 import { medicalOptions } from '../DepartmentList/medicalService';
 import { OpsDetailTable, OpsSection, revealOpsField } from '../OpsWorkspace';
 import DetailDrawer from '../RosterSlots/DetailDrawer';
+import PlanHistory from './PlanHistory';
+import styles from './RosterEditor.module.css';
 import { PersonEditor, SlotEditor, TeamImport } from './RuleEditors';
 import {
   api,
@@ -21,8 +24,10 @@ import {
   type Person,
   type Plan,
   type Slot,
-  weekdays,
 } from './service';
+import WeeklySchedule, { availableKind } from './WeeklySchedule';
+
+export type PlanTab = 'basic' | 'people' | 'slots' | 'generated' | 'history';
 
 export default function PlanEditor({
   name,
@@ -31,6 +36,8 @@ export default function PlanEditor({
   options,
   onClose,
   onSaved,
+  initialTab = 'basic',
+  onGenerate,
 }: {
   name?: string;
   copy?: boolean;
@@ -38,11 +45,13 @@ export default function PlanEditor({
   options: Options;
   onClose: () => void;
   onSaved: () => void;
+  initialTab?: PlanTab;
+  onGenerate?: (name: string) => void;
 }) {
-  const [tab, setTab] = useState('basic');
+  const [tab, setTab] = useState<string>(initialTab);
   const [form] = Form.useForm();
-  const company = Form.useWatch('company', form),
-    department = Form.useWatch('department', form);
+  const company = Form.useWatch('company', { form, preserve: true }),
+    department = Form.useWatch('department', { form, preserve: true });
   const [plan, setPlan] = useState<Plan>();
   const [projectOptions, setProjectOptions] = useState<
     { value: string; label: string }[]
@@ -50,7 +59,7 @@ export default function PlanEditor({
   const [people, setPeople] = useState<Person[]>([]),
     [slots, setSlots] = useState<Slot[]>([]);
   const [personEditor, setPersonEditor] = useState<{ index?: number }>(),
-    [slotEditor, setSlotEditor] = useState<{ index?: number }>();
+    [slotEditor, setSlotEditor] = useState<{ index?: number; day?: number }>();
   const [teamImport, setTeamImport] = useState(false);
   const [slotDetail, setSlotDetail] = useState<string>();
   const [loading, setLoading] = useState(Boolean(name)),
@@ -62,8 +71,11 @@ export default function PlanEditor({
   const existing = Boolean(name && !copy);
   const editable =
     !readOnly &&
+    (!name || Boolean(plan)) &&
     !plan?.hidden_links &&
     (existing ? plan?.can_write : options.can_create);
+  const needsEvidence = slots.some((slot) => availableKind(slot.kind));
+  const title = Form.useWatch('plan_title', { form, preserve: true });
   useEffect(() => {
     let active = true;
     if (name)
@@ -146,17 +158,30 @@ export default function PlanEditor({
       }}
       onValuesChange={(changed) => {
         mark();
-        if (!existing && Object.hasOwn(changed, 'company'))
-          form.setFieldValue('department', undefined);
-        if (
-          !existing &&
-          (changed.company || changed.department) &&
-          (people.length || slots.length)
-        ) {
+        const newCompany = Object.hasOwn(changed, 'company');
+        if (existing || (!newCompany && !Object.hasOwn(changed, 'department')))
+          return;
+        const nextCompany = newCompany ? changed.company : company;
+        const nextDepartment = newCompany ? undefined : changed.department;
+        const apply = () => {
+          form.setFieldsValue({
+            company: nextCompany,
+            department: nextDepartment,
+          });
           setPeople([]);
           setSlots([]);
-          message.info('机构或科室已变化，请重新选择适用人员和每周班次。');
-        }
+          setProjectOptions([]);
+        };
+        if (people.length || slots.length) {
+          form.setFieldsValue({ company, department });
+          modal.confirm({
+            title: '更改计划归属并重新配置排班？',
+            content: `当前已选择 ${people.length} 人、${slots.length} 个时段。更改归属将清空这两项配置。`,
+            okText: '更改归属',
+            cancelText: '保留原配置',
+            onOk: apply,
+          });
+        } else apply();
       }}
       submitter={
         editable
@@ -169,7 +194,25 @@ export default function PlanEditor({
                 buttons[1],
               ],
             }
-          : { render: () => <Button onClick={close}>关闭</Button> }
+          : {
+              render: () => (
+                <Space wrap>
+                  <Button onClick={close}>关闭</Button>
+                  {existing &&
+                  plan?.can_generate &&
+                  plan.enabled &&
+                  !plan.hidden_links &&
+                  onGenerate ? (
+                    <Button
+                      type="primary"
+                      onClick={() => onGenerate(plan.name)}
+                    >
+                      生成排班
+                    </Button>
+                  ) : null}
+                </Space>
+              ),
+            }
       }
       onFinish={async (values) => {
         if (!editable || busy.current) return false;
@@ -180,6 +223,17 @@ export default function PlanEditor({
               ? '请至少添加一名适用人员。'
               : '请至少添加一个每周班次。',
           );
+          return false;
+        }
+        const missing = needsEvidence
+          ? people.findIndex((p) => !p.evidence?.trim())
+          : -1;
+        if (missing >= 0) {
+          setTab('people');
+          setError(
+            `请为${people[missing].person || people[missing].therapist}填写资质核验依据。`,
+          );
+          setPersonEditor({ index: missing });
           return false;
         }
         busy.current = true;
@@ -202,7 +256,7 @@ export default function PlanEditor({
             slots,
           });
           dirty.current = false;
-          message.success('排班计划已保存；尚未生成实际班次');
+          message.success('排班规则已保存，可按需生成实际班次。');
           onSaved();
           onClose();
           return true;
@@ -222,15 +276,42 @@ export default function PlanEditor({
           title="部分关联人员或项目无权查看，当前计划仅供查看。"
         />
       )}
-      {existing && (
-        <Alert
-          type="info"
-          showIcon
-          title={`当前版本 ${plan?.revision || '—'} · ${plan?.enabled ? '启用' : '停用'}`}
-          description="保存产生新版本，已生成班次保留原版本；计划停用只阻止后续生成。"
+      <section className={styles.summary} aria-label="当前计划摘要">
+        <div className={styles.summaryTitle}>
+          <h3>{title || (copy ? '计划副本' : '新排班计划')}</h3>
+          {existing && plan && (
+            <Space size={4}>
+              <Tag color={plan.enabled ? 'green' : undefined}>
+                {plan.enabled ? '启用' : '停用'}
+              </Tag>
+              <Tag>版本 {plan.revision}</Tag>
+            </Space>
+          )}
+        </div>
+        <ProDescriptions
+          column={{ xs: 1, sm: 2, md: 3 }}
+          size="small"
+          dataSource={{}}
+          columns={[
+            {
+              title: '计划归属',
+              render: () =>
+                [
+                  options.companies.find((c) => c.value === company)?.label ||
+                    company,
+                  department,
+                ]
+                  .filter(Boolean)
+                  .join(' / ') || '待选择',
+            },
+            { title: '适用人员', render: () => `${people.length} 人` },
+            { title: '每周班次', render: () => `${slots.length} 个时段` },
+          ]}
         />
-      )}
+      </section>
       <Tabs
+        tabBarGutter={0}
+        className={styles.tabs}
         activeKey={tab}
         onChange={setTab}
         items={[
@@ -238,15 +319,32 @@ export default function PlanEditor({
             key: 'basic',
             label: '基本信息',
             forceRender: true,
-            children: (
-              <>
+            children:
+              !editable && plan ? (
+                <OpsSection title="计划归属与有效期">
+                  <ProDescriptions
+                    column={{ xs: 1, sm: 2 }}
+                    size="small"
+                    dataSource={plan}
+                    columns={[
+                      { title: '计划名称', dataIndex: 'plan_title' },
+                      {
+                        title: '有效期',
+                        render: () => `${plan.starts_on} 至 ${plan.ends_on}`,
+                      },
+                      { title: '机构', dataIndex: 'company' },
+                      { title: '医疗科室', dataIndex: 'department' },
+                    ]}
+                  />
+                </OpsSection>
+              ) : (
                 <OpsSection title="计划归属与有效期" columns={2}>
                   <ProFormText
                     name="plan_title"
                     label="计划名称"
                     fieldProps={{ 'aria-label': '计划名称' }}
                     disabled={!editable}
-                    rules={[{ required: true }, { max: 140 }]}
+                    rules={[{ required: true, whitespace: true }, { max: 140 }]}
                   />
                   <ProFormSelect
                     name="company"
@@ -259,7 +357,13 @@ export default function PlanEditor({
                   <ProFormSelect
                     name="department"
                     label="医疗科室"
-                    params={{ company, current: plan?.department }}
+                    params={{
+                      company,
+                      current:
+                        plan && plan.company === company
+                          ? plan.department
+                          : undefined,
+                    }}
                     request={({ keyWords, current }) =>
                       company
                         ? medicalOptions(company, keyWords || '', current || '')
@@ -276,8 +380,7 @@ export default function PlanEditor({
                     rules={[{ required: true }]}
                   />
                 </OpsSection>
-              </>
-            ),
+              ),
           },
           {
             key: 'people',
@@ -288,10 +391,15 @@ export default function PlanEditor({
                 <Alert
                   type="info"
                   showIcon
-                  title="上班、值班需要逐人填写实际资质核验依据；生成时另行核验项目范围和已有资质。人员清单不会随治疗组自动变化。"
+                  className={styles.scopeHint}
+                  title={
+                    company && department
+                      ? '上班、值班须逐人填写资质核验依据。'
+                      : '请先在基本信息中选择机构和医疗科室。'
+                  }
                 />
                 <OpsDetailTable<Person>
-                  rowKey="therapist"
+                  rowKey={(r) => r.therapist || `hidden-${people.indexOf(r)}`}
                   dataSource={people}
                   search={false}
                   options={false}
@@ -302,14 +410,18 @@ export default function PlanEditor({
                       ? [
                           <Button
                             key="person"
-                            disabled={!company || !department}
+                            disabled={
+                              !company || !department || people.length >= 100
+                            }
                             onClick={() => setPersonEditor({})}
                           >
                             添加人员
                           </Button>,
                           <Button
                             key="team"
-                            disabled={!company || !department}
+                            disabled={
+                              !company || !department || people.length >= 100
+                            }
                             onClick={() => setTeamImport(true)}
                           >
                             从治疗组加入
@@ -321,10 +433,30 @@ export default function PlanEditor({
                     {
                       title: '人员',
                       dataIndex: 'person',
-                      render: (_, r) => r.person || r.therapist || '无权查看',
+                      render: (_, r) => (
+                        <span className={styles.personName}>
+                          <strong>
+                            {r.person || r.therapist || '无权查看'}
+                          </strong>
+                          {r.therapist && r.person !== r.therapist && (
+                            <small>{r.therapist}</small>
+                          )}
+                        </span>
+                      ),
                     },
-                    { title: '账号', dataIndex: 'therapist' },
-                    { title: '资质核验依据', dataIndex: 'evidence' },
+                    {
+                      title: '资质核验依据',
+                      dataIndex: 'evidence',
+                      render: (_, p) =>
+                        !p.therapist
+                          ? '无权查看'
+                          : p.evidence ||
+                            (needsEvidence ? (
+                              <Tag color="orange">待补充</Tag>
+                            ) : (
+                              '—'
+                            )),
+                    },
                     {
                       title: '操作',
                       valueType: 'option',
@@ -345,20 +477,22 @@ export default function PlanEditor({
                               >
                                 编辑
                               </Button>,
-                              <Button
+                              <Popconfirm
                                 key="remove"
-                                type="link"
-                                onClick={() => {
-                                  setPeople((v) =>
-                                    v.filter(
-                                      (r) => r.therapist !== person.therapist,
+                                title={`将${person.person || person.therapist}移出本计划？`}
+                                okText="移除"
+                                cancelText="保留"
+                                onConfirm={() => {
+                                  setPeople((current) =>
+                                    current.filter(
+                                      (p) => p.therapist !== person.therapist,
                                     ),
                                   );
                                   mark();
                                 }}
                               >
-                                移除
-                              </Button>,
+                                <Button type="link">移除</Button>
+                              </Popconfirm>,
                             ]
                           : [],
                     },
@@ -372,91 +506,24 @@ export default function PlanEditor({
             label: `每周班次（${slots.length}）`,
             forceRender: true,
             children: (
-              <>
-                <Alert
-                  type="info"
-                  title="同一天的班次不能重叠；支持同日分段，单个时段最多 12 小时。"
-                />
-                <OpsDetailTable<Slot>
-                  rowKey={(r) => `${r.weekday}:${r.start}:${r.end}`}
-                  dataSource={slots}
-                  search={false}
-                  options={false}
-                  pagination={false}
-                  scroll={{ x: 800 }}
-                  toolBarRender={() =>
-                    editable
-                      ? [
-                          <Button
-                            key="add"
-                            disabled={!company || !department}
-                            onClick={() => setSlotEditor({})}
-                          >
-                            添加每周班次
-                          </Button>,
-                        ]
-                      : []
-                  }
-                  columns={[
-                    {
-                      title: '星期',
-                      dataIndex: 'weekday',
-                      valueEnum: weekdays,
-                    },
-                    { title: '开始时间', dataIndex: 'start' },
-                    { title: '结束时间', dataIndex: 'end' },
-                    { title: '工作类型', dataIndex: 'kind', valueEnum: kinds },
-                    {
-                      title: '可安排项目',
-                      key: 'projects',
-                      render: (_, r) => (
-                        <Space wrap>
-                          {r.projects.map((p) => (
-                            <span key={p}>
-                              {projectOptions.find((v) => v.value === p)
-                                ?.label || p}
-                            </span>
-                          ))}
-                        </Space>
-                      ),
-                    },
-                    {
-                      title: '操作',
-                      valueType: 'option',
-                      width: 130,
-                      render: (_, __, index) =>
-                        editable
-                          ? [
-                              <Button
-                                key="edit"
-                                type="link"
-                                onClick={() => setSlotEditor({ index })}
-                              >
-                                编辑
-                              </Button>,
-                              <Button
-                                key="remove"
-                                type="link"
-                                onClick={() => {
-                                  setSlots((v) =>
-                                    v.filter((_, i) => i !== index),
-                                  );
-                                  mark();
-                                }}
-                              >
-                                移除
-                              </Button>,
-                            ]
-                          : [],
-                    },
-                  ]}
-                />
-              </>
+              <WeeklySchedule
+                slots={slots}
+                projectOptions={projectOptions}
+                editable={Boolean(editable)}
+                scoped={Boolean(company && department)}
+                onAdd={(day) => setSlotEditor({ day })}
+                onEdit={(index) => setSlotEditor({ index })}
+                onRemove={(index) => {
+                  setSlots((current) => current.filter((_, i) => i !== index));
+                  mark();
+                }}
+              />
             ),
           },
           {
             key: 'generated',
             label: '生成记录',
+            disabled: !existing,
             children:
               existing && plan?.can_view_generated ? (
                 <OpsDetailTable<{
@@ -483,16 +550,17 @@ export default function PlanEditor({
                   }
                   columns={[
                     { title: '人员', dataIndex: 'person' },
-                    { title: '日期', dataIndex: 'work_date' },
                     {
-                      title: '开始',
-                      dataIndex: 'starts_at',
-                      valueType: 'dateTime',
-                    },
-                    {
-                      title: '结束',
-                      dataIndex: 'ends_at',
-                      valueType: 'dateTime',
+                      title: '班次时段',
+                      render: (_, row) => (
+                        <span className={styles.personName}>
+                          <strong>{row.work_date}</strong>
+                          <small>
+                            {row.starts_at.slice(11, 16)}–
+                            {row.ends_at.slice(11, 16)}
+                          </small>
+                        </span>
+                      ),
                     },
                     { title: '类型', dataIndex: 'work_kind', valueEnum: kinds },
                     {
@@ -536,46 +604,29 @@ export default function PlanEditor({
           {
             key: 'history',
             label: '操作记录',
-            children: existing ? (
-              <OpsDetailTable<{
-                name: string;
-                creation: string;
-                actor: string;
-                content: string;
-              }>
-                rowKey="name"
-                search={false}
-                options={false}
-                pagination={false}
-                request={async () => ({
-                  data: await api('get_history', { name }),
-                  success: true,
-                })}
-                columns={[
-                  {
-                    title: '时间',
-                    dataIndex: 'creation',
-                    valueType: 'dateTime',
-                  },
-                  { title: '操作账号', dataIndex: 'actor' },
-                  { title: '记录', dataIndex: 'content' },
-                ]}
-              />
-            ) : (
-              <Alert type="info" title="首次保存后生成操作记录。" />
-            ),
+            disabled: !existing,
+            children:
+              existing && name && plan ? <PlanHistory name={name} /> : null,
           },
         ]}
       />
       {editable && (
         <ProFormTextArea
+          className={styles.reason}
           name="reason"
           label="本次变更说明"
-          rules={[{ required: true }, { max: 1000 }]}
+          rules={[{ required: true, whitespace: true }, { max: 1000 }]}
+          fieldProps={{
+            autoSize: { minRows: 2, maxRows: 4 },
+            maxLength: 1000,
+            showCount: true,
+          }}
         />
       )}
       {personEditor && (
         <PersonEditor
+          people={people}
+          needsEvidence={needsEvidence}
           person={
             personEditor.index === undefined
               ? undefined
@@ -606,6 +657,8 @@ export default function PlanEditor({
       )}
       {slotEditor && (
         <SlotEditor
+          day={slotEditor.day}
+          otherSlots={slots.filter((_, i) => i !== slotEditor.index)}
           slot={
             slotEditor.index === undefined ? undefined : slots[slotEditor.index]
           }
@@ -628,6 +681,7 @@ export default function PlanEditor({
       )}
       {teamImport && (
         <TeamImport
+          people={people}
           company={company}
           department={department}
           onClose={() => setTeamImport(false)}

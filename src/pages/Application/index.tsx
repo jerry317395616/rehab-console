@@ -68,7 +68,9 @@ function Application({ appName, user }: { appName: string; user: RehabUser }) {
   }>();
   const location = useLocation();
   const screens = Grid.useBreakpoint();
-  const nodeKey = new URLSearchParams(location.search).get('node');
+  const search = new URLSearchParams(location.search);
+  const nodeKey = search.get('node');
+  const rosterDay = search.get('day') || '';
   const [data, setData] = useState<ApplicationContext>();
   const [loading, setLoading] = useState(true);
   const [failure, setFailure] = useState<'403' | '500'>();
@@ -437,10 +439,24 @@ function Application({ appName, user }: { appName: string; user: RehabUser }) {
             <TreatmentResources key={`${appName}:${selectedItem.id}`} />
           ) : selectedItem?.target?.type === 'DocType' &&
             selectedItem.target.name === 'Rehab Staff Roster Slot' ? (
-            <RosterSlots key={`${appName}:${selectedItem.id}`} />
+            <RosterSlots
+              key={`${appName}:${selectedItem.id}:${location.search}`}
+              initialDay={
+                /^\d{4}-\d{2}-\d{2}$/.test(rosterDay) ? rosterDay : undefined
+              }
+              initialKeyword={search.get('keyword')?.slice(0, 120)}
+            />
           ) : selectedItem?.target?.type === 'DocType' &&
             selectedItem.target.name === 'Rehab Staff Roster Plan' ? (
-            <RosterPlans key={`${appName}:${selectedItem.id}`} />
+            <RosterPlans
+              key={`${appName}:${selectedItem.id}`}
+              links={{
+                roster_details: routeFor('Rehab Staff Roster Slot'),
+                qualifications: routeFor('Rehab Staff Project Scope'),
+                bookings: routeFor('Rehab Treatment Task'),
+                tasks: routeFor('rehab-treatment-workstation'),
+              }}
+            />
           ) : selectedItem?.target?.type === 'DocType' &&
             selectedItem.target.name === 'Rehab Therapy Team' ? (
             <TherapyTeams key={`${appName}:${selectedItem.id}`} />
