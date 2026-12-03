@@ -11,6 +11,71 @@ vi.mock('@umijs/max', () => ({
   history: { block: () => () => {} },
 }));
 
+it('opens the original submission sheet from a formal order and returns to the order', async () => {
+  const visit = {
+    key: 'pe:V7',
+    name: 'V7',
+    kind: 'outpatient',
+    patient_name: '甲',
+    patient: 'P1',
+  };
+  const order = {
+    name: 'RHB-ORDER-1',
+    doctype: 'Rehab Order',
+    kind: 'Treatment',
+    title: 'YZ-1',
+    status: 'Authorized',
+    order_items: [{ kind: 'Treatment', order_item: 'YZ-1' }],
+  };
+  const source = {
+    name: 'SHEET-1',
+    doctype: 'Rehab Clinical Workspace',
+    creation: '2026-12-03 09:00:00',
+  };
+  api.mockImplementation(async (url, config) => {
+    if (url.endsWith('.get_options'))
+      return { message: { doctor: [], patient_sources: outpatientSources } };
+    if (url.endsWith('.get_context'))
+      return {
+        message: {
+          context: visit,
+          visit: { row: visit, values: {} },
+          records: [order],
+        },
+      };
+    expect(url).toMatch(/\.get_order$/);
+    if (config.params.name === source.name) {
+      expect(config.params.doctype).toBe(source.doctype);
+      return {
+        message: {
+          row: {
+            ...source,
+            kind: 'OrderDraft',
+            title: '医嘱开单清单',
+            status: 'Completed',
+          },
+          content: {},
+        },
+      };
+    }
+    expect(config.params).toEqual({ name: order.name, doctype: order.doctype });
+    return {
+      message: { row: order, content: {}, opening_sources: [source] },
+    };
+  });
+  await render(
+    <App>
+      <DoctorWorkstation initialEncounter="pe:V7" />
+    </App>,
+  );
+  await page.getByRole('button', { name: 'YZ-1', exact: true }).click();
+  await page.getByRole('tab', { name: '开单来源' }).click();
+  await page.getByRole('button', { name: 'SHEET-1' }).click();
+  await expect.element(page.getByText('开单清单已处理')).toBeVisible();
+  await page.getByRole('button', { name: '返回正式医嘱' }).click();
+  await expect.element(page.getByText(order.name)).toBeVisible();
+});
+
 it('identifies the missing visit access and can reopen the workstation after authorization', async () => {
   api.mockReset();
   api

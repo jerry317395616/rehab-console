@@ -130,6 +130,9 @@ export type OrderDetail = {
   content: Record<string, unknown> & { items?: OrderItem[] };
   events?: Record<string, unknown>[];
   tasks?: Record<string, unknown>[];
+  opening_sources?: (Pick<OrderRow, 'name' | 'doctype'> & {
+    creation: string;
+  })[];
 };
 export type Draft = {
   name: string;

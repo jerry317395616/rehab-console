@@ -133,6 +133,7 @@ export default function DoctorWorkstation({
   const [preview, setPreview] = useState<S.Preview>();
   const [ack, setAck] = useState(false);
   const [record, setRecord] = useState<S.OrderDetail>();
+  const [sourceParent, setSourceParent] = useState<S.OrderDetail>();
   const [detailLoading, setDetailLoading] = useState(false);
   const [assessment, setAssessment] = useState<{
     name: string;
@@ -315,6 +316,8 @@ export default function DoctorWorkstation({
       setPreview(undefined);
       setAction(undefined);
       setRecord(undefined);
+      setSourceParent(undefined);
+      setDetailLoading(false);
       setAssessment(undefined);
       setOrderKind('Treatment');
     } catch (e) {
@@ -448,16 +451,24 @@ export default function DoctorWorkstation({
       },
     });
   };
-  const openOrder = async (row: S.OrderRow) => {
+  const openOrder = async (
+    row: Pick<S.OrderRow, 'name' | 'doctype'>,
+    parent?: S.OrderDetail,
+  ) => {
     const current = ++detailGeneration.current;
     setRecord(undefined);
+    setSourceParent(parent);
     setAssessment(undefined);
     setDetailLoading(true);
     try {
       const value = await S.order(row);
       if (current === detailGeneration.current) setRecord(value);
     } catch (e) {
-      if (current === detailGeneration.current) fail(e);
+      if (current === detailGeneration.current) {
+        setRecord(parent);
+        setSourceParent(undefined);
+        fail(e);
+      }
     } finally {
       if (current === detailGeneration.current) setDetailLoading(false);
     }
@@ -1125,9 +1136,23 @@ export default function DoctorWorkstation({
         title={record?.row.title || assessment?.name || '读取详情'}
         open={Boolean(record || assessment || detailLoading)}
         size={screens.md ? 820 : '100%'}
+        extra={
+          sourceParent &&
+          record && (
+            <Button
+              onClick={() => {
+                setRecord(sourceParent);
+                setSourceParent(undefined);
+              }}
+            >
+              返回正式医嘱
+            </Button>
+          )
+        }
         onClose={() => {
           detailGeneration.current++;
           setRecord(undefined);
+          setSourceParent(undefined);
           setAssessment(undefined);
           setDetailLoading(false);
         }}
@@ -1135,7 +1160,11 @@ export default function DoctorWorkstation({
         {detailLoading ? (
           <Spin />
         ) : record ? (
-          <OrderDetails record={record} />
+          <OrderDetails
+            key={record.row.name}
+            record={record}
+            onOpenSource={(source) => void openOrder(source, record)}
+          />
         ) : assessment ? (
           <AssessmentDetails value={assessment.value} />
         ) : null}
@@ -1640,7 +1669,13 @@ function ItemDetails({ item }: { item: S.OrderItem }) {
   );
 }
 
-function OrderDetails({ record }: { record: S.OrderDetail }) {
+function OrderDetails({
+  record,
+  onOpenSource,
+}: {
+  record: S.OrderDetail;
+  onOpenSource: (source: Pick<S.OrderRow, 'name' | 'doctype'>) => void;
+}) {
   const native = record.row.doctype === 'Rehab Order';
   const content = record.content;
   const item = native
@@ -1673,7 +1708,10 @@ function OrderDetails({ record }: { record: S.OrderDetail }) {
                   {
                     title: '状态',
                     dataIndex: 'status',
-                    renderText: (v) => S.states[v] || v,
+                    renderText: (v) =>
+                      record.row.kind === 'OrderDraft' && v === 'Completed'
+                        ? '开单清单已处理'
+                        : S.states[v] || v,
                   },
                   { title: '开立人', dataIndex: 'author' },
                 ]}
@@ -1689,6 +1727,38 @@ function OrderDetails({ record }: { record: S.OrderDetail }) {
             </Space>
           ),
         },
+        ...(record.opening_sources?.length
+          ? [
+              {
+                key: 'opening-sources',
+                label: '开单来源',
+                children: (
+                  <ProTable
+                    rowKey="name"
+                    search={false}
+                    options={false}
+                    pagination={{ pageSize: 10 }}
+                    dataSource={record.opening_sources}
+                    columns={[
+                      {
+                        title: '清单编号',
+                        dataIndex: 'name',
+                        render: (value, source) => (
+                          <Button
+                            type="link"
+                            onClick={() => onOpenSource(source)}
+                          >
+                            {value}
+                          </Button>
+                        ),
+                      },
+                      { title: '开单时间', dataIndex: 'creation' },
+                    ]}
+                  />
+                ),
+              },
+            ]
+          : []),
         {
           key: 'tasks',
           label: '执行记录',
