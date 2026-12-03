@@ -5,6 +5,7 @@ import { Alert, Button, Card, Flex, QRCode, Typography } from 'antd';
 import { createStyles } from 'antd-style';
 import React, { useState } from 'react';
 import illustration from '@/assets/login/rehab-collaboration.png';
+import rehabLogo from '@/assets/rehab.svg';
 import {
   authErrorMessage,
   getSession,
@@ -151,12 +152,7 @@ export default function Login() {
       </Helmet>
       <header className={styles.header}>
         <Flex align="center" gap="middle">
-          <img
-            src="/assets/rehab/images/rehab.svg"
-            alt=""
-            width={40}
-            height={40}
-          />
+          <img src={rehabLogo} alt="" width={40} height={40} />
           <Typography.Title level={3} style={{ margin: 0 }}>
             医院康复管理系统
           </Typography.Title>

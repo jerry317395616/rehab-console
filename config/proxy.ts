@@ -29,15 +29,9 @@ export default {
     '/api/': backend,
     '/desk': backend,
     '/socket.io': { ...backend, ws: true },
-    '/assets/': {
-      ...backend,
-      // Let Umi serve this project's bundles; other apps' logos/assets belong to Frappe.
-      bypass(request: { url?: string }) {
-        if (request.url?.startsWith('/assets/rehab/console/'))
-          return request.url;
-        return undefined;
-      },
-    },
+    '/assets/': backend,
+    '/files/': backend,
+    '/private/files/': backend,
   },
   // 如果需要自定义本地开发服务器  请取消注释按需调整
   // dev: {

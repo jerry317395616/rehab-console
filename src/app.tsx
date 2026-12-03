@@ -5,6 +5,7 @@ import { Button, Result } from 'antd';
 import dayjs from 'dayjs';
 import relativeTime from 'dayjs/plugin/relativeTime';
 import React, { useEffect } from 'react';
+import rehabLogo from '@/assets/rehab.svg';
 import { AvatarDropdown } from '@/components/RightContent/AvatarDropdown';
 import { getSession, type RehabUser, statusOf } from '@/services/rehab/auth';
 import {
@@ -65,6 +66,7 @@ export async function getInitialState(): Promise<{
 export const layout: RunTimeLayoutConfig = ({ initialState }) => ({
   ...initialState?.settings,
   title: '工作台',
+  logo: rehabLogo,
   layout: 'top',
   menuRender: false,
   onMenuHeaderClick: () => history.push('/apps'),

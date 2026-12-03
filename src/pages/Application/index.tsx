@@ -3,6 +3,7 @@ import { PageContainer, ProCard, ProLayout } from '@ant-design/pro-components';
 import { history, useLocation, useModel, useParams } from '@umijs/max';
 import { Avatar, Button, Empty, Grid, Result, Spin } from 'antd';
 import React, { useEffect, useState } from 'react';
+import rehabLogo from '@/assets/rehab.svg';
 import { AvatarDropdown } from '@/components/RightContent/AvatarDropdown';
 import {
   type ApplicationContext,
@@ -186,7 +187,7 @@ function Application({ appName, user }: { appName: string; user: RehabUser }) {
       {...defaultSettings}
       className={navigationStyles.shell}
       title={data?.app.title || '应用'}
-      logo={safeApplicationPath(data?.app.logo) || defaultSettings.logo}
+      logo={safeApplicationPath(data?.app.logo) || rehabLogo}
       layout="mix"
       splitMenus={false}
       siderWidth={232}

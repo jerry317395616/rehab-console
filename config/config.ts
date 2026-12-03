@@ -31,7 +31,11 @@ const commitHash =
  * @description 部署时的路径，如果部署在非根目录下，需要配置这个变量
  * @doc https://umijs.org/docs/api/config#publicpath
  */
-const PUBLIC_PATH: string = '/assets/rehab/console/';
+const release = process.env.REHAB_CONSOLE_RELEASE;
+if (release && !/^[0-9a-f]{40}$/.test(release)) {
+  throw new Error('REHAB_CONSOLE_RELEASE must be a full Git commit SHA');
+}
+const PUBLIC_PATH = release ? `/console-assets/${release}/` : '/console/';
 
 export default defineConfig({
   alias: {
@@ -46,6 +50,7 @@ export default defineConfig({
   base: '/console/',
 
   publicPath: PUBLIC_PATH,
+  metas: [{ name: 'viewport', content: 'width=device-width, initial-scale=1' }],
 
   /**
    * @name 兼容性设置

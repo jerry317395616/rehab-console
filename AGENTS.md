@@ -4,11 +4,11 @@
 
 **验证**。提交前运行 `npm run lint`、`npx antd lint ./src` 和相关测试。项目使用 npm 与现有锁文件。由 Umi 或 OpenAPI 生成的文件应使用项目命令重新生成。
 
-**发布**。`rehab-console` 是 `/console/` 的前端源码仓库。按[接入指南](docs/integration.md)构建并将版本化资源发布到康复应用。生产发布后核验登录与受影响的业务入口。
+**发布**。`rehab-console` 独立构建和发布 `/console/`，部署目录和回滚命令见[接入指南](docs/integration.md)。生产发布后核验登录与受影响的业务入口。
 
 Frappe 相关的后端适配、权限校验、接口扩展和迁移必须统一在 `ione_core` 仓库中实现，不得直接修改上游 Frappe、ERPNext、Healthcare 应用源码。React/Ant Design 前端代码继续在本仓库维护；框架级授权由 `ione_core` 在服务端校验，康复业务授权由 Rehab 应用校验，均沿用 Frappe 原生权限。
 
-收费项目管理及其与康复医嘱项目关联的功能，按用户明确指定的边界执行：相关后端接口、DocType、权限、迁移、价格联动、计费校验和审计统一放在 `rehab` 康复应用中，沿用 Frappe 原生权限；React 前端继续在本仓库维护，构建资源随康复应用安装更新。
+收费项目及其医嘱关联的后端接口、DocType、权限、迁移、价格联动、计费校验和审计统一放在 `rehab` 康复应用中，沿用 Frappe 原生权限。React 前端在本仓库独立发布。
 
 治疗项目管理及治疗项目侧维护的多医嘱关联、执行科室、设备和排程规则，同样属于康复业务：后端扩展统一放在 Rehab 应用，通过扩展字段、子表及 hooks 复用 `Therapy Type`，不得修改上游 Healthcare 源码。
 
