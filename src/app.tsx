@@ -37,7 +37,7 @@ export async function getInitialState(): Promise<{
       history.replace(
         loginDestination(
           new URLSearchParams(search).get('redirect'),
-          currentUser.physician_home,
+          currentUser.rehab_home ?? currentUser.physician_home,
         ),
       );
     }

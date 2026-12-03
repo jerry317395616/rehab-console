@@ -3,7 +3,7 @@ import type {
   ApplicationMenuItem,
   ApplicationModule,
 } from '@/services/rehab/apps';
-import { navigationEntries } from '../navigation';
+import { landingItem, navigationEntries } from '../navigation';
 import { intakeNavigation, intakeTab, intakeTitle } from './navigation';
 
 const visits = {
@@ -82,4 +82,27 @@ it.each([profile, visits])(
 it('does not create an intake entry for accounts without either target', () => {
   const module = moduleWith([doctor]);
   expect(intakeNavigation(module)).toBe(module);
+});
+
+it('keeps the booking role landing on the merged intake entry', () => {
+  const booking = {
+    id: 'b',
+    title: '治疗预约',
+    target: { type: 'DocType', name: 'Rehab Treatment Task' },
+  };
+  const alternateVisit = {
+    ...visits,
+    id: 'v2',
+    target: { type: 'DocType', name: 'Patient Encounter' },
+  };
+  const module = {
+    ...moduleWith([booking, profile, alternateVisit, visits]),
+    default_item_id: visits.id,
+  };
+  const menu = intakeNavigation(module);
+  expect(navigationEntries(menu).map(({ item }) => item.title)).toEqual([
+    booking.title,
+    intakeTitle,
+  ]);
+  expect(landingItem(menu)?.id).toBe(alternateVisit.id);
 });

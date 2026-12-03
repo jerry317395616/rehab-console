@@ -135,7 +135,7 @@ export default function Login() {
       history.replace(
         loginDestination(
           new URLSearchParams(window.location.search).get('redirect'),
-          user.physician_home,
+          user.rehab_home ?? user.physician_home,
         ),
       );
       return true;

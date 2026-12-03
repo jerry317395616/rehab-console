@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { HOME_PATH, loginDestination, safeReturnPath } from './session';
 
 describe('console login return path', () => {
-  it('opens the physician application by default and preserves clinical deep links', () => {
+  it('opens the assigned Rehab workspace by default and preserves deep links', () => {
     expect(loginDestination(null, true)).toBe('/apps/rehab');
     expect(loginDestination(HOME_PATH, true)).toBe('/apps/rehab');
     expect(loginDestination('/console/apps/rehab/Rehab/visit?node=1', true)).toBe('/apps/rehab/Rehab/visit?node=1');

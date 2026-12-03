@@ -54,5 +54,11 @@ export function intakeNavigation(module: ApplicationModule): ApplicationModule {
       return [{ ...node, children }];
     },
   );
-  return { ...module, navigation };
+  const preferredIntake =
+    module.default_item_id && intakeTab(byId.get(module.default_item_id));
+  return {
+    ...module,
+    navigation,
+    default_item_id: preferredIntake ? primary.id : module.default_item_id,
+  };
 }
