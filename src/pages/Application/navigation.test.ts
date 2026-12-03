@@ -7,6 +7,7 @@ import type {
 import {
   canCollapse,
   defaultSections,
+  landingItem,
   moduleNavigation,
   navigationEntries,
   selectedEntry,
@@ -47,6 +48,15 @@ const module: ApplicationModule = {
 };
 
 describe('native sidebar navigation', () => {
+  it('opens the server-selected visible destination and falls back for a stale ID', () => {
+    expect(landingItem({ ...module, default_item_id: 'user' })?.key).toBe(
+      'first',
+    );
+    expect(landingItem({ ...module, default_item_id: 'hidden' })?.key).toBe(
+      'home',
+    );
+    expect(landingItem({ ...module, navigation: [] })).toBeUndefined();
+  });
   it('keeps grouped and direct entries in rendered order with their parent path', () => {
     expect(
       navigationEntries(module).map(({ item, parents }) => [

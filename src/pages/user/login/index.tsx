@@ -11,7 +11,7 @@ import {
   login,
   type Verification,
 } from '@/services/rehab/auth';
-import { localRoute, safeReturnPath } from '@/services/rehab/session';
+import { loginDestination } from '@/services/rehab/session';
 
 type LoginValues = { username: string; password: string; otp: string };
 type Challenge = { id: string; account: string; verification: Verification };
@@ -132,10 +132,9 @@ export default function Login() {
         authFailure: undefined,
       }));
       history.replace(
-        localRoute(
-          safeReturnPath(
-            new URLSearchParams(window.location.search).get('redirect'),
-          ),
+        loginDestination(
+          new URLSearchParams(window.location.search).get('redirect'),
+          user.physician_home,
         ),
       );
       return true;

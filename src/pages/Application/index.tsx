@@ -33,7 +33,7 @@ import MedicalDepartments from './MedicalDepartments';
 import MedicalStaff from './MedicalStaff';
 import MedicalTemplates from './MedicalTemplates';
 import CategoryDirectory from './MedicalTemplates/CategoryDirectory';
-import { navigationEntries, selectedEntry } from './navigation';
+import { landingItem, navigationEntries, selectedEntry } from './navigation';
 import PatientIntake from './PatientIntake';
 import {
   intakeNavigation,
@@ -116,7 +116,7 @@ function Application({ appName, user }: { appName: string; user: RehabUser }) {
     const module = moduleName
       ? data.modules.find((module) => module.name === moduleName)
       : data.modules[0];
-    const firstItem = module ? navigationEntries(module)[0]?.item : undefined;
+    const firstItem = module ? landingItem(module) : undefined;
     if (module && firstItem)
       history.replace(navigationRoute(appName, module.name, firstItem));
   }, [data, appName, moduleName, itemId]);

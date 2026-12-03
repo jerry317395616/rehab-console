@@ -17,6 +17,7 @@ export type Options = {
   site_today: string;
   read_fields: string[];
   write_fields: string[];
+  create_fields?: string[];
   can_create: boolean;
   can_read_visits: boolean;
 };

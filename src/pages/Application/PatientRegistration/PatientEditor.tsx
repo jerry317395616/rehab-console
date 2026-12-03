@@ -66,7 +66,8 @@ export default function PatientEditor({
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
   const editing = context?.row;
-  const allowed = context?.write_fields ?? options.write_fields;
+  const allowed =
+    context?.write_fields ?? options.create_fields ?? options.write_fields;
   const saved = context?.saved_sensitive ?? {};
   const cannotSave =
     !preview?.can_confirm ||

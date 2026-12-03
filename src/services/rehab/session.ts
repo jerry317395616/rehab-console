@@ -17,6 +17,10 @@ export function safeReturnPath(value: string | null): string {
 export function localRoute(path: string) {
   return path.startsWith(`${CONSOLE_BASE}/`) ? path.slice(CONSOLE_BASE.length) : path;
 }
+export function loginDestination(redirect: string | null, physicianHome = false) {
+  const path = safeReturnPath(redirect);
+  return physicianHome && path === HOME_PATH ? '/apps/rehab' : localRoute(path);
+}
 export function loginRoute(path: string) {
   return `${LOGIN_ROUTE}?redirect=${encodeURIComponent(safeReturnPath(path))}`;
 }

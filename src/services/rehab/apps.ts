@@ -16,7 +16,7 @@ export type NavigationSection = {
   children: (NavigationItem | NavigationDivider)[];
 };
 export type NavigationNode = NavigationItem | NavigationDivider | NavigationSection;
-export type ApplicationModule = { name: string; title: string; items: ApplicationMenuItem[]; navigation?: NavigationNode[] };
+export type ApplicationModule = { name: string; title: string; items: ApplicationMenuItem[]; navigation?: NavigationNode[]; default_item_id?: string };
 export type ApplicationContext = {
   app: Pick<DesktopApp, 'name' | 'title' | 'logo'>;
   supported: boolean;

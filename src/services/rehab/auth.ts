@@ -2,7 +2,7 @@ import { request } from '@umijs/max';
 import { setCsrfToken } from './session';
 
 export type RehabUser = API.CurrentUser & {
-  userid: string; name: string; roles: string[]; site: string;
+  userid: string; name: string; roles: string[]; site: string; physician_home?: boolean;
   capabilities: { can_admin: boolean };
 };
 export type Verification = { method: string; prompt?: string; setup?: boolean; token_delivery?: boolean; otp_secret?: string };

@@ -47,6 +47,13 @@ export function selectedEntry(
   return matches.find(({ item }) => item.key === nodeKey) || matches[0];
 }
 
+export function landingItem(module: ApplicationModule) {
+  const entries = navigationEntries(module);
+  return (
+    entries.find(({ item }) => item.id === module.default_item_id) ?? entries[0]
+  )?.item;
+}
+
 export function canCollapse(section: NavigationSection) {
   return section.collapsible || (section.indent && section.show_arrow);
 }

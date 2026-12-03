@@ -10,8 +10,8 @@ import { getSession, type RehabUser, statusOf } from '@/services/rehab/auth';
 import {
   LOGIN_ROUTE,
   localRoute,
+  loginDestination,
   loginRoute,
-  safeReturnPath,
   setCsrfToken,
 } from '@/services/rehab/session';
 import defaultSettings from '../config/defaultSettings';
@@ -34,7 +34,10 @@ export async function getInitialState(): Promise<{
     const currentUser = await fetchUserInfo();
     if (localRoute(pathname) === LOGIN_ROUTE) {
       history.replace(
-        localRoute(safeReturnPath(new URLSearchParams(search).get('redirect'))),
+        loginDestination(
+          new URLSearchParams(search).get('redirect'),
+          currentUser.physician_home,
+        ),
       );
     }
     return { settings, currentUser, fetchUserInfo };
