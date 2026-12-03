@@ -250,7 +250,11 @@ export const patientEncounters = (params: PickerQuery & { patient: string }) =>
   );
 export const context = (key: string) =>
   get<Context>(api, 'get_context', { key });
-export type ReviewRequirement = { required: boolean; reason: string };
+export type ReviewRequirement = {
+  required: boolean;
+  reason: string;
+  execution_role_label?: string;
+};
 export const reviewRequirement = (
   key: string,
   kind: OrderItem['kind'],

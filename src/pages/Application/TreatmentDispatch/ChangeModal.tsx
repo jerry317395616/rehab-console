@@ -229,14 +229,22 @@ export default function ChangeModal({
             <ProFormSelect
               name="team"
               label="治疗组"
+              extra={
+                row.execution_role_label &&
+                `执行人员须${row.execution_role_label}`
+              }
               rules={[{ required: true }]}
               params={{ name: row.name }}
-              request={({ keyWords }) =>
-                api<Choice[]>('teams', {
+              request={async ({ keyWords }) => {
+                const teams = await api<Choice[]>('teams', {
                   name: row.name,
                   keyword: keyWords || '',
-                })
-              }
+                });
+                return teams.map((team) => ({
+                  ...team,
+                  label: team.recommended ? `${team.label} · 推荐` : team.label,
+                }));
+              }}
               fieldProps={{
                 showSearch: true,
                 filterOption: false,

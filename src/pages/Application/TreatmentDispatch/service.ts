@@ -4,6 +4,7 @@ export { errorMessage } from '../ChargeCatalog/feedback';
 export type Choice = {
   value: string;
   label: string;
+  recommended?: boolean;
   has_shift?: boolean | null;
   visible_booked_minutes?: number | null;
 };
@@ -34,6 +35,7 @@ export type Row = {
   team?: string;
   team_label: string;
   requested_team_label?: string;
+  execution_role_label?: string;
   effective_from?: string;
   pending_effect?: boolean;
   assignment_token: string;

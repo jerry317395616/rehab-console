@@ -6,6 +6,7 @@ import {
 import {
   ProFormDigit,
   ProFormRadio,
+  ProFormSelect,
   ProFormSwitch,
 } from '@ant-design/pro-components';
 import { Col } from 'antd';
@@ -46,6 +47,19 @@ export default function DefinitionFields({
   return (
     <div className={styles.stack}>
       <TherapyEditorSection title="执行与预约规则" icon={<CalendarOutlined />}>
+        {cell(
+          'rehab_execution_role',
+          <ProFormSelect
+            name="rehab_execution_role"
+            label="执行岗位"
+            disabled={!allowed('rehab_execution_role')}
+            options={[
+              { value: 'Rehab Therapist', label: '康复治疗师' },
+              { value: 'Rehab Physician', label: '兼具康复医师岗位的治疗师' },
+              { value: 'Rehab Nurse', label: '兼具康复护理授权的治疗师' },
+            ]}
+          />,
+        )}
         {cell(
           'rehab_execution_mode',
           <ProFormRadio.Group

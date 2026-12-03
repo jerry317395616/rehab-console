@@ -253,7 +253,6 @@ export default function OrderEditor({
         period_kind: 'Calendar',
         period_days: 1,
         gap_minutes: 0,
-        execution_role: 'Rehab Therapist',
         stage: 'Initial',
       };
   return (
@@ -409,8 +408,9 @@ export default function OrderEditor({
                 care_setting: String(v.care_setting),
                 start_date: String(v.start_date),
                 end_date: String(v.end_date),
-                team: String(v.team),
-                execution_role: String(v.execution_role),
+                ...(initial?.team && initial.therapy_type === v.therapy_type
+                  ? { team: initial.team }
+                  : {}),
                 overlap_reason: String(v.overlap_reason || ''),
                 prescription: {
                   ...initial?.prescription,
@@ -642,19 +642,13 @@ export default function OrderEditor({
                 }
                 rules={[{ required: true }]}
               />
-              <ProFormSelect
-                name="team"
-                label="接收治疗组"
-                showSearch
-                request={async ({ keyWords }) => lookup('team', keyWords)}
-                rules={[{ required: true }]}
-              />
-              <ProFormSelect
-                name="execution_role"
-                label="执行岗位"
-                valueEnum={roles}
-                rules={[{ required: true }]}
-              />
+              {currentRule?.rule?.execution_role_label && (
+                <Col span={24}>
+                  <Typography.Text>
+                    执行人员须{currentRule.rule.execution_role_label}
+                  </Typography.Text>
+                </Col>
+              )}
             </ClinicalFormGroup>
             <Col span={24} className={styles.formGroup}>
               <Collapse

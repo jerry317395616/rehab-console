@@ -67,6 +67,7 @@ const tabFields = {
   orders: ['rehab_order_items'],
   definition: [
     'rehab_execution_mode',
+    'rehab_execution_role',
     'rehab_booking_mode',
     'rehab_booking_limit',
     'rehab_booking_required',
@@ -156,6 +157,7 @@ export default function TherapyCatalog() {
         rehab_catalog_disabled: false,
         rehab_project_kind: 'Treatment',
         rehab_execution_mode: 'Serial',
+        rehab_execution_role: 'Rehab Therapist',
         rehab_booking_mode: 'Personnel',
         rehab_booking_limit: 1,
         ...Object.fromEntries(definitionFlags.map(([name]) => [name, false])),

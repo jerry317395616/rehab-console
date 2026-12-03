@@ -205,8 +205,6 @@ it.each([1440, 390])(
       care_setting: 'Outpatient',
       start_date: '2026-12-01',
       end_date: '2026-12-01',
-      team: '运动治疗组',
-      execution_role: 'Rehab Therapist',
       notes: '观察步态稳定性，训练中根据耐受程度调整。',
       prescription: {
         schema: 'rehab-prescription-v1',
@@ -236,10 +234,15 @@ it.each([1440, 390])(
     };
     request.mockImplementation(async (url: string, { params }) => {
       if (url.endsWith('.get_review_requirement'))
-        return { message: { required: false, reason: '' } };
+        return {
+          message: {
+            required: false,
+            reason: '',
+            execution_role_label: '兼具康复医师岗位',
+          },
+        };
       const refs: Record<string, string> = {
         linked_order_item: '运动功能训练',
-        team: '运动治疗组',
         treatment_project: '步态与平衡训练',
       };
       const item = refs[params.kind];
@@ -262,6 +265,15 @@ it.each([1440, 390])(
     await expect
       .element(page.getByText('由开立医生本人确认并下达'))
       .toBeVisible();
+    await expect
+      .element(page.getByText('执行人员须兼具康复医师岗位'))
+      .toBeVisible();
+    await expect
+      .element(page.getByLabelText('接收治疗组'))
+      .not.toBeInTheDocument();
+    await expect
+      .element(page.getByLabelText('执行岗位'))
+      .not.toBeInTheDocument();
     await page.getByRole('button', { name: '更新待开项目' }).click();
     const finding = page.getByLabelText('核对发现', { exact: true });
     await expect.element(finding).toBeVisible();
@@ -275,6 +287,8 @@ it.each([1440, 390])(
     await finding.fill('使用扶手并由治疗师陪同。');
     await page.getByRole('button', { name: '更新待开项目' }).click();
     await expect.poll(() => add.mock.calls.length).toBe(1);
+    expect(add.mock.calls[0][0]).not.toHaveProperty('team');
+    expect(add.mock.calls[0][0]).not.toHaveProperty('execution_role');
     expect(add.mock.calls[0][0].prescription.risk.checks).toEqual([
       {
         key: 'fall',

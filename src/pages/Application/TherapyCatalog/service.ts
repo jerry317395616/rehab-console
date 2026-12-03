@@ -40,6 +40,7 @@ export type Treatment = {
   rehab_requires_equipment?: number | boolean;
   rehab_gap_minutes?: number;
   rehab_execution_mode?: 'Serial' | 'Parallel';
+  rehab_execution_role?: 'Rehab Therapist' | 'Rehab Physician' | 'Rehab Nurse';
   rehab_booking_mode?: 'Personnel' | 'Equipment';
   rehab_booking_limit?: number;
   rehab_is_package?: number | boolean;
