@@ -1,5 +1,7 @@
 # 康复工作台开发约定
 
+**界面设计**。康复新前端统一使用 Ant Design Pro 组件。新增和改版界面均须遵循[界面设计约定](ANGENTS.md)，并按其中的桌面和手机标准验收。
+
 **验证**。提交前运行 `npm run lint`、`npx antd lint ./src` 和相关测试。项目使用 npm 与现有锁文件。由 Umi 或 OpenAPI 生成的文件应使用项目命令重新生成。
 
 **发布**。`rehab-console` 是 `/console/` 的前端源码仓库。按[接入指南](docs/integration.md)构建并将版本化资源发布到康复应用。生产发布后核验登录与受影响的业务入口。
