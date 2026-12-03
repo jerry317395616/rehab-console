@@ -1,17 +1,29 @@
 import {
   CalendarOutlined,
+  ClockCircleOutlined,
   MoreOutlined,
-  PlusOutlined,
+  RightOutlined,
   ScheduleOutlined,
+  UnorderedListOutlined,
 } from '@ant-design/icons';
-import type { ActionType, ProColumns } from '@ant-design/pro-components';
-import { Alert, App, Button, Dropdown, Flex, Result, Spin, Tag } from 'antd';
+import { ProCard, ProTable } from '@ant-design/pro-components';
+import {
+  Alert,
+  App,
+  Button,
+  Dropdown,
+  Empty,
+  Result,
+  Skeleton,
+  Spin,
+} from 'antd';
 import { useEffect, useRef, useState } from 'react';
-import { activeFilters, OpsDirectory, OpsFilter } from '../OpsWorkspace';
+import DirectoryFilters, { type DirectoryQuery } from './DirectoryFilters';
+import styles from './directory.module.css';
 import Generation from './Generation';
-import PlanEditor from './PlanEditor';
+import PlanEditor, { type PlanTab } from './PlanEditor';
+import PlanOverview from './PlanOverview';
 import PlanStatusForm from './PlanStatusForm';
-import styles from './roster.module.css';
 import {
   api,
   errorMessage,
@@ -24,352 +36,338 @@ type Editor = {
   name?: string;
   copy?: boolean;
   readOnly?: boolean;
-  initialTab?: 'basic' | 'slots' | 'people' | 'generated' | 'history';
+  initialTab?: PlanTab;
 };
+type Directory = { data: Plan[]; total: number };
+
+function PlanEntry({
+  plan,
+  active,
+  onSelect,
+}: {
+  plan: Plan;
+  active: boolean;
+  onSelect: () => void;
+}) {
+  const rules = plan.weekly_slots || [];
+  const times = [...new Set(rules.map((slot) => `${slot.start}–${slot.end}`))];
+  return (
+    <button
+      type="button"
+      className={styles.planEntry}
+      aria-label={plan.plan_title}
+      aria-pressed={active}
+      onClick={onSelect}
+    >
+      <div className={styles.entryTitle}>
+        <strong>{plan.plan_title}</strong>
+        <span className={styles.status} data-enabled={Boolean(plan.enabled)}>
+          {plan.enabled ? '启用' : '停用'}
+        </span>
+      </div>
+      <span className={styles.entryMeta}>
+        {[plan.company, plan.department].filter(Boolean).join(' · ')}
+      </span>
+      <div className={styles.entryBottom}>
+        <span>
+          <ClockCircleOutlined />
+          {times[0] || `每周 ${plan.slots_count} 个时段`}
+          {times.length > 1 ? ` 等 ${times.length} 种时段` : ''}
+        </span>
+        <RightOutlined />
+      </div>
+    </button>
+  );
+}
 
 export default function RosterPlans({ links = {} }: { links?: RosterLinks }) {
-  const [status, setStatus] = useState('all');
   const [options, setOptions] = useState<Options>();
+  const [optionError, setOptionError] = useState('');
   const [error, setError] = useState('');
   const [attempt, setAttempt] = useState(0);
+  const [refresh, setRefresh] = useState(0);
+  const [query, setQuery] = useState<DirectoryQuery>({});
+  const [page, setPage] = useState(1);
+  const [directory, setDirectory] = useState<Directory>({ data: [], total: 0 });
+  const [pending, setPending] = useState(true);
+  const [selected, setSelected] = useState<string>();
+  const [pane, setPane] = useState<'list' | 'overview'>('list');
   const [editor, setEditor] = useState<Editor>();
   const [generation, setGeneration] = useState<string>();
   const [toggle, setToggle] = useState<Plan>();
-  const table = useRef<ActionType>(undefined);
   const { message } = App.useApp();
+  const workspace = useRef<HTMLDivElement>(null);
+  const pageSize = 10;
+
   useEffect(() => {
-    let active = true;
+    let current = true;
     api<Options>('get_options')
-      .then((value) => {
-        if (active) {
-          setOptions(value);
-          setError('');
+      .then((result) => {
+        if (current) {
+          setOptions(result);
+          setOptionError('');
         }
       })
       .catch((cause) => {
-        if (active) setError(errorMessage(cause));
+        if (current) setOptionError(errorMessage(cause));
       });
     return () => {
-      active = false;
+      current = false;
     };
   }, [attempt]);
+  useEffect(() => {
+    if (!options) return;
+    let current = true;
+    setPending(true);
+    setError('');
+    api<Directory>('get_plans', {
+      ...query,
+      current: page,
+      page_size: pageSize,
+    })
+      .then((result) => {
+        if (!current) return;
+        const last = Math.max(1, Math.ceil(result.total / pageSize));
+        if (page > last) {
+          setPage(last);
+          return;
+        }
+        setDirectory(result);
+        if (!result.data.length) setPane('list');
+      })
+      .catch((cause) => {
+        if (current) {
+          setError(errorMessage(cause));
+          setDirectory({ data: [], total: 0 });
+          setPane('list');
+        }
+      })
+      .finally(() => {
+        if (current) setPending(false);
+      });
+    return () => {
+      current = false;
+    };
+  }, [query, page, options, refresh]);
+
+  function reload() {
+    setRefresh((v) => v + 1);
+  }
   function generate(name: string) {
     setEditor(undefined);
     setGeneration(name);
   }
-  const columns: ProColumns<Plan>[] = [
-    {
-      title: '计划名称',
-      dataIndex: 'plan_title',
-      search: false,
-      width: '25%',
-      render: (_, row) => (
-        <div className={styles.cell}>
-          <button
-            type="button"
-            className={styles.titleLink}
-            onClick={() => setEditor({ name: row.name, readOnly: true })}
-          >
-            {row.plan_title}
-          </button>
-          <span className={styles.sub}>
-            {row.company} · {row.department}
-          </span>
-          <Flex gap={6} align="center">
-            <Tag color={row.enabled ? 'success' : undefined}>
-              {row.enabled ? '启用' : '停用'}
-            </Tag>
-            <small className={styles.sub}>版本 {row.revision}</small>
-          </Flex>
-        </div>
-      ),
-    },
-    {
-      title: '计划名称',
-      dataIndex: 'keyword',
-      hideInTable: true,
-      order: 5,
-      fieldProps: {
-        'aria-label': '计划名称查询',
-        placeholder: '搜索计划名称',
-        allowClear: true,
-      },
-    },
-    {
-      title: '机构',
-      dataIndex: 'company',
-      valueType: 'select',
-      hideInTable: true,
-      order: 4,
-      fieldProps: {
-        'aria-label': '机构',
-        showSearch: true,
-        options: options?.companies,
-      },
-    },
-    {
-      title: '医疗科室',
-      dataIndex: 'department',
-      valueType: 'select',
-      hideInTable: true,
-      order: 3,
-      fieldProps: {
-        'aria-label': '医疗科室',
-        showSearch: true,
-        options: options?.departments,
-      },
-    },
-    {
-      title: '所属周',
-      dataIndex: 'week',
-      valueType: 'date',
-      hideInTable: true,
-      fieldProps: { 'aria-label': '所属周', placeholder: '选择周内任一日期' },
-    },
-    {
-      title: '治疗师账号',
-      dataIndex: 'therapist',
-      hideInTable: true,
-      fieldProps: { 'aria-label': '治疗师账号', placeholder: '输入完整账号' },
-    },
-    {
-      title: '人员与项目',
-      key: 'scope',
-      search: false,
-      width: '22%',
-      render: (_, row) => (
-        <div className={styles.cell}>
-          <strong>{row.people_count} 人适用</strong>
-          {Boolean(row.staff_summary?.length) && (
-            <span>
-              {row.staff_summary?.join('、')}
-              {row.people_count > (row.staff_summary?.length || 0) ? ' 等' : ''}
-            </span>
-          )}
-          {Boolean(row.project_summary?.length) && (
-            <span className={styles.sub}>
-              {row.project_summary?.join('、')}
-            </span>
-          )}
-        </div>
-      ),
-    },
-    {
-      title: '每周班次',
-      key: 'weekly',
-      search: false,
-      width: '24%',
-      render: (_, row) => (
-        <div className={styles.cell}>
-          <strong>每周 {row.slots_count} 个时段</strong>
-          {row.weekdays && (
-            <div
-              className={styles.week}
-              role="img"
-              aria-label={
-                '有班次的星期：' +
-                row.weekdays
-                  .map((d) => ['一', '二', '三', '四', '五', '六', '日'][d])
-                  .join('、')
-              }
-            >
-              {['一', '二', '三', '四', '五', '六', '日'].map((day, i) => (
-                <span
-                  key={day}
-                  data-active={row.weekdays?.includes(i)}
-                  title={
-                    '周' +
-                    day +
-                    (row.weekdays?.includes(i) ? '有班次' : '无班次')
-                  }
-                >
-                  {day}
-                </span>
-              ))}
-            </div>
-          )}
-        </div>
-      ),
-    },
-    {
-      title: '有效期',
-      key: 'period',
-      search: false,
-      width: '13%',
-      render: (_, row) => (
-        <div className={styles.dates}>
-          <span>{row.starts_on}</span>
-          <span className={styles.sub}>至 {row.ends_on}</span>
-        </div>
-      ),
-    },
-    {
-      title: '操作',
-      key: 'actions',
-      search: false,
-      render: (_, row) => {
-        const items = [
-          ...(row.can_create && !row.hidden_links
-            ? [
-                {
-                  key: 'copy',
-                  label: '复制计划',
-                  onClick: () => setEditor({ name: row.name, copy: true }),
-                },
-              ]
-            : []),
-          ...(row.can_write
-            ? [
-                {
-                  key: 'toggle',
-                  label: row.enabled ? '停用计划' : '启用计划',
-                  onClick: () => setToggle(row),
-                },
-              ]
-            : []),
-        ];
-        return (
-          <div className={styles.rowActions}>
-            {row.can_generate && Boolean(row.enabled) && (
-              <Button
-                size="small"
-                aria-label="生成排班"
-                icon={<ScheduleOutlined />}
-                onClick={() => generate(row.name)}
-              >
-                生成排班
-              </Button>
-            )}
-            <Flex gap={2} align="center">
-              {row.can_write && (
-                <Button
-                  type="link"
-                  size="small"
-                  onClick={() => setEditor({ name: row.name })}
-                >
-                  编辑
-                </Button>
-              )}
-              {!row.can_write && (
-                <Button
-                  type="link"
-                  size="small"
-                  onClick={() => setEditor({ name: row.name, readOnly: true })}
-                >
-                  查看
-                </Button>
-              )}
-              {items.length > 0 && (
-                <Dropdown trigger={['click']} menu={{ items }}>
-                  <Button
-                    size="small"
-                    type="text"
-                    icon={<MoreOutlined />}
-                    aria-label={row.plan_title + '的更多操作'}
-                  />
-                </Dropdown>
-              )}
-            </Flex>
-          </div>
-        );
-      },
-    },
-  ];
+  function search(next: DirectoryQuery) {
+    setQuery(next);
+    setPage(1);
+    setSelected(undefined);
+    setPane('list');
+  }
+  const plan =
+    directory.data.find((p) => p.name === selected) ?? directory.data[0];
+  const more = plan
+    ? [
+        ...(plan.can_create && !plan.hidden_links
+          ? [
+              {
+                key: 'copy',
+                label: '复制计划',
+                onClick: () => setEditor({ name: plan.name, copy: true }),
+              },
+            ]
+          : []),
+        ...(plan.can_write
+          ? [
+              {
+                key: 'toggle',
+                label: plan.enabled ? '停用计划' : '启用计划',
+                onClick: () => setToggle(plan),
+              },
+            ]
+          : []),
+      ]
+    : [];
+
   if (!options)
-    return error ? (
+    return optionError ? (
       <Result
         status="warning"
         title="无法加载排班计划管理"
-        subTitle={error}
+        subTitle={optionError}
         extra={<Button onClick={() => setAttempt((v) => v + 1)}>重试</Button>}
       />
     ) : (
       <Spin aria-label="正在加载排班计划" />
     );
+
   return (
-    <div className={styles.workspace}>
+    <div ref={workspace} className={styles.workspace} data-pane={pane}>
+      <DirectoryFilters
+        query={query}
+        options={options}
+        onChange={search}
+        onCreate={() => setEditor({})}
+      />
       {error && (
         <Alert
-          showIcon
           type="error"
+          showIcon
           title={error}
           action={
-            <Button size="small" onClick={() => table.current?.reload()}>
+            <Button size="small" onClick={reload}>
               重新查询
             </Button>
           }
         />
       )}
-      <OpsDirectory<Plan>
-        heading="排班规则目录"
-        icon={<CalendarOutlined />}
-        failed={Boolean(error)}
-        emptyMessage="没有符合条件的排班计划"
-        filters={
-          <OpsFilter
-            label="筛选启停状态"
-            value={status}
-            onChange={setStatus}
-            options={activeFilters}
+      <div className={styles.layout}>
+        <ProCard
+          className={styles.directory}
+          variant="outlined"
+          styles={{ body: { padding: 0 } }}
+        >
+          <header className={styles.listHeading}>
+            <UnorderedListOutlined />
+            <h2>计划目录</h2>
+            <span title={`共 ${directory.total} 个计划`}>
+              {directory.total}
+            </span>
+          </header>
+          <ProTable<Plan>
+            rowKey="name"
+            search={false}
+            options={false}
+            toolBarRender={false}
+            cardProps={false}
+            loading={pending}
+            showHeader={false}
+            tableLayout="fixed"
+            size="small"
+            dataSource={directory.data}
+            columns={[
+              {
+                key: 'plan',
+                title: '计划',
+                render: (_, row) => (
+                  <PlanEntry
+                    plan={row}
+                    active={plan?.name === row.name}
+                    onSelect={() => {
+                      setSelected(row.name);
+                      setPane('overview');
+                      requestAnimationFrame(() => {
+                        const back =
+                          workspace.current?.querySelector<HTMLButtonElement>(
+                            `.${styles.back}`,
+                          );
+                        if (back?.offsetWidth) back.focus();
+                      });
+                    }}
+                  />
+                ),
+              },
+            ]}
+            pagination={{
+              current: page,
+              pageSize,
+              total: directory.total,
+              onChange: (value) => {
+                setPage(value);
+                setSelected(undefined);
+              },
+              size: 'small',
+              simple: true,
+              hideOnSinglePage: true,
+              showSizeChanger: false,
+            }}
+            locale={{
+              emptyText: pending ? null : (
+                <Empty
+                  image={Empty.PRESENTED_IMAGE_SIMPLE}
+                  description={
+                    error ? '计划列表加载失败' : '没有符合条件的计划'
+                  }
+                />
+              ),
+            }}
           />
-        }
-        primaryAction={
-          options.can_create && (
-            <Button
-              type="primary"
-              icon={<PlusOutlined />}
-              onClick={() => setEditor({})}
-            >
-              新增排班计划
-            </Button>
-          )
-        }
-        columns={columns}
-        actionRef={table}
-        rowKey="name"
-        tableLayout="fixed"
-        options={false}
-        toolBarRender={false}
-        params={{ enabled: status === 'all' ? undefined : status }}
-        request={async ({
-          current,
-          pageSize,
-          keyword,
-          company,
-          department,
-          therapist,
-          week,
-          enabled,
-        }) => {
-          try {
-            const result = await api<{
-              data: Plan[];
-              total: number;
-              success: boolean;
-            }>('get_plans', {
-              current,
-              page_size: pageSize,
-              keyword,
-              company,
-              department,
-              therapist,
-              week,
-              enabled,
-            });
-            setError('');
-            return result;
-          } catch (cause) {
-            setError(errorMessage(cause));
-            return { data: [], total: 0, success: false };
-          }
-        }}
-      />
+        </ProCard>
+        <div className={styles.detailPanel}>
+          {pending ? (
+            <ProCard>
+              <Skeleton active paragraph={{ rows: 8 }} />
+            </ProCard>
+          ) : plan ? (
+            <PlanOverview
+              plan={plan}
+              onBack={() => {
+                setPane('list');
+                requestAnimationFrame(() =>
+                  workspace.current
+                    ?.querySelector<HTMLButtonElement>(
+                      `.${styles.planEntry}[aria-pressed="true"]`,
+                    )
+                    ?.focus(),
+                );
+              }}
+              onWeek={() =>
+                setEditor({
+                  name: plan.name,
+                  readOnly: true,
+                  initialTab: 'slots',
+                })
+              }
+              onDetail={() => setEditor({ name: plan.name, readOnly: true })}
+              actions={
+                <div className={styles.actions}>
+                  {plan.can_generate && Boolean(plan.enabled) && (
+                    <Button
+                      type="primary"
+                      aria-label="生成排班"
+                      icon={<ScheduleOutlined />}
+                      onClick={() => generate(plan.name)}
+                    >
+                      生成排班
+                    </Button>
+                  )}
+                  {plan.can_write && (
+                    <Button
+                      aria-label="编辑"
+                      onClick={() => setEditor({ name: plan.name })}
+                    >
+                      编辑
+                    </Button>
+                  )}
+                  {more.length > 0 && (
+                    <Dropdown menu={{ items: more }} trigger={['click']}>
+                      <Button
+                        aria-label={`${plan.plan_title}的更多操作`}
+                        icon={<MoreOutlined />}
+                      />
+                    </Dropdown>
+                  )}
+                </div>
+              }
+            />
+          ) : (
+            <div className={styles.blank}>
+              <CalendarOutlined />
+              <h3>暂无可展示的班次</h3>
+              <span>
+                {error
+                  ? '请重新查询计划列表。'
+                  : '创建计划或调整筛选条件后，可在这里查看每周班次。'}
+              </span>
+            </div>
+          )}
+        </div>
+      </div>
       {editor && (
         <PlanEditor
           {...editor}
           options={options}
           onClose={() => setEditor(undefined)}
-          onSaved={() => table.current?.reload()}
+          onSaved={reload}
           onGenerate={generate}
         />
       )}
@@ -387,7 +385,7 @@ export default function RosterPlans({ links = {} }: { links?: RosterLinks }) {
             });
             setGeneration(undefined);
           }}
-          onSaved={() => table.current?.reload()}
+          onSaved={reload}
         />
       )}
       {toggle && (
@@ -397,7 +395,7 @@ export default function RosterPlans({ links = {} }: { links?: RosterLinks }) {
           onSaved={() => {
             setToggle(undefined);
             message.success('计划状态已更新');
-            table.current?.reload();
+            reload();
           }}
         />
       )}

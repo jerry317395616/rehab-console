@@ -42,6 +42,10 @@ const plan: Plan = {
   staff_summary: ['周治疗师'],
   project_summary: ['步态训练'],
   weekdays: [0],
+  weekly_slots: [
+    { weekday: 0, start: '08:00', end: '10:00', kind: 'Work' },
+    { weekday: 0, start: '13:00', end: '15:00', kind: 'Duty' },
+  ],
   staff_choices: [{ value: 'example@example.test', label: '周治疗师' }],
   project_choices: [],
 };
@@ -100,13 +104,21 @@ it.each([1440, 390])(
         <RosterPlans />
       </App>,
     );
-    const edit = page.getByRole('button', { name: '编辑', exact: true });
-    await expect.element(edit).toBeVisible();
-    const tr = edit.element().closest('tr');
-    if (!tr) throw new Error('未显示计划行');
-    expect(tr.textContent).toContain('周治疗师');
-    expect(tr.textContent).toContain('步态训练');
-    expect(tr.getBoundingClientRect().right).toBeLessThanOrEqual(width + 1);
+    const entry = page.getByRole('button', {
+      name: plan.plan_title,
+      exact: true,
+    });
+    await entry.click();
+    const overview = page.getByRole('region', { name: '计划排班概览' });
+    await expect
+      .element(overview.getByRole('button', { name: '编辑', exact: true }))
+      .toBeVisible();
+    expect(overview.element().textContent).toContain('周治疗师');
+    expect(overview.element().textContent).toContain('步态训练');
+    expect(overview.element().textContent).toContain('13:00–15:00');
+    expect(
+      overview.element().getBoundingClientRect().right,
+    ).toBeLessThanOrEqual(width + 1);
     await page.getByRole('button', { name: '生成排班', exact: true }).click();
     const modal = page.getByRole('dialog');
     await modal
@@ -223,6 +235,10 @@ it('keeps a readonly plan visible while withholding all write controls', async (
   await expect
     .element(page.getByRole('button', { name: plan.plan_title }))
     .toBeVisible();
+  await page.getByRole('button', { name: plan.plan_title }).click();
+  await expect
+    .element(page.getByRole('button', { name: /计划详情/ }))
+    .toBeVisible();
   for (const name of [
     '新增排班计划',
     '编辑',
@@ -233,4 +249,46 @@ it('keeps a readonly plan visible while withholding all write controls', async (
       .element(page.getByRole('button', { name, exact: true }))
       .not.toBeInTheDocument();
   expect(tx.post).not.toHaveBeenCalled();
+});
+it('switches schedule context and applies the keyword filter without retaining a vanished selection', async () => {
+  await page.viewport(1366, 850);
+  const retired = {
+    ...plan,
+    name: 'ARCHIVED',
+    plan_title: '停用周班',
+    enabled: 0,
+    can_generate: false,
+    weekly_slots: [{ weekday: 2, start: '11:30', end: '14:00', kind: 'Rest' }],
+  };
+  tx.get.mockImplementation(async (_module, method, params = {}) => {
+    if (method === 'get_options')
+      return {
+        can_create: true,
+        companies: [],
+        departments: [],
+        site_today: plan.site_today,
+      };
+    const rows = params.keyword === '无结果' ? [] : [plan, retired];
+    return { data: rows, total: rows.length, success: true };
+  });
+  await render(
+    <App>
+      <RosterPlans />
+    </App>,
+  );
+  const overview = page.getByRole('region', { name: '计划排班概览' });
+  await expect
+    .element(overview.getByRole('button', { name: '生成排班' }))
+    .toBeVisible();
+  await page
+    .getByRole('button', { name: retired.plan_title, exact: true })
+    .click();
+  await expect.element(overview.getByText('11:30–14:00')).toBeVisible();
+  await expect
+    .element(overview.getByRole('button', { name: '生成排班' }))
+    .not.toBeInTheDocument();
+  await page.getByRole('textbox', { name: '计划名称查询' }).fill('无结果');
+  await page.getByRole('button', { name: '搜索计划', exact: true }).click();
+  await expect.element(page.getByText('没有符合条件的计划')).toBeVisible();
+  await expect.element(overview).not.toBeInTheDocument();
 });

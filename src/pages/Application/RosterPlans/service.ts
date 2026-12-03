@@ -10,6 +10,7 @@ export type Slot = {
   kind: string;
   projects: string[];
 };
+export type WeekSlot = Omit<Slot, 'projects'>;
 export type Plan = {
   site_today: string;
   site_timezone?: string;
@@ -28,6 +29,7 @@ export type Plan = {
   staff_summary?: string[];
   project_summary?: string[];
   weekdays?: number[];
+  weekly_slots?: WeekSlot[];
   slots_count: number;
   can_write: boolean;
   can_generate: boolean;

@@ -59,7 +59,7 @@ beforeEach(async () => {
 it.each([
   {
     page: <RosterPlans />,
-    title: '排班规则目录',
+    title: '计划目录',
     module: 'roster_console',
     method: 'get_plans',
   },
