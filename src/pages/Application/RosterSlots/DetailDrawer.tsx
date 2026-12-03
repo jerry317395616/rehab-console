@@ -1,8 +1,88 @@
-import { ProDescriptions, ProTable } from '@ant-design/pro-components';
-import { Alert, Button, Drawer, Result, Space, Spin, Tabs } from 'antd';
+import { ClockCircleOutlined, FileTextOutlined } from '@ant-design/icons';
+import { ProCard, ProDescriptions } from '@ant-design/pro-components';
+import {
+  Alert,
+  Button,
+  Drawer,
+  Empty,
+  Result,
+  Spin,
+  Tabs,
+  Tag,
+  Timeline,
+} from 'antd';
 import { useEffect, useState } from 'react';
-import { OpsSection } from '../OpsWorkspace';
-import { api, type Detail, errorMessage, kinds, progress } from './service';
+import { OpsDetailTable } from '../OpsWorkspace';
+import styles from './SlotForms.module.css';
+import SlotSummary, { slotTime } from './SlotSummary';
+import { api, type Detail, errorMessage, kinds, type Row } from './service';
+
+const relatedKinds: Record<string, string> = {
+  'Treatment Task': '治疗任务',
+  'Patient Appointment': '原生预约',
+  'Therapy Session': '治疗记录',
+};
+
+function ProjectTags({ row }: { row: Row }) {
+  if (!row.projects.length)
+    return <span className={styles.muted}>无可安排项目</span>;
+  return (
+    <div className={styles.chips}>
+      {row.projects.map((p) => (
+        <Tag key={p.value}>{p.label}</Tag>
+      ))}
+    </div>
+  );
+}
+
+function Availability({ row }: { row: Row }) {
+  return (
+    <div className={styles.stack}>
+      <ProCard
+        title="班次可用时段"
+        size="small"
+        className={styles.card}
+        extra={
+          <span className={styles.metric}>{row.available_minutes} 分钟</span>
+        }
+      >
+        {row.available_periods.length ? (
+          <ul className={styles.windows}>
+            {row.available_periods.map((p) => (
+              <li key={p.starts_at + p.ends_at}>
+                <ClockCircleOutlined /> {slotTime(p.starts_at, p.ends_at)}
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <span className={styles.muted}>当前班次没有可用时段</span>
+        )}
+        <p className={styles.note}>
+          时段已扣除生效缺勤，实际可约情况以预约工作台的校验为准。
+        </p>
+      </ProCard>
+      <ProCard title="人事影响时段" size="small" className={styles.card}>
+        {row.hr_impacts.length ? (
+          <ul className={styles.records}>
+            {row.hr_impacts.map((p) => (
+              <li key={p.kind + p.starts_at + p.ends_at}>
+                <strong>{kinds[p.kind as keyof typeof kinds] || p.kind}</strong>
+                <span>
+                  {p.starts_at.slice(0, 16)} 至 {p.ends_at.slice(0, 16)}
+                </span>
+                <Tag color={p.uncertain ? 'warning' : undefined}>
+                  {p.uncertain ? '需核实原始记录' : '已登记生效'}
+                </Tag>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <span className={styles.muted}>当前班次未发现缺勤影响</span>
+        )}
+      </ProCard>
+    </div>
+  );
+}
 
 export default function DetailDrawer({
   name,
@@ -13,171 +93,118 @@ export default function DetailDrawer({
   onClose: () => void;
   onOpenPlan?: (name: string) => void;
 }) {
-  const [detail, setDetail] = useState<Detail>(),
-    [error, setError] = useState<string>();
+  const [detail, setDetail] = useState<Detail>();
+  const [error, setError] = useState<string>();
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     let active = true;
+    setDetail(undefined);
+    setError(undefined);
     api<Detail>('get_detail', { name })
       .then((value) => active && setDetail(value))
       .catch((reason) => active && setError(errorMessage(reason)));
     return () => {
       active = false;
     };
-  }, [name]);
+  }, [name, attempt]);
   const row = detail?.row;
   return (
     <Drawer
-      title="排班明细详情"
       open
       onClose={onClose}
-      size="min(1050px, 100vw)"
+      title="排班明细详情"
+      size="min(780px, 100vw)"
+      rootClassName={styles.drawer}
       destroyOnHidden
       footer={<Button onClick={onClose}>关闭</Button>}
     >
       {error ? (
-        <Result status="warning" title="无法加载明细" subTitle={error} />
+        <Result
+          status="warning"
+          title="无法加载明细"
+          subTitle={error}
+          extra={<Button onClick={() => setAttempt((v) => v + 1)}>重试</Button>}
+        />
       ) : !row || !detail ? (
-        <Spin />
+        <div className={styles.loading}>
+          <Spin />
+        </div>
       ) : (
         <>
-          <OpsSection title="班次概况">
-            {' '}
-            <ProDescriptions
-              column={{ xs: 1, sm: 2 }}
-              dataSource={row}
-              columns={[
-                { title: '实际排班人员', dataIndex: 'person' },
-                { title: '班次日期', dataIndex: 'work_date' },
-                {
-                  title: '时间状态',
-                  dataIndex: 'progress',
-                  valueEnum: progress,
-                },
-              ]}
-            />
-          </OpsSection>
+          <SlotSummary row={row} />
           <Tabs
+            className={styles.tabs}
+            size="small"
+            tabBarGutter={20}
             items={[
               {
                 key: 'basic',
                 label: '班次信息',
                 children: (
-                  <>
-                    <ProDescriptions
-                      column={1}
-                      dataSource={row}
-                      columns={[
-                        { title: '机构', dataIndex: 'company' },
-                        { title: '医疗科室', dataIndex: 'department' },
-                        {
-                          title: '开始时间',
-                          dataIndex: 'starts_at',
-                          valueType: 'dateTime',
-                        },
-                        {
-                          title: '结束时间',
-                          dataIndex: 'ends_at',
-                          valueType: 'dateTime',
-                        },
-                        {
-                          title: '工作类型',
-                          dataIndex: 'work_kind',
-                          valueEnum: kinds,
-                        },
-                        {
-                          title: '启用状态',
-                          dataIndex: 'enabled',
-                          valueEnum: { 1: '启用', 0: '停用' },
-                        },
-                        {
-                          title: '可安排项目',
-                          key: 'projects',
-                          render: () =>
-                            row.projects.map((p) => p.label).join('、') || '—',
-                        },
-                        {
-                          title: '资质核验依据',
-                          dataIndex: 'credential_reference',
-                        },
-                        { title: '原始排班人员', dataIndex: 'original_person' },
-                        { title: '来源计划名称快照', dataIndex: 'plan_title' },
-                        { title: '来源计划版本', dataIndex: 'plan_revision' },
-                      ]}
-                    />
-                    {detail.can_view_plan && onOpenPlan && (
-                      <Button onClick={() => onOpenPlan(row.plan)}>
-                        查看完整来源计划
-                      </Button>
-                    )}
-                  </>
+                  <div className={styles.stack}>
+                    <ProCard
+                      className={styles.card}
+                      size="small"
+                      title="执行范围"
+                    >
+                      <ProDescriptions
+                        column={1}
+                        size="small"
+                        dataSource={row}
+                        columns={[
+                          {
+                            title: '可安排项目',
+                            render: () => <ProjectTags row={row} />,
+                          },
+                          {
+                            title: '资质核验依据',
+                            dataIndex: 'credential_reference',
+                            renderText: (text) => text || '暂无记录',
+                          },
+                        ]}
+                      />
+                    </ProCard>
+                    <ProCard
+                      className={styles.card}
+                      size="small"
+                      title="来源计划"
+                    >
+                      <ProDescriptions
+                        column={{ xs: 1, sm: 2 }}
+                        size="small"
+                        dataSource={row}
+                        columns={[
+                          { title: '计划名称', dataIndex: 'plan_title' },
+                          { title: '计划版本', dataIndex: 'plan_revision' },
+                          {
+                            title: '原始排班人员',
+                            dataIndex: 'original_person',
+                          },
+                        ]}
+                      />
+                      {detail.can_view_plan && onOpenPlan && (
+                        <Button
+                          className={styles.planLink}
+                          icon={<FileTextOutlined />}
+                          onClick={() => onOpenPlan(row.plan)}
+                        >
+                          查看完整来源计划
+                        </Button>
+                      )}
+                    </ProCard>
+                  </div>
                 ),
               },
               {
                 key: 'availability',
                 label: '可用情况',
-                children: (
-                  <>
-                    <Alert
-                      type={row.hr_impacts.length ? 'warning' : 'info'}
-                      showIcon
-                      title={`班次扣除生效缺勤后可用 ${row.available_minutes} 分钟`}
-                      description="这里展示人事缺勤对班次的影响，实际预约容量由预约排程实时校验。"
-                    />
-                    <ProTable
-                      rowKey={(r) => r.starts_at + r.ends_at}
-                      headerTitle="可用时段"
-                      dataSource={row.available_periods}
-                      search={false}
-                      options={false}
-                      pagination={false}
-                      columns={[
-                        {
-                          title: '开始时间',
-                          dataIndex: 'starts_at',
-                          valueType: 'dateTime',
-                        },
-                        {
-                          title: '结束时间',
-                          dataIndex: 'ends_at',
-                          valueType: 'dateTime',
-                        },
-                      ]}
-                    />
-                    <ProTable
-                      rowKey={(r) => r.kind + r.starts_at + r.ends_at}
-                      headerTitle="人事影响时段"
-                      dataSource={row.hr_impacts}
-                      search={false}
-                      options={false}
-                      pagination={false}
-                      columns={[
-                        { title: '类型', dataIndex: 'kind', valueEnum: kinds },
-                        {
-                          title: '开始时间',
-                          dataIndex: 'starts_at',
-                          valueType: 'dateTime',
-                        },
-                        {
-                          title: '结束时间',
-                          dataIndex: 'ends_at',
-                          valueType: 'dateTime',
-                        },
-                        {
-                          title: '核实情况',
-                          dataIndex: 'uncertain',
-                          render: (_, r) =>
-                            r.uncertain ? '需核实原始记录' : '已登记生效',
-                        },
-                      ]}
-                    />
-                  </>
-                ),
+                children: <Availability row={row} />,
               },
               {
                 key: 'related',
                 label: '关联业务',
                 children: (
-                  <>
+                  <div className={styles.stack}>
                     <Alert
                       type={detail.related.has_occupancy ? 'warning' : 'info'}
                       showIcon
@@ -187,77 +214,98 @@ export default function DetailDrawer({
                           ? '该时段存在关联占用，变更前须先处理对应业务。'
                           : '当前未发现关联占用。')
                       }
-                      description="下表仅展示有权读取的记录；变更保护同时检查不可见的占用，不展示患者资料。"
+                      description="此处展示有权读取的记录。变更校验会检查所有关联占用。"
                     />
-                    <ProTable
-                      rowKey={(r) => r.kind + r.name}
-                      dataSource={detail.related.records}
-                      search={false}
-                      options={false}
-                      pagination={false}
-                      scroll={{ x: 700 }}
-                      columns={[
-                        {
-                          title: '业务类型',
-                          dataIndex: 'kind',
-                          valueEnum: {
-                            'Treatment Task': '治疗任务',
-                            'Patient Appointment': '原生预约',
-                            'Therapy Session': '治疗记录',
-                          },
-                        },
-                        { title: '编号', dataIndex: 'name' },
-                        {
-                          title: '开始时间',
-                          dataIndex: 'starts_at',
-                          valueType: 'dateTime',
-                        },
-                        {
-                          title: '结束时间',
-                          dataIndex: 'ends_at',
-                          valueType: 'dateTime',
-                        },
-                        { title: '状态', dataIndex: 'status' },
-                      ]}
-                    />
-                  </>
+                    {detail.related.records.length > 0 && (
+                      <ProCard
+                        title="关联业务记录"
+                        className={styles.card}
+                        size="small"
+                      >
+                        <OpsDetailTable
+                          rowKey={(r) => r.kind + r.name}
+                          dataSource={detail.related.records}
+                          cardProps={false}
+                          search={false}
+                          options={false}
+                          pagination={false}
+                          columns={[
+                            {
+                              title: '业务记录',
+                              key: 'identity',
+                              render: (_, r) => (
+                                <div className={styles.pair}>
+                                  <strong>
+                                    {relatedKinds[r.kind] || r.kind}
+                                  </strong>
+                                  <small>{r.name}</small>
+                                </div>
+                              ),
+                            },
+                            {
+                              title: '业务时段',
+                              key: 'period',
+                              render: (_, r) => (
+                                <div className={styles.pair}>
+                                  <span>
+                                    {r.starts_at?.slice(0, 16) || '—'}
+                                  </span>
+                                  <small>
+                                    至 {r.ends_at?.slice(0, 16) || '—'}
+                                  </small>
+                                </div>
+                              ),
+                            },
+                            { title: '状态', dataIndex: 'status' },
+                          ]}
+                        />
+                      </ProCard>
+                    )}
+                  </div>
                 ),
               },
               {
                 key: 'history',
                 label: '操作记录',
                 children: (
-                  <ProTable
-                    rowKey="name"
-                    dataSource={detail.history}
-                    search={false}
-                    options={false}
-                    pagination={false}
-                    columns={[
-                      {
-                        title: '时间',
-                        dataIndex: 'creation',
-                        valueType: 'dateTime',
-                        width: 170,
-                      },
-                      { title: '操作账号', dataIndex: 'actor', width: 200 },
-                      { title: '内容', dataIndex: 'content' },
-                      {
-                        title: '前后对照',
-                        key: 'changes',
-                        render: (_, r) => (
-                          <Space orientation="vertical">
-                            {r.changes.map((c) => (
-                              <span key={c.field}>
-                                {c.field}：{c.before} → {c.after}
-                              </span>
-                            ))}
-                          </Space>
-                        ),
-                      },
-                    ]}
-                    scroll={{ x: 850 }}
-                  />
+                  <ProCard
+                    title="班次操作记录"
+                    size="small"
+                    className={styles.card}
+                  >
+                    {detail.history.length ? (
+                      <Timeline
+                        items={detail.history.map((r) => ({
+                          key: r.name,
+                          content: (
+                            <div className={styles.log}>
+                              <strong>{r.content}</strong>
+                              <small>
+                                {r.creation?.slice(0, 19)} · {r.actor}
+                              </small>
+                              {r.changes.length > 0 && (
+                                <dl className={styles.logDiff}>
+                                  {r.changes.map((c) => (
+                                    <div key={c.field}>
+                                      <dt>{c.field}</dt>
+                                      <dd>
+                                        {c.before || '—'} → {c.after || '—'}
+                                      </dd>
+                                    </div>
+                                  ))}
+                                </dl>
+                              )}
+                            </div>
+                          ),
+                        }))}
+                      />
+                    ) : (
+                      <Empty
+                        description="暂无操作记录"
+                        image={Empty.PRESENTED_IMAGE_SIMPLE}
+                      />
+                    )}
+                  </ProCard>
                 ),
               },
             ]}

@@ -1,5 +1,6 @@
 import {
   ModalForm,
+  ProCard,
   ProFormDateRangePicker,
   ProFormSelect,
   ProFormText,
@@ -9,12 +10,9 @@ import {
 import { Alert, App, Button, Form } from 'antd';
 import dayjs from 'dayjs';
 import { useRef, useState } from 'react';
-import {
-  OpsDetailTable,
-  OpsReview,
-  OpsReviewSteps,
-  OpsSection,
-} from '../OpsWorkspace';
+import { OpsReview, OpsReviewSteps } from '../OpsWorkspace';
+import styles from './SlotForms.module.css';
+import SlotSummary, { slotTime } from './SlotSummary';
 import {
   type Action,
   actions,
@@ -51,6 +49,23 @@ export default function ChangeModal({
     [error, setError] = useState<string>(),
     [working, setWorking] = useState(false);
   const secondVersion = useRef<string | undefined>(undefined);
+  const [choiceError, setChoiceError] = useState<string>();
+  const [retry, setRetry] = useState(0);
+  const latestQuery = useRef(0);
+  async function choices(
+    method: 'people' | 'swap_options',
+    params: Record<string, unknown>,
+  ) {
+    const query = ++latestQuery.current;
+    try {
+      const result = await api<Choice[]>(method, params);
+      if (query === latestQuery.current) setChoiceError(undefined);
+      return result;
+    } catch (reason) {
+      if (query === latestQuery.current) setChoiceError(errorMessage(reason));
+      return [];
+    }
+  }
   const busy = useRef(false);
   const { message } = App.useApp();
   const close = () => {
@@ -60,10 +75,14 @@ export default function ChangeModal({
     <ModalForm
       scrollToFirstError={{ block: 'center', focus: true }}
       name="roster-detail-change"
-      title={`${actions[action]} · 预览与确认`}
+      title={
+        action === 'disable' || action === 'enable'
+          ? `${actions[action]}班次`
+          : actions[action]
+      }
       open
       form={form}
-      width="min(1150px, 100vw)"
+      width={720}
       initialValues={{
         start: row.starts_at.slice(11, 16),
         end: row.ends_at.slice(11, 16),
@@ -74,6 +93,8 @@ export default function ChangeModal({
         ],
       }}
       modalProps={{
+        rootClassName: styles.modal,
+        centered: true,
         destroyOnHidden: true,
         closable: !working,
         keyboard: !working,
@@ -95,44 +116,59 @@ export default function ChangeModal({
           <Button key="close" disabled={working} onClick={close}>
             关闭
           </Button>,
-          <Button
-            key="preview"
-            disabled={working}
-            loading={working && !preview}
-            onClick={() => props.form?.submit()}
-          >
-            {preview ? '重新预览' : '预览变更'}
-          </Button>,
-          <Button
-            key="confirm"
-            type="primary"
-            disabled={!preview?.can_confirm || working}
-            loading={working && Boolean(preview)}
-            onClick={async () => {
-              if (!preview?.can_confirm || busy.current) return;
-              busy.current = true;
-              setWorking(true);
-              setError(undefined);
-              try {
-                await mutate('confirm_change', { token: preview.token });
-                message.success(`${actions[action]}已完成，班次历史已保留`);
-                onSaved();
-                onClose();
-              } catch (reason) {
-                setError(errorMessage(reason));
+          preview ? (
+            <Button
+              key="edit"
+              disabled={working}
+              onClick={() => {
                 setPreview(undefined);
-              } finally {
-                busy.current = false;
-                setWorking(false);
-              }
-            }}
-          >
-            确认变更
-          </Button>,
+                setError(undefined);
+              }}
+            >
+              返回修改
+            </Button>
+          ) : (
+            <Button
+              key="preview"
+              type="primary"
+              loading={working}
+              onClick={() => props.form?.submit()}
+            >
+              预览变更
+            </Button>
+          ),
+          preview && (
+            <Button
+              key="confirm"
+              type="primary"
+              disabled={!preview?.can_confirm || working}
+              loading={working && Boolean(preview)}
+              onClick={async () => {
+                if (!preview?.can_confirm || busy.current) return;
+                busy.current = true;
+                setWorking(true);
+                setError(undefined);
+                try {
+                  await mutate('confirm_change', { token: preview.token });
+                  message.success(`${actions[action]}已完成，班次历史已保留`);
+                  onSaved();
+                  onClose();
+                } catch (reason) {
+                  setError(errorMessage(reason));
+                  setPreview(undefined);
+                } finally {
+                  busy.current = false;
+                  setWorking(false);
+                }
+              }}
+            >
+              确认变更
+            </Button>
+          ),
         ],
       }}
       onFinish={async (values) => {
-        if (busy.current) return false;
+        if (busy.current || preview) return false;
         busy.current = true;
         setWorking(true);
         setError(undefined);
@@ -169,118 +205,171 @@ export default function ChangeModal({
         return false;
       }}
     >
-      <Alert
-        type="info"
-        showIcon
-        title={`${row.work_date} ${row.person} ${row.starts_at.slice(11, 16)}–${row.ends_at.slice(11, 16)} · ${row.projects.map((p) => p.label).join('、') || '无预约项目'}`}
-        description={`时间按站点设置（${timezone}）。确认前检查人员、项目和占用；变更不自动调整患者预约或治疗任务。`}
-      />
+      <SlotSummary row={row} />
       <OpsReviewSteps preview={Boolean(preview)} />
       {error && <Alert type="error" showIcon title={error} />}
-      <OpsSection title="班次变更内容" columns={2}>
-        {action === 'adjust' && (
-          <>
-            <ProFormTimePicker
-              name="start"
-              label="调整后开始时间"
-              fieldProps={{ format: 'HH:mm' }}
-              rules={[{ required: true }]}
-              disabled={working}
-            />
-            <ProFormTimePicker
-              name="end"
-              label="调整后结束时间"
-              fieldProps={{ format: 'HH:mm' }}
-              rules={[{ required: true }]}
-              disabled={working}
-            />
-          </>
-        )}
-        {action === 'replace' && (
-          <ProFormSelect
-            name="therapist"
-            label="接替治疗师"
-            rules={[{ required: true }]}
-            params={{ name: row.name }}
-            request={({ keyWords }) =>
-              api<Choice[]>('people', {
-                name: row.name,
-                keyword: keyWords || '',
-              })
-            }
-            fieldProps={{ showSearch: true, filterOption: false }}
-            disabled={working}
-          />
-        )}
-        {action === 'swap' && (
-          <>
-            <ProFormDateRangePicker
-              name="candidate_dates"
-              label="候选班次日期范围"
-              disabled={working}
-            />
-            <ProFormSelect
-              name="second_name"
-              label="交换的另一班次"
-              rules={[{ required: true }]}
-              params={{
-                name: row.name,
-                start: candidateStart,
-                end: candidateEnd,
-              }}
-              request={({ keyWords }) =>
-                api<Choice[]>('swap_options', {
-                  name: row.name,
-                  keyword: keyWords || '',
-                  starts_on: candidateStart,
-                  ends_on: candidateEnd,
-                })
+      <div hidden={Boolean(preview)} className={styles.inputPanel}>
+        <ProCard title="变更内容" className={styles.card} size="small">
+          {choiceError && (
+            <Alert
+              type="warning"
+              showIcon
+              title={
+                action === 'swap'
+                  ? '换班候选班次加载失败'
+                  : '接替治疗师加载失败'
               }
-              fieldProps={{
-                showSearch: true,
-                filterOption: false,
-                onChange: (_, option) => {
-                  secondVersion.current =
-                    option && !Array.isArray(option)
-                      ? String(option.modified || '')
-                      : undefined;
-                },
-              }}
-              disabled={working}
+              description={choiceError}
+              action={
+                <Button size="small" onClick={() => setRetry((v) => v + 1)}>
+                  重新加载
+                </Button>
+              }
             />
-          </>
-        )}
-        {(action === 'replace' || action === 'swap' || action === 'enable') && (
-          <ProFormText
-            name="evidence"
-            label={
-              action === 'swap'
-                ? '接替第一班次的资质核验依据'
-                : '接替或恢复的资质核验依据'
-            }
-            rules={
-              row.projects.length
-                ? [{ required: true }, { max: 140 }]
-                : [{ max: 140 }]
-            }
+          )}
+          {row.projects.length > 0 && (
+            <p className={styles.projectScope}>
+              班次项目 · {row.projects.map((p) => p.label).join('、')}
+            </p>
+          )}
+          <div className={styles.formGrid}>
+            {action === 'adjust' && (
+              <>
+                <ProFormTimePicker
+                  name="start"
+                  label="调整后开始时间"
+                  fieldProps={{ format: 'HH:mm' }}
+                  rules={[{ required: true }]}
+                  disabled={working}
+                />
+                <ProFormTimePicker
+                  name="end"
+                  label="调整后结束时间"
+                  fieldProps={{ format: 'HH:mm' }}
+                  rules={[{ required: true }]}
+                  disabled={working}
+                />
+              </>
+            )}
+            {action === 'replace' && (
+              <ProFormSelect
+                name="therapist"
+                label="接替治疗师"
+                rules={[{ required: true }]}
+                params={{ name: row.name, retry }}
+                request={({ keyWords }) =>
+                  choices('people', {
+                    name: row.name,
+                    keyword: keyWords || '',
+                  })
+                }
+                fieldProps={{
+                  showSearch: true,
+                  filterOption: false,
+                  notFoundContent: choiceError
+                    ? '请重新加载候选人员'
+                    : '未找到符合条件的接替治疗师',
+                }}
+                disabled={working}
+              />
+            )}
+            {action === 'swap' && (
+              <>
+                <ProFormDateRangePicker
+                  fieldProps={{
+                    classNames: { popup: { root: styles.datePopup } },
+                  }}
+                  name="candidate_dates"
+                  label="候选班次日期范围"
+                  disabled={working}
+                />
+                <ProFormSelect
+                  name="second_name"
+                  label="交换的另一班次"
+                  rules={[{ required: true }]}
+                  params={{
+                    name: row.name,
+                    start: candidateStart,
+                    end: candidateEnd,
+                    retry,
+                  }}
+                  request={({ keyWords }) =>
+                    choices('swap_options', {
+                      name: row.name,
+                      keyword: keyWords || '',
+                      starts_on: candidateStart,
+                      ends_on: candidateEnd,
+                    })
+                  }
+                  fieldProps={{
+                    showSearch: true,
+                    filterOption: false,
+                    notFoundContent: choiceError
+                      ? '请重新加载候选班次'
+                      : '该日期范围和搜索条件下没有可交换班次',
+                    onChange: (_, option) => {
+                      secondVersion.current =
+                        option && !Array.isArray(option)
+                          ? String(option.modified || '')
+                          : undefined;
+                    },
+                  }}
+                  disabled={working}
+                />
+              </>
+            )}
+            {(action === 'replace' ||
+              action === 'swap' ||
+              action === 'enable') && (
+              <ProFormText
+                name="evidence"
+                label={
+                  action === 'swap'
+                    ? '接替第一班次的资质核验依据'
+                    : '接替或恢复的资质核验依据'
+                }
+                rules={
+                  row.projects.length
+                    ? [{ required: true }, { max: 140 }]
+                    : [{ max: 140 }]
+                }
+                disabled={working}
+              />
+            )}
+            {action === 'swap' && (
+              <ProFormText
+                name="second_evidence"
+                label="接替另一班次的资质核验依据"
+                rules={[{ required: true }, { max: 140 }]}
+                disabled={working}
+              />
+            )}
+          </div>
+          <ProFormTextArea
+            name="reason"
+            placeholder="填写本次调整的原因，供后续查阅"
+            fieldProps={{
+              maxLength: 1000,
+              showCount: true,
+              autoSize: { minRows: 2, maxRows: 4 },
+            }}
+            label="变更原因"
+            rules={[
+              {
+                required: true,
+                whitespace: true,
+                message: '请填写本次变更原因',
+              },
+              { max: 1000 },
+            ]}
             disabled={working}
           />
-        )}
-        {action === 'swap' && (
-          <ProFormText
-            name="second_evidence"
-            label="接替另一班次的资质核验依据"
-            rules={[{ required: true }, { max: 140 }]}
-            disabled={working}
-          />
-        )}
-        <ProFormTextArea
-          name="reason"
-          label="变更原因"
-          rules={[{ required: true }, { max: 1000 }]}
-          disabled={working}
-        />
-      </OpsSection>
+          <p className={styles.note}>
+            按站点时间（{timezone}
+            ）办理。患者预约和治疗任务需在对应工作台另行调整。
+          </p>
+        </ProCard>
+      </div>
       {preview && (
         <OpsReview>
           <Alert
@@ -288,60 +377,51 @@ export default function ChangeModal({
             showIcon
             title={
               preview.can_confirm
-                ? '校验通过，请核对前后对照后确认。'
-                : '存在冲突，尚未保存任何变更。'
+                ? '校验通过，请核对变更内容'
+                : '当前班次无法变更'
             }
-            description={preview.issues.map((i) => i.message).join('；')}
+            description={
+              preview.issues.length ? (
+                <ul className={styles.issues}>
+                  {preview.issues.map((i) => (
+                    <li key={i.name + i.message}>{i.message}</li>
+                  ))}
+                </ul>
+              ) : undefined
+            }
           />
-          <OpsDetailTable
-            rowKey="name"
-            dataSource={preview.changes}
-            search={false}
-            options={false}
-            pagination={false}
-            scroll={{ x: 950 }}
-            columns={[
-              {
-                title: '日期',
-                key: 'date',
-                render: (_, r) => r.before.work_date,
-              },
-              {
-                title: '原人员',
-                key: 'before_person',
-                render: (_, r) => r.before.person,
-              },
-              {
-                title: '变更后人员',
-                key: 'after_person',
-                render: (_, r) => r.after.person,
-              },
-              {
-                title: '原时段',
-                key: 'before_time',
-                render: (_, r) =>
-                  `${r.before.starts_at.slice(11, 16)}–${r.before.ends_at.slice(11, 16)}`,
-              },
-              {
-                title: '变更后时段',
-                key: 'after_time',
-                render: (_, r) =>
-                  `${r.after.starts_at.slice(11, 16)}–${r.after.ends_at.slice(11, 16)}`,
-              },
-              {
-                title: '可安排项目',
-                key: 'projects',
-                render: (_, r) =>
-                  r.after.projects.map((p) => p.label).join('、') || '—',
-              },
-              {
-                title: '状态变化',
-                key: 'state',
-                render: (_, r) =>
-                  `${r.before.enabled ? '启用' : '停用'} → ${r.after.enabled ? '启用' : '停用'}`,
-              },
-            ]}
-          />
+          {preview.changes.map((change) => (
+            <ProCard
+              className={styles.card}
+              size="small"
+              key={change.name}
+              title={`${change.before.work_date} 班次`}
+            >
+              <div className={styles.compare}>
+                {[change.before, change.after].map((record, index) => (
+                  <section
+                    key={index === 0 ? 'before' : 'after'}
+                    data-new={index === 1}
+                  >
+                    <span className={styles.caption}>
+                      {index === 0 ? '变更前' : '变更后'}
+                    </span>
+                    <strong>{record.person}</strong>
+                    <b>{slotTime(record.starts_at, record.ends_at)}</b>
+                    <span>{record.enabled ? '启用' : '停用'}</span>
+                  </section>
+                ))}
+              </div>
+              <p className={styles.note}>
+                可安排项目 ·{' '}
+                {change.after.projects.map((p) => p.label).join('、') || '无'}
+              </p>
+            </ProCard>
+          ))}
+          <div className={styles.rationale}>
+            <strong>变更原因</strong>
+            <span>{form.getFieldValue('reason')}</span>
+          </div>
         </OpsReview>
       )}
     </ModalForm>
