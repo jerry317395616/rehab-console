@@ -156,6 +156,29 @@ export default function DetailDrawer({
                             title: '可安排项目',
                             render: () => <ProjectTags row={row} />,
                           },
+                          ...(detail.project_coverage?.length
+                            ? [
+                                {
+                                  title: '项目生效时段',
+                                  render: () => (
+                                    <div className={styles.stack}>
+                                      {detail.project_coverage?.map(
+                                        (project) => (
+                                          <span key={project.value}>
+                                            {project.label}
+                                            {' · '}
+                                            {slotTime(
+                                              project.starts_at,
+                                              project.ends_at,
+                                            )}
+                                          </span>
+                                        ),
+                                      )}
+                                    </div>
+                                  ),
+                                },
+                              ]
+                            : []),
                           {
                             title: '资质核验依据',
                             dataIndex: 'credential_reference',

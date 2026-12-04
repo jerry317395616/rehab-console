@@ -68,6 +68,87 @@ beforeEach(async () => {
   });
 });
 
+it('offers project changes on an ongoing shift and submits the original and added projects', async () => {
+  await page.viewport(430, 900);
+  const ongoing = {
+    ...row,
+    progress: 'Ongoing',
+    can_edit: false,
+    can_edit_projects: true,
+  };
+  const project = { value: 'T2', label: '生活技能训练' };
+  server.get.mockImplementation(async (_module, method) => {
+    if (method === 'get_options') return options;
+    if (method === 'get_slots')
+      return { data: [ongoing], total: 1, success: true };
+    if (method === 'project_options') return [project];
+    throw Error(`Unexpected method ${method}`);
+  });
+  server.post.mockImplementation(async (_module, method) => {
+    if (method === 'confirm_change') return {};
+    if (method === 'preview_change')
+      return {
+        action: 'projects',
+        action_label: '调整可安排项目',
+        token: 'project-change',
+        can_confirm: true,
+        issues: [],
+        changes: [
+          {
+            name: row.name,
+            before: ongoing,
+            after: { ...ongoing, projects: [...row.projects, project] },
+          },
+        ],
+        project_change: {
+          added: [project],
+          removed: [],
+          effective_from: null,
+          ends_at: row.ends_at,
+          affected_tasks: 0,
+          native_occupancy: false,
+        },
+      };
+    throw Error(`Unexpected method ${method}`);
+  });
+  await render(
+    <App>
+      <RosterSlots />
+    </App>,
+  );
+  await page.getByRole('button', { name: '变更班次', exact: true }).click();
+  await page.getByRole('menuitem', { name: '调整可安排项目' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('combobox', { name: '追加治疗项目' }).click();
+  await page.getByText(project.label, { exact: true }).click();
+  await dialog
+    .getByRole('textbox', { name: /新增项目资质核验依据/ })
+    .fill('科室已核验');
+  await dialog.getByRole('textbox', { name: /变更原因/ }).fill('追加临时项目');
+  await dialog.getByRole('button', { name: '预览变更' }).click();
+  await expect
+    .element(dialog.getByText(/生效时段 · 确认后首个整分钟/))
+    .toBeVisible();
+  expect(server.post).toHaveBeenCalledWith(
+    'roster_detail_console',
+    'preview_change',
+    {
+      name: row.name,
+      modified: row.modified,
+      action: 'projects',
+      projects: ['T1', 'T2'],
+      evidence: '科室已核验',
+      reason: '追加临时项目',
+    },
+  );
+  await dialog.getByRole('button', { name: '确认变更' }).click();
+  expect(server.post).toHaveBeenLastCalledWith(
+    'roster_detail_console',
+    'confirm_change',
+    { token: 'project-change' },
+  );
+});
+
 it('paginates on the server and returns to the first page when the date or status changes', async () => {
   await render(
     <App>

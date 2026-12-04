@@ -33,6 +33,7 @@ export type Row = {
   projects: Choice[];
   credential_reference?: string;
   can_edit: boolean;
+  can_edit_projects?: boolean;
   available_minutes: number;
   hr_impacts: {
     kind: string;
@@ -44,6 +45,7 @@ export type Row = {
 };
 export type Detail = {
   row: Row;
+  project_coverage?: (Choice & { starts_at: string; ends_at: string })[];
   can_view_plan: boolean;
   history: {
     name: string;
@@ -64,7 +66,13 @@ export type Detail = {
     }[];
   };
 };
-export type Action = 'adjust' | 'replace' | 'swap' | 'disable' | 'enable';
+export type Action =
+  | 'adjust'
+  | 'replace'
+  | 'swap'
+  | 'disable'
+  | 'enable'
+  | 'projects';
 export type Preview = {
   token: string;
   action: Action;
@@ -72,6 +80,14 @@ export type Preview = {
   can_confirm: boolean;
   issues: { name: string; message: string }[];
   changes: { name: string; before: Row; after: Row }[];
+  project_change?: {
+    added: Choice[];
+    removed: Choice[];
+    effective_from: string | null;
+    ends_at: string;
+    affected_tasks: number;
+    native_occupancy: boolean;
+  };
 };
 export const actions = {
   adjust: '调整时段',
@@ -79,6 +95,7 @@ export const actions = {
   swap: '换班',
   disable: '停用',
   enable: '恢复',
+  projects: '调整可安排项目',
 };
 export const progress = {
   Pending: '待开始',

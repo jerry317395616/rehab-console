@@ -2,6 +2,7 @@ import {
   ModalForm,
   ProCard,
   ProFormDateRangePicker,
+  ProFormDateTimePicker,
   ProFormSelect,
   ProFormText,
   ProFormTextArea,
@@ -39,6 +40,13 @@ export default function ChangeModal({
 }) {
   const [form] = Form.useForm();
   const range = Form.useWatch('candidate_dates', form);
+  const useScheduledTime = Form.useWatch('project_effect', form) === 'time';
+  const pickedProjects: string[] = Form.useWatch('projects', form) || [];
+  const existingProjects = row.projects.map((project) => project.value);
+  const appendOnly = row.progress === 'Ongoing';
+  const hasAddedProject = pickedProjects.some(
+    (project) => !existingProjects.includes(project),
+  );
   const candidateStart = range?.[0]
     ? dayjs(range[0]).format('YYYY-MM-DD')
     : undefined;
@@ -53,7 +61,7 @@ export default function ChangeModal({
   const [retry, setRetry] = useState(0);
   const latestQuery = useRef(0);
   async function choices(
-    method: 'people' | 'swap_options',
+    method: 'people' | 'swap_options' | 'project_options',
     params: Record<string, unknown>,
   ) {
     const query = ++latestQuery.current;
@@ -87,6 +95,8 @@ export default function ChangeModal({
         start: row.starts_at.slice(11, 16),
         end: row.ends_at.slice(11, 16),
         evidence: action === 'enable' ? row.credential_reference : '',
+        projects: action === 'projects' && !appendOnly ? existingProjects : [],
+        project_effect: 'confirm',
         candidate_dates: [
           row.work_date,
           dayjs(row.work_date).add(30, 'day').format('YYYY-MM-DD'),
@@ -194,6 +204,17 @@ export default function ChangeModal({
           data.second_evidence = values.second_evidence;
         }
         if (action === 'enable') data.evidence = values.evidence;
+        if (action === 'projects') {
+          data.projects = appendOnly
+            ? [...new Set([...existingProjects, ...values.projects])]
+            : values.projects;
+          if (hasAddedProject) data.evidence = values.evidence;
+          if (appendOnly && useScheduledTime) {
+            data.effective_from = dayjs(values.effective_from).format(
+              'YYYY-MM-DD HH:mm:00',
+            );
+          }
+        }
         try {
           setPreview(await mutate<Preview>('preview_change', data));
         } catch (reason) {
@@ -215,9 +236,11 @@ export default function ChangeModal({
               type="warning"
               showIcon
               title={
-                action === 'swap'
-                  ? '换班候选班次加载失败'
-                  : '接替治疗师加载失败'
+                {
+                  swap: '换班候选班次加载失败',
+                  projects: '治疗项目加载失败',
+                  replace: '接替治疗师加载失败',
+                }[action as 'swap' | 'projects' | 'replace']
               }
               description={choiceError}
               action={
@@ -233,6 +256,77 @@ export default function ChangeModal({
             </p>
           )}
           <div className={styles.formGrid}>
+            {action === 'projects' && (
+              <>
+                <ProFormSelect
+                  name="projects"
+                  label={appendOnly ? '追加治疗项目' : '可安排治疗项目'}
+                  rules={[
+                    { required: true, message: '请选择治疗项目' },
+                    {
+                      type: 'array',
+                      max: appendOnly ? 20 - existingProjects.length : 20,
+                      message: '每个班次最多安排 20 个项目',
+                    },
+                  ]}
+                  options={appendOnly ? undefined : row.projects}
+                  params={{ name: row.name, retry }}
+                  request={async ({ keyWords }) => {
+                    const options = await choices('project_options', {
+                      name: row.name,
+                      keyword: keyWords || '',
+                    });
+                    return appendOnly
+                      ? options.filter(
+                          (p) => !existingProjects.includes(p.value),
+                        )
+                      : options;
+                  }}
+                  fieldProps={{
+                    'aria-label': appendOnly
+                      ? '追加治疗项目'
+                      : '可安排治疗项目',
+                    mode: 'multiple',
+                    showSearch: true,
+                    filterOption: false,
+                    notFoundContent: choiceError
+                      ? '请重新加载'
+                      : '暂无可选治疗项目',
+                  }}
+                  disabled={working}
+                />
+                {appendOnly && (
+                  <ProFormSelect
+                    name="project_effect"
+                    label="生效时间"
+                    options={[
+                      { value: 'confirm', label: '确认后首个整分钟生效' },
+                      { value: 'time', label: '指定生效时间' },
+                    ]}
+                    allowClear={false}
+                    disabled={working}
+                  />
+                )}
+                {appendOnly && useScheduledTime && (
+                  <ProFormDateTimePicker
+                    name="effective_from"
+                    label="指定生效时间"
+                    fieldProps={{ format: 'YYYY-MM-DD HH:mm' }}
+                    rules={[{ required: true, message: '请选择生效时间' }]}
+                    disabled={working}
+                  />
+                )}
+                {hasAddedProject && (
+                  <ProFormText
+                    name="evidence"
+                    label="新增项目资质核验依据"
+                    rules={[{ required: true, whitespace: true }, { max: 140 }]}
+                    fieldProps={{ maxLength: 140 }}
+                    disabled={working}
+                  />
+                )}
+              </>
+            )}
             {action === 'adjust' && (
               <>
                 <ProFormTimePicker
@@ -365,8 +459,11 @@ export default function ChangeModal({
             disabled={working}
           />
           <p className={styles.note}>
-            按站点时间（{timezone}
-            ）办理。患者预约和治疗任务需在对应工作台另行调整。
+            {action === 'projects'
+              ? appendOnly
+                ? `正在进行的班次可追加项目。生效时间按站点时区（${timezone}）。`
+                : `调整后的项目从班次开始时生效，采用站点时区（${timezone}）。`
+              : `按站点时间（${timezone}）办理。患者预约和治疗任务需在对应工作台另行调整。`}
           </p>
         </ProCard>
       </div>
@@ -390,6 +487,36 @@ export default function ChangeModal({
               ) : undefined
             }
           />
+          {preview.project_change && (
+            <ProCard size="small" title="项目变更结果" className={styles.card}>
+              <p>
+                新增项目 ·{' '}
+                {preview.project_change.added.map((p) => p.label).join('、') ||
+                  '无'}
+              </p>
+              <p>
+                移除项目 ·{' '}
+                {preview.project_change.removed
+                  .map((p) => p.label)
+                  .join('、') || '无'}
+              </p>
+              <p>
+                生效时段 ·{' '}
+                {preview.project_change.effective_from?.slice(0, 16) ||
+                  '确认后首个整分钟'}
+                {' 至 '}
+                {preview.project_change.ends_at.slice(0, 16)}
+              </p>
+              {preview.project_change.removed.length > 0 && (
+                <p>
+                  移除涉及 {preview.project_change.affected_tasks}{' '}
+                  条未关闭的康复预约或任务
+                  {preview.project_change.native_occupancy &&
+                    '，另有原生预约或治疗记录待核对'}
+                </p>
+              )}
+            </ProCard>
+          )}
           {preview.changes.map((change) => (
             <ProCard
               className={styles.card}

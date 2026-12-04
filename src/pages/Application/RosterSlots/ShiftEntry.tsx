@@ -20,11 +20,13 @@ export default function ShiftEntry({
 }) {
   const date = dayjs(row.work_date);
   const available = row.work_kind === 'Work' || row.work_kind === 'Duty';
-  const allowed: Action[] = row.enabled
-    ? available
-      ? ['adjust', 'replace', 'swap', 'disable']
-      : ['adjust', 'disable']
-    : ['enable'];
+  const allowed: Action[] = [];
+  if (row.can_edit_projects) allowed.push('projects');
+  if (row.can_edit) {
+    if (!row.enabled) allowed.push('enable');
+    else if (available) allowed.push('adjust', 'replace', 'swap', 'disable');
+    else allowed.push('adjust', 'disable');
+  }
   const projects = row.projects.map((x) => x.label).join('、');
   const crossesMidnight =
     row.starts_at.slice(0, 10) !== row.ends_at.slice(0, 10);
@@ -85,7 +87,7 @@ export default function ShiftEntry({
         <Button type="link" size="small" onClick={onOpen}>
           查看
         </Button>
-        {row.can_edit && (
+        {allowed.length > 0 && (
           <Dropdown
             trigger={['click']}
             menu={{
@@ -93,7 +95,7 @@ export default function ShiftEntry({
               onClick: ({ key }) => onChange(key as Action),
             }}
           >
-            <Button size="small">
+            <Button size="small" aria-label="变更班次">
               变更 <DownOutlined />
             </Button>
           </Dropdown>
