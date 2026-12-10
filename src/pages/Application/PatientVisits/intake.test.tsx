@@ -2,6 +2,7 @@ import { App, ConfigProvider } from 'antd';
 import { expect, it, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-react';
+import PatientIntake from '../PatientIntake';
 import PatientVisits from './index';
 
 const api = vi.hoisted(() => vi.fn());
@@ -134,10 +135,10 @@ it.each([390, 768, 1366])(
         <PatientVisits />
       </App>,
     );
-    const first = page.getByRole('row').filter({ hasText: '就诊号 V18' });
-    const second = page.getByRole('row').filter({ hasText: '就诊号 V20' });
-    await expect.element(first.getByText('患者编号 P17')).toBeVisible();
-    await expect.element(second.getByText('患者编号 P20')).toBeVisible();
+    const first = page.getByRole('row').filter({ hasText: 'V18' });
+    const second = page.getByRole('row').filter({ hasText: 'V20' });
+    await expect.element(first.getByText(/P17/)).toBeVisible();
+    await expect.element(second.getByText(/P20/)).toBeVisible();
     await expect
       .element(first.getByText('进行中', { exact: true }))
       .toBeVisible();
@@ -336,4 +337,57 @@ it('returns to the same unsaved visit after dismissing the discard confirmation'
   expect(
     api.mock.calls.some(([url]) => String(url).endsWith('.confirm_save')),
   ).toBe(false);
+});
+
+it('scrolls only the visit rows, keeps the header and pagination in place and refits a shorter viewport', async () => {
+  await page.viewport(1366, 768);
+  backend(false);
+  const original = api.getMockImplementation();
+  if (!original) throw new Error('缺少就诊测试接口');
+  api.mockImplementation(async (url, config) => {
+    if (!String(url).endsWith('.get_visits')) return original(url, config);
+    const size = Number(config.params.page_size);
+    const offset = (Number(config.params.current) - 1) * size;
+    return {
+      message: {
+        success: true,
+        total: 128,
+        data: Array.from({ length: size }, (_, i) => ({
+          ...existing,
+          key: `pe:V${offset + i + 1}`,
+          name: `V${offset + i + 1}`,
+        })),
+      },
+    };
+  });
+  await render(
+    <App>
+      <div style={{ height: '80dvh' }}>
+        <PatientIntake initialTab="visits" visits profiles={false} />
+      </div>
+    </App>,
+  );
+  await expect
+    .element(page.getByRole('cell', { name: 'V50', exact: true }))
+    .toBeInTheDocument();
+  await expect
+    .element(page.getByRole('tab', { name: '患者档案' }))
+    .not.toBeInTheDocument();
+  const heading = page.getByRole('columnheader', { name: '就诊号' }).element();
+  const footer = page.getByText('共 128 条就诊').element();
+  const body = document.querySelector<HTMLElement>('.ant-table-body');
+  if (!body) throw new Error('缺少就诊表格滚动区');
+  const headerTop = heading.getBoundingClientRect().top;
+  const footerTop = footer.getBoundingClientRect().top;
+  const oldHeight = body.clientHeight;
+  expect(footerTop).toBeLessThan(window.innerHeight);
+  body.scrollTop = body.scrollHeight;
+  expect(body.scrollTop).toBeGreaterThan(100);
+  expect(heading.getBoundingClientRect().top).toBe(headerTop);
+  expect(footer.getBoundingClientRect().top).toBe(footerTop);
+  await page.viewport(1366, 600);
+  await expect.poll(() => body.clientHeight).toBeLessThan(oldHeight);
+  expect(footer.getBoundingClientRect().bottom).toBeLessThan(
+    window.innerHeight,
+  );
 });

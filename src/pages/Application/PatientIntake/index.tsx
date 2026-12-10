@@ -1,8 +1,10 @@
 import { CalendarOutlined, IdcardOutlined } from '@ant-design/icons';
 import { Tabs } from 'antd';
+import { useState } from 'react';
 import PatientRegistration from '../PatientRegistration';
 import PatientVisits from '../PatientVisits';
 import styles from './intake.module.css';
+import { intakeTitle } from './navigation';
 
 type Props = {
   profiles: boolean;
@@ -17,6 +19,7 @@ export default function PatientIntake({
   initialTab,
   onOpenWorkstation,
 }: Props) {
+  const [actionHost, setActionHost] = useState<HTMLDivElement | null>(null);
   const items = [
     ...(visits
       ? [
@@ -26,6 +29,7 @@ export default function PatientIntake({
             label: '就诊登记',
             children: (
               <PatientVisits
+                actionHost={actionHost}
                 allowRegistration={profiles}
                 onOpenWorkstation={onOpenWorkstation}
               />
@@ -40,17 +44,23 @@ export default function PatientIntake({
             icon: <IdcardOutlined />,
             label: '患者档案',
             children: (
-              <PatientRegistration onOpenWorkstation={onOpenWorkstation} />
+              <PatientRegistration
+                actionHost={actionHost}
+                onOpenWorkstation={onOpenWorkstation}
+              />
             ),
           },
         ]
       : []),
   ];
-  if (items.length === 1) return items[0].children;
   return (
     <Tabs
       className={styles.navigation}
-      type="card"
+      animated={false}
+      tabBarExtraContent={{
+        left: <h1 className={styles.pageTitle}>{intakeTitle}</h1>,
+        right: <div ref={setActionHost} className={styles.primaryAction} />,
+      }}
       defaultActiveKey={initialTab}
       destroyOnHidden
       items={items}

@@ -182,6 +182,8 @@ function Application({ appName, user }: { appName: string; user: RehabUser }) {
       {screens.md ? '返回应用桌面' : null}
     </Button>
   );
+  const showIntake =
+    !!intake && !loading && !failure && !deniedModule && !deniedItem;
   return (
     <ProLayout
       {...defaultSettings}
@@ -244,6 +246,8 @@ function Application({ appName, user }: { appName: string; user: RehabUser }) {
       style={{ minHeight: '100vh' }}
     >
       <PageContainer
+        className={showIntake ? navigationStyles.intakePage : undefined}
+        pageHeaderRender={showIntake ? false : undefined}
         title={<h1 style={{ margin: 0, font: 'inherit' }}>{pageTitle}</h1>}
         subTitle={
           selectedItem

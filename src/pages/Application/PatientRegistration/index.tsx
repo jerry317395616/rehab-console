@@ -1,4 +1,8 @@
-import { IdcardOutlined, PlusOutlined } from '@ant-design/icons';
+import {
+  IdcardOutlined,
+  PlusOutlined,
+  ReloadOutlined,
+} from '@ant-design/icons';
 import {
   type ActionType,
   ModalForm,
@@ -13,6 +17,7 @@ import {
   Drawer,
   Empty,
   Grid,
+  Select,
   Table,
   Tabs,
   Tag,
@@ -20,6 +25,7 @@ import {
 import { useEffect, useRef, useState } from 'react';
 import { errorMessage } from '../ChargeCatalog/feedback';
 import { ClinicalTitle } from '../PatientIntake/ClinicalSection';
+import DirectorySearch from '../PatientIntake/DirectorySearch';
 import IntakePanel from '../PatientIntake/IntakePanel';
 import ui from '../PatientIntake/intake.module.css';
 import PatientVisits from '../PatientVisits';
@@ -28,8 +34,10 @@ import PatientEditor, { type RegistrationEditContext } from './PatientEditor';
 import * as S from './service';
 
 export default function PatientRegistration({
+  actionHost,
   onOpenWorkstation,
 }: {
+  actionHost?: HTMLDivElement | null;
   onOpenWorkstation?: (key: string) => void;
 } = {}) {
   const { message } = App.useApp();
@@ -38,6 +46,8 @@ export default function PatientRegistration({
   const [opts, setOpts] = useState<S.Options>();
   const [loadError, setLoadError] = useState('');
   const [listError, setListError] = useState('');
+  const [keyword, setKeyword] = useState('');
+  const [status, setStatus] = useState('');
   const [filtered, setFiltered] = useState(false);
   const listRequest = useRef(0);
   const [editor, setEditor] = useState<{ context?: RegistrationEditContext }>();
@@ -118,6 +128,7 @@ export default function PatientRegistration({
   return (
     <>
       <IntakePanel
+        actionHost={actionHost}
         icon={<IdcardOutlined />}
         title="患者档案目录"
         context={opts?.site_today && `医院日期 ${opts.site_today}`}
@@ -144,19 +155,44 @@ export default function PatientRegistration({
             }
           />
         )}
-        <ProTable<S.Patient>
+        <div className={ui.toolbar}>
+          <DirectorySearch
+            label="姓名、编号、证件或完整电话"
+            onSearch={setKeyword}
+          />
+          <Select
+            variant="outlined"
+            className={ui.quickSelect}
+            aria-label="档案状态"
+            value={status}
+            onChange={setStatus}
+            options={[
+              { value: '', label: '全部状态' },
+              { value: 'Active', label: '在用' },
+              { value: 'Disabled', label: '停用／待办理' },
+            ]}
+          />
+          <Button
+            aria-label="刷新患者档案"
+            title="刷新患者档案"
+            icon={<ReloadOutlined />}
+            onClick={() => table.current?.reload()}
+          />
+        </div>
+        <ProTable<S.Patient, { keyword: string; status: string }>
           actionRef={table}
           rowKey="name"
           loading={!opts ? true : undefined}
-          size="middle"
-          search={{
-            labelWidth: 'auto',
-            span: { xs: 24, sm: 12, md: 8, lg: 8, xl: 8, xxl: 8 },
-          }}
-          options={screens.md ? { fullScreen: false } : false}
-          toolBarRender={screens.md ? undefined : false}
+          size="small"
+          params={{ keyword, status }}
+          search={false}
+          toolBarRender={false}
+          scroll={actionHost !== undefined ? { y: '100%' } : undefined}
+          cardProps={{ styles: { body: { padding: 0 } } }}
           pagination={{
-            defaultPageSize: 20,
+            defaultPageSize: 50,
+            pageSizeOptions: [10, 20, 50, 100],
+            showLessItems: true,
             showSizeChanger: !!screens.md,
             size: 'small',
             showTotal: (total) => `共 ${total} 份档案`,
@@ -196,15 +232,6 @@ export default function PatientRegistration({
             }
           }}
           columns={[
-            {
-              title: '查找患者',
-              fieldProps: {
-                placeholder: '姓名、编号、证件或完整电话',
-                allowClear: true,
-              },
-              dataIndex: 'keyword',
-              hideInTable: true,
-            },
             {
               title: '患者姓名',
               dataIndex: 'patient_name',

@@ -1,7 +1,9 @@
 import {
   CalendarOutlined,
+  FilterOutlined,
   MoreOutlined,
   PlusOutlined,
+  ReloadOutlined,
   SolutionOutlined,
 } from '@ant-design/icons';
 import {
@@ -11,6 +13,7 @@ import {
   type ProColumns,
   ProDescriptions,
   ProFormDatePicker,
+  ProFormDateRangePicker,
   ProFormSelect,
   ProFormTextArea,
   ProFormTimePicker,
@@ -29,6 +32,7 @@ import {
   Grid,
   Result,
   Segmented,
+  Select,
   Space,
   Steps,
   Table,
@@ -44,10 +48,19 @@ import {
   ClinicalTitle,
 } from '../PatientIntake/ClinicalSection';
 import styles from '../PatientIntake/clinical.module.css';
+import DirectorySearch from '../PatientIntake/DirectorySearch';
 import IntakePanel from '../PatientIntake/IntakePanel';
 import ui from '../PatientIntake/intake.module.css';
 import * as S from './service';
 import VisitIntake from './VisitIntake';
+
+type VisitFilters = {
+  company?: string;
+  department?: string;
+  practitioner?: string;
+  status?: string;
+  dates?: [string, string];
+};
 
 const views = [
   { value: 'today', label: '今日就诊' },
@@ -105,6 +118,7 @@ const changeColumns = [
 ];
 
 export default function PatientVisits({
+  actionHost,
   patient: fixedPatient,
   patientLabel,
   initialKey,
@@ -112,6 +126,7 @@ export default function PatientVisits({
   allowRegistration = false,
   onOpenWorkstation,
 }: {
+  actionHost?: HTMLDivElement | null;
   patient?: string;
   patientLabel?: string;
   initialKey?: string;
@@ -126,6 +141,11 @@ export default function PatientVisits({
     requestId = useRef(''),
     detailId = useRef(0);
   const [form] = Form.useForm();
+  const [keyword, setKeyword] = useState('');
+  const [kind, setKind] = useState(initialKind);
+  const [moreOpen, setMoreOpen] = useState(false);
+  const [filters, setFilters] = useState<VisitFilters>({});
+  const filterCount = Object.values(filters).filter(Boolean).length;
   const listRequest = useRef(0);
   const appointmentQuery = useRef(0);
   const [scopeNotice, setScopeNotice] = useState('');
@@ -336,47 +356,18 @@ export default function PatientVisits({
   }
   const columns: ProColumns<S.Row>[] = [
     {
-      title: '患者或就诊编号',
-      dataIndex: 'keyword',
-      hideInTable: true,
-      fieldProps: {
-        'aria-label': '患者或就诊编号',
-        placeholder: '姓名、患者编号或就诊编号',
-        allowClear: true,
-      },
-    },
-    {
-      title: '类型',
-      dataIndex: 'kind',
-      valueType: 'select',
-      initialValue: initialKind,
-      valueEnum: {
-        all: { text: '全部' },
-        outpatient: { text: '门诊' },
-        inpatient: { text: '住院' },
-      },
-      hideInTable: true,
-    },
-    {
-      title: '患者与就诊',
+      title: '患者',
       dataIndex: 'patient_name',
-      search: false,
       render: (_, r) => (
         <div className={ui.patientInfo}>
-          <span>
-            <strong>{r.patient_name || r.patient}</strong>{' '}
-            <Tag>{r.kind === 'inpatient' ? '住院' : '门诊'}</Tag>
-          </span>
-          <small className={ui.meta}>
-            {[
-              r.sex,
-              r.age == null ? undefined : `${r.age} 岁`,
-              `患者编号 ${r.patient}`,
-            ]
-              .filter(Boolean)
-              .join(' · ')}
-          </small>
-          <small className={ui.meta}>就诊号 {r.name}</small>
+          <strong>{r.patient_name || r.patient}</strong>
+          {!screens.xl && (
+            <>
+              <small className={ui.meta}>患者编号 {r.patient}</small>
+              <small className={ui.meta}>就诊号 {r.name}</small>
+              <span>{r.kind === 'inpatient' ? '住院' : '门诊'}</span>
+            </>
+          )}
           {!screens.md && (
             <>
               <span>
@@ -392,71 +383,53 @@ export default function PatientVisits({
       ),
     },
     {
-      title: '机构',
-      dataIndex: 'company',
-      valueType: 'select',
-      fieldProps: { options: opts?.companies, showSearch: true },
-      hideInTable: true,
+      title: '患者编号',
+      dataIndex: 'patient',
+      hideInTable: !screens.xl,
+      className: ui.identifier,
     },
     {
-      title: '科室',
-      dataIndex: 'department',
-      valueType: 'select',
-      fieldProps: { options: opts?.departments, showSearch: true },
-      hideInTable: true,
+      title: '就诊号',
+      dataIndex: 'name',
+      hideInTable: !screens.xl,
+      className: ui.identifier,
     },
     {
-      title: '接诊医生',
-      dataIndex: 'practitioner',
-      valueType: 'select',
-      ...request('practitioner'),
-      hideInTable: true,
+      title: '就诊类型',
+      dataIndex: 'kind',
+      hideInTable: !screens.xl,
+      width: 76,
+      render: (_, r) => (r.kind === 'inpatient' ? '住院' : '门诊'),
     },
     {
-      title: '接诊安排',
+      title: '接诊科室／医生',
       key: 'team',
-      search: false,
       hideInTable: !screens.md,
-      render: (_, r) => (
-        <div className={ui.patientInfo}>
-          <strong>{r.department || '未记录科室'}</strong>
-          <span>{r.practitioner_name || '未记录医生'}</span>
-          <small className={ui.meta}>{r.company}</small>
-        </div>
-      ),
-    },
-    {
-      title: '日期范围',
-      dataIndex: 'dates',
-      valueType: 'dateRange',
-      hideInTable: true,
+      render: (_, r) =>
+        [
+          r.department || '未记录科室',
+          r.practitioner_name || '未记录医生',
+        ].join(' · '),
     },
     {
       title: '就诊时间',
       dataIndex: 'date',
-      search: false,
+      className: ui.identifier,
       hideInTable: !screens.md,
-      render: (_, r) => (
-        <div className={ui.patientInfo}>
-          <span>{r.date || '未记录'}</span>
-          <small className={ui.meta}>{visitTime(r.time)}</small>
-        </div>
-      ),
+      render: (_, r) =>
+        [r.date || '未记录', visitTime(r.time)].filter(Boolean).join(' '),
     },
     {
       title: '状态',
       dataIndex: 'status',
-      valueType: 'select',
-      valueEnum: Object.fromEntries(
-        Object.entries(S.states).map(([value, text]) => [value, { text }]),
-      ),
       hideInTable: !screens.md,
+      width: 84,
       render: (_, r) => visitStatus(r),
     },
     {
       title: '操作',
       valueType: 'option',
-      width: screens.lg ? 192 : 96,
+      width: screens.md ? 114 : 88,
       render: (_, r) => {
         const more = [
           ...(r.can_edit
@@ -484,13 +457,18 @@ export default function PatientVisits({
         ];
         return (
           <div className={ui.actions}>
-            <Button type="link" onClick={() => openDetail(r.key)}>
+            <Button
+              type="link"
+              size={screens.md ? 'small' : 'middle'}
+              onClick={() => openDetail(r.key)}
+            >
               查看详情
             </Button>
             {more.length > 0 && (
               <Dropdown trigger={['click']} menu={{ items: more }}>
                 <Button
                   type="text"
+                  size={screens.md ? 'small' : 'middle'}
                   icon={<MoreOutlined />}
                   aria-label={`更多就诊操作 ${r.name}`}
                 />
@@ -602,6 +580,7 @@ export default function PatientVisits({
         />
       )}
       <IntakePanel
+        actionHost={actionHost}
         icon={<CalendarOutlined />}
         title={fixedPatient ? '患者就诊记录' : '就诊工作台'}
         context={opts?.site_now && `医院日期 ${opts.site_now.slice(0, 10)}`}
@@ -636,31 +615,67 @@ export default function PatientVisits({
             }
           />
         )}
-        <ProTable<S.Row>
-          form={{ name: `visit-search-${fixedPatient || 'all'}` }}
+        <div className={ui.toolbar}>
+          <Segmented
+            aria-label="就诊范围"
+            className={ui.views}
+            options={views}
+            value={view}
+            onChange={setView}
+          />
+          <DirectorySearch
+            label="姓名、患者编号或就诊号"
+            onSearch={setKeyword}
+          />
+          <Select
+            variant="outlined"
+            className={ui.quickSelect}
+            aria-label="就诊类型"
+            value={kind}
+            onChange={setKind}
+            options={[
+              { value: 'all', label: '全部类型' },
+              { value: 'outpatient', label: '门诊' },
+              { value: 'inpatient', label: '住院' },
+            ]}
+          />
+          <Button icon={<FilterOutlined />} onClick={() => setMoreOpen(true)}>
+            更多筛选{filterCount > 0 && `（${filterCount}）`}
+          </Button>
+          <Button
+            aria-label="刷新就诊记录"
+            title="刷新就诊记录"
+            icon={<ReloadOutlined />}
+            onClick={() => table.current?.reload()}
+          />
+        </div>
+        <ProTable<
+          S.Row,
+          VisitFilters & {
+            view: string;
+            patient?: string;
+            keyword: string;
+            kind: string;
+          }
+        >
           actionRef={table}
           rowKey="key"
           columns={columns}
           loading={!opts ? true : undefined}
-          params={{ view, patient: fixedPatient }}
+          params={{ view, patient: fixedPatient, keyword, kind, ...filters }}
           pagination={{
-            defaultPageSize: 20,
+            defaultPageSize: 50,
             showSizeChanger: !!screens.md,
+            pageSizeOptions: [10, 20, 50, 100],
+            showLessItems: true,
             size: 'small',
             showTotal: (total) => `共 ${total} 条就诊`,
           }}
-          headerTitle={
-            <div className={ui.views}>
-              <Segmented
-                aria-label="就诊范围"
-                options={views}
-                value={view}
-                onChange={setView}
-              />
-            </div>
-          }
-          options={screens.md ? { fullScreen: false } : false}
-          size="middle"
+          search={false}
+          toolBarRender={false}
+          scroll={actionHost !== undefined ? { y: '100%' } : undefined}
+          cardProps={{ styles: { body: { padding: 0 } } }}
+          size="small"
           locale={{
             emptyText: (
               <Empty
@@ -676,10 +691,6 @@ export default function PatientVisits({
                 }
               />
             ),
-          }}
-          search={{
-            labelWidth: 'auto',
-            span: { xs: 24, sm: 12, md: 8, lg: 8, xl: 8, xxl: 8 },
           }}
           request={async (p) => {
             const current = ++listRequest.current;
@@ -718,6 +729,66 @@ export default function PatientVisits({
           }}
         />
       </IntakePanel>
+      {moreOpen && (
+        <ModalForm<VisitFilters>
+          title="更多就诊筛选"
+          open
+          width={480}
+          initialValues={filters}
+          onOpenChange={setMoreOpen}
+          submitter={{
+            searchConfig: { submitText: '应用筛选' },
+            render: (_, buttons) => [
+              <Button
+                key="clear"
+                onClick={() => {
+                  setFilters({});
+                  setMoreOpen(false);
+                }}
+              >
+                清除高级筛选
+              </Button>,
+              ...buttons,
+            ],
+          }}
+          onFinish={async (values) => {
+            setFilters(values);
+            setMoreOpen(false);
+            return true;
+          }}
+        >
+          <ProFormSelect
+            name="company"
+            label="机构"
+            options={opts?.companies}
+            showSearch
+            allowClear
+          />
+          <ProFormSelect
+            name="department"
+            label="科室"
+            options={opts?.departments}
+            showSearch
+            allowClear
+          />
+          <ProFormSelect
+            name="practitioner"
+            label="接诊医生"
+            {...request('practitioner')}
+            allowClear
+          />
+          <ProFormDateRangePicker name="dates" label="日期范围" />
+          <ProFormSelect
+            name="status"
+            label="就诊状态"
+            allowClear
+            options={Object.entries(S.states).map(([value, label]) => ({
+              value,
+              label,
+            }))}
+          />
+        </ModalForm>
+      )}
       {opts && intakeOpen && (
         <VisitIntake
           open={!editOpen}
@@ -1030,7 +1101,11 @@ export default function PatientVisits({
                       {
                         title: '操作',
                         render: (_, r) => (
-                          <Button type="link" onClick={() => openDetail(r.key)}>
+                          <Button
+                            type="link"
+                            size={screens.md ? 'small' : 'middle'}
+                            onClick={() => openDetail(r.key)}
+                          >
                             查看已有接诊
                           </Button>
                         ),
