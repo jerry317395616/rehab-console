@@ -97,6 +97,70 @@ async function selectExistingPatient() {
   await page.getByRole('button', { name: '选择患者' }).click();
 }
 
+it.each([390, 768, 1366])(
+  'keeps patient identity, status and authorized actions reachable at %i px',
+  async (width) => {
+    await page.viewport(width, 844);
+    backend(false);
+    const fallback = api.getMockImplementation();
+    if (!fallback) throw new Error('缺少测试接口');
+    api.mockImplementation(async (url, config) => {
+      if (String(url).endsWith('.get_options')) {
+        const response = await fallback(url, config);
+        return { message: { ...response.message, can_create: false } };
+      }
+      if (String(url).endsWith('.get_visits')) {
+        return {
+          message: {
+            data: [
+              existing,
+              {
+                ...existing,
+                key: 'pe:V20',
+                name: 'V20',
+                patient: 'P20',
+                can_edit: true,
+              },
+            ],
+            total: 2,
+            success: true,
+          },
+        };
+      }
+      return fallback(url, config);
+    });
+    await render(
+      <App>
+        <PatientVisits />
+      </App>,
+    );
+    const first = page.getByRole('row').filter({ hasText: '就诊号 V18' });
+    const second = page.getByRole('row').filter({ hasText: '就诊号 V20' });
+    await expect.element(first.getByText('患者编号 P17')).toBeVisible();
+    await expect.element(second.getByText('患者编号 P20')).toBeVisible();
+    await expect
+      .element(first.getByText('进行中', { exact: true }))
+      .toBeVisible();
+    await expect
+      .element(page.getByRole('button', { name: '登记就诊' }))
+      .not.toBeInTheDocument();
+    await expect
+      .element(first.getByRole('button', { name: /更多就诊操作/ }))
+      .not.toBeInTheDocument();
+    const details = first.getByRole('button', { name: '查看详情' });
+    expect(details.element().getBoundingClientRect().right).toBeLessThanOrEqual(
+      window.innerWidth,
+    );
+    await second.getByRole('button', { name: '更多就诊操作 V20' }).click();
+    await expect
+      .element(page.getByRole('menuitem', { name: '修改资料' }))
+      .toBeVisible();
+    await expect
+      .element(page.getByRole('menuitem', { name: '作废接诊' }))
+      .not.toBeInTheDocument();
+  },
+);
+
 it('shows the date query scope and clears it when the full visit list is available', async () => {
   backend(false);
   const fallback = api.getMockImplementation();
@@ -245,4 +309,31 @@ it('retains the selected patient for a new visit and resolves an uncertain save 
   await expect
     .element(page.getByRole('searchbox', { name: '查找患者' }))
     .toHaveValue('');
+});
+
+it('returns to the same unsaved visit after dismissing the discard confirmation', async () => {
+  const preview = backend(false);
+  await page.viewport(390, 844);
+  await render(
+    <App>
+      <PatientVisits />
+    </App>,
+  );
+  await selectExistingPatient();
+  const editor = page.getByRole('dialog').filter({ hasText: '新建门诊接诊' });
+  const note = page.getByRole('textbox', { name: /操作说明/ });
+  await note.fill('同名患者编号已核对');
+  await editor.getByRole('button', { name: /取\s*消/ }).click();
+  await page.getByRole('button', { name: '继续编辑' }).click();
+  await expect.element(note).toHaveValue('同名患者编号已核对');
+  await editor.getByRole('button', { name: '核对并预览' }).click();
+  await expect
+    .element(editor.getByRole('button', { name: '确认保存接诊' }))
+    .toBeVisible();
+  await editor.getByRole('button', { name: '返回填写' }).click();
+  await expect.element(note).toHaveValue('同名患者编号已核对');
+  expect(preview).toHaveBeenCalledTimes(1);
+  expect(
+    api.mock.calls.some(([url]) => String(url).endsWith('.confirm_save')),
+  ).toBe(false);
 });

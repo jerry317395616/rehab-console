@@ -13,7 +13,6 @@ import {
   Drawer,
   Empty,
   Grid,
-  Space,
   Table,
   Tabs,
   Tag,
@@ -21,7 +20,8 @@ import {
 import { useEffect, useRef, useState } from 'react';
 import { errorMessage } from '../ChargeCatalog/feedback';
 import { ClinicalTitle } from '../PatientIntake/ClinicalSection';
-import styles from '../PatientIntake/clinical.module.css';
+import IntakePanel from '../PatientIntake/IntakePanel';
+import ui from '../PatientIntake/intake.module.css';
 import PatientVisits from '../PatientVisits';
 import { columns, labels } from './fields';
 import PatientEditor, { type RegistrationEditContext } from './PatientEditor';
@@ -37,6 +37,9 @@ export default function PatientRegistration({
   const table = useRef<ActionType>(undefined);
   const [opts, setOpts] = useState<S.Options>();
   const [loadError, setLoadError] = useState('');
+  const [listError, setListError] = useState('');
+  const [filtered, setFiltered] = useState(false);
+  const listRequest = useRef(0);
   const [editor, setEditor] = useState<{ context?: RegistrationEditContext }>();
   const editRequest = useRef(0);
   const detailRequest = useRef(0);
@@ -46,6 +49,7 @@ export default function PatientRegistration({
   const [tab, setTab] = useState('basic');
   const [visitPatient, setVisitPatient] = useState<{
     name: string;
+    label: string;
     key?: string;
   }>();
 
@@ -113,128 +117,168 @@ export default function PatientRegistration({
     );
   return (
     <>
-      <ProTable<S.Patient>
-        actionRef={table}
-        rowKey="name"
-        loading={!opts ? true : undefined}
-        headerTitle={
-          <ClinicalTitle icon={<IdcardOutlined />}>患者档案</ClinicalTitle>
+      <IntakePanel
+        icon={<IdcardOutlined />}
+        title="患者档案目录"
+        context={opts?.site_today && `医院日期 ${opts.site_today}`}
+        action={
+          opts?.can_create && (
+            <Button
+              icon={<PlusOutlined aria-hidden="true" />}
+              type="primary"
+              onClick={() => edit()}
+            >
+              新增患者
+            </Button>
+          )
         }
-        size="middle"
-        search={{
-          labelWidth: 'auto',
-          span: { xs: 24, sm: 12, md: 8, lg: 8, xl: 8, xxl: 8 },
-        }}
-        scroll={{ x: 840 }}
-        pagination={{ defaultPageSize: 20, showSizeChanger: true }}
-        toolBarRender={() =>
-          opts?.can_create
-            ? [
-                <Button
-                  key="new"
-                  icon={<PlusOutlined aria-hidden="true" />}
-                  type="primary"
-                  onClick={() => edit()}
-                >
-                  新增患者
-                </Button>,
-              ]
-            : []
-        }
-        request={async (p) => {
-          try {
-            return await S.patients({
-              keyword: p.keyword,
-              status: p.status,
-              current: p.current,
-              page_size: p.pageSize,
-            });
-          } catch (e) {
-            fail(e);
-            return { data: [], total: 0, success: false };
-          }
-        }}
-        columns={[
-          {
-            title: '查找患者',
-            fieldProps: {
-              placeholder: '姓名、编号、证件或完整电话',
-              allowClear: true,
-            },
-            dataIndex: 'keyword',
-            hideInTable: true,
-          },
-          {
-            title: '患者姓名',
-            dataIndex: 'patient_name',
-            search: false,
-            width: 195,
-            render: (_, row) => (
-              <span className={styles.rowIdentity}>
-                <strong>{row.patient_name}</strong>
-                <small>{row.name}</small>
-              </span>
+      >
+        {listError && (
+          <Alert
+            type="error"
+            showIcon
+            className={ui.notice}
+            title={listError}
+            action={
+              <Button onClick={() => table.current?.reload()}>重新查询</Button>
+            }
+          />
+        )}
+        <ProTable<S.Patient>
+          actionRef={table}
+          rowKey="name"
+          loading={!opts ? true : undefined}
+          size="middle"
+          search={{
+            labelWidth: 'auto',
+            span: { xs: 24, sm: 12, md: 8, lg: 8, xl: 8, xxl: 8 },
+          }}
+          options={screens.md ? { fullScreen: false } : false}
+          toolBarRender={screens.md ? undefined : false}
+          pagination={{
+            defaultPageSize: 20,
+            showSizeChanger: !!screens.md,
+            size: 'small',
+            showTotal: (total) => `共 ${total} 份档案`,
+          }}
+          locale={{
+            emptyText: (
+              <Empty
+                image={Empty.PRESENTED_IMAGE_SIMPLE}
+                description={
+                  listError
+                    ? '患者档案加载失败'
+                    : filtered
+                      ? '当前筛选无匹配患者，调整条件后重新查询'
+                      : '暂无可见患者档案'
+                }
+              />
             ),
-          },
-          {
-            title: '性别',
-            dataIndex: 'sex',
-            search: false,
-            hideInTable: !read('sex'),
-            width: 90,
-            renderText: (v) =>
-              opts?.genders.find((g) => g.value === v)?.label || v,
-          },
-          {
-            title: '年龄',
-            dataIndex: 'age',
-            search: false,
-            hideInTable: !read('dob'),
-            width: 90,
-            render: (_, r) => (r.age == null ? '—' : `${r.age} 岁`),
-          },
-          {
-            title: '手机号',
-            dataIndex: 'mobile',
-            search: false,
-            hideInTable: !read('mobile'),
-            width: 130,
-          },
-          {
-            title: '身份信息',
-            dataIndex: 'identity_state',
-            search: false,
-            hideInTable: !read('uid'),
-            width: 150,
-          },
-          {
-            title: '档案状态',
-            dataIndex: 'status',
-            valueType: 'select',
-            valueEnum: {
-              Active: { text: '在用', status: 'Success' },
-              Disabled: { text: '停用／待办理', status: 'Default' },
+          }}
+          request={async (p) => {
+            const current = ++listRequest.current;
+            try {
+              const result = await S.patients({
+                keyword: p.keyword,
+                status: p.status,
+                current: p.current,
+                page_size: p.pageSize,
+              });
+              if (current === listRequest.current) {
+                setListError('');
+                setFiltered(Boolean(p.keyword || p.status));
+              }
+              return result;
+            } catch (e) {
+              if (current === listRequest.current)
+                setListError(errorMessage(e));
+              return { data: [], total: 0, success: false };
+            }
+          }}
+          columns={[
+            {
+              title: '查找患者',
+              fieldProps: {
+                placeholder: '姓名、编号、证件或完整电话',
+                allowClear: true,
+              },
+              dataIndex: 'keyword',
+              hideInTable: true,
             },
-            width: 130,
-          },
-          {
-            title: '操作',
-            valueType: 'option',
-            width: 130,
-            fixed: screens.md ? 'right' : undefined,
-            render: (_, r) => [
-              <Button key="view" type="link" onClick={() => view(r.name)}>
-                查看
-              </Button>,
-              r.can_edit && (
-                <Button key="edit" type="link" onClick={() => edit(r)}>
-                  修改
-                </Button>
+            {
+              title: '患者姓名',
+              dataIndex: 'patient_name',
+              search: false,
+              render: (_, row) => (
+                <div className={ui.patientInfo}>
+                  <strong>{row.patient_name || row.name}</strong>
+                  <small className={ui.meta}>患者编号 {row.name}</small>
+                  <small className={ui.meta}>
+                    {[
+                      read('sex') &&
+                        (opts?.genders.find((g) => g.value === row.sex)
+                          ?.label ||
+                          row.sex),
+                      read('dob') && row.age != null && `${row.age} 岁`,
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </small>
+                  {!screens.md && (
+                    <span>
+                      {row.status === 'Active'
+                        ? '在用'
+                        : row.status === 'Disabled'
+                          ? '停用／待办理'
+                          : row.status}
+                    </span>
+                  )}
+                </div>
               ),
-            ],
-          },
-        ]}
-      />
+            },
+            {
+              title: '手机号',
+              dataIndex: 'mobile',
+              search: false,
+              hideInTable: !screens.md || !read('mobile'),
+              width: 130,
+            },
+            {
+              title: '身份信息',
+              dataIndex: 'identity_state',
+              search: false,
+              hideInTable: !screens.md || !read('uid'),
+              width: 150,
+            },
+            {
+              title: '档案状态',
+              hideInTable: !screens.md,
+              dataIndex: 'status',
+              valueType: 'select',
+              valueEnum: {
+                Active: { text: '在用', status: 'Success' },
+                Disabled: { text: '停用／待办理', status: 'Default' },
+              },
+              width: 130,
+            },
+            {
+              title: '操作',
+              valueType: 'option',
+              width: screens.md ? 130 : 88,
+              render: (_, r) => [
+                <Button key="view" type="link" onClick={() => view(r.name)}>
+                  查看
+                </Button>,
+                r.can_edit && (
+                  <Button key="edit" type="link" onClick={() => edit(r)}>
+                    修改
+                  </Button>
+                ),
+              ],
+            },
+          ]}
+        />
+      </IntakePanel>
       {editor && opts && (
         <PatientEditor
           options={opts}
@@ -260,15 +304,15 @@ export default function PatientRegistration({
       >
         {selected && (
           <>
-            <Space wrap>
+            <div className={ui.subject}>
               <strong>{selected.row.patient_name}</strong>
-              <Tag>{selected.row.name}</Tag>
+              <Tag>患者编号 {selected.row.name}</Tag>
               {selected.row.can_reveal && (
                 <Button onClick={() => setRevealOpen(true)}>
                   查看敏感资料
                 </Button>
               )}
-            </Space>
+            </div>
             <Tabs
               activeKey={tab}
               onChange={setTab}
@@ -325,7 +369,10 @@ export default function PatientRegistration({
                       {opts?.can_read_visits && (
                         <Button
                           onClick={() =>
-                            setVisitPatient({ name: selected.row.name })
+                            setVisitPatient({
+                              name: selected.row.name,
+                              label: selected.row.patient_name,
+                            })
                           }
                         >
                           管理本患者就诊
@@ -355,6 +402,7 @@ export default function PatientRegistration({
                                 onClick={() =>
                                   setVisitPatient({
                                     name: selected.row.name,
+                                    label: selected.row.patient_name,
                                     key:
                                       (r.kind === 'Patient Encounter'
                                         ? 'pe:'
@@ -454,6 +502,7 @@ export default function PatientRegistration({
           <PatientVisits
             key={`${visitPatient.name}:${visitPatient.key}`}
             patient={visitPatient.name}
+            patientLabel={visitPatient.label}
             initialKey={visitPatient.key}
             onOpenWorkstation={onOpenWorkstation}
           />

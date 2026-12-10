@@ -1,5 +1,6 @@
 import {
   CalendarOutlined,
+  MoreOutlined,
   PlusOutlined,
   SolutionOutlined,
 } from '@ant-design/icons';
@@ -22,10 +23,14 @@ import {
   Checkbox,
   Col,
   Drawer,
+  Dropdown,
+  Empty,
   Form,
   Grid,
   Result,
+  Segmented,
   Space,
+  Steps,
   Table,
   Tabs,
   Tag,
@@ -39,8 +44,41 @@ import {
   ClinicalTitle,
 } from '../PatientIntake/ClinicalSection';
 import styles from '../PatientIntake/clinical.module.css';
+import IntakePanel from '../PatientIntake/IntakePanel';
+import ui from '../PatientIntake/intake.module.css';
 import * as S from './service';
 import VisitIntake from './VisitIntake';
+
+const views = [
+  { value: 'today', label: '今日就诊' },
+  { value: 'current', label: '进行中／在院' },
+  { value: 'all', label: '全部就诊' },
+  { value: 'history', label: '历史就诊' },
+];
+
+const statusColors: Record<string, string> = {
+  Open: 'processing',
+  Admitted: 'processing',
+  Ordered: 'blue',
+  Completed: 'success',
+  Discharged: 'success',
+  'Admission Scheduled': 'warning',
+  'Discharge Scheduled': 'warning',
+};
+function visitStatus(row: S.Row) {
+  return (
+    <Tag color={statusColors[row.status]}>
+      {S.states[row.status] || row.status || '未登记状态'}
+    </Tag>
+  );
+}
+
+function visitTime(value?: string) {
+  return value?.replace(
+    /^(\d{1,2}):(\d{2})(?::.*)?$/,
+    (_, hour: string, minute: string) => `${hour.padStart(2, '0')}:${minute}`,
+  );
+}
 
 const labels: Record<string, string> = {
   patient: '患者',
@@ -68,18 +106,20 @@ const changeColumns = [
 
 export default function PatientVisits({
   patient: fixedPatient,
+  patientLabel,
   initialKey,
   initialKind = 'all',
   allowRegistration = false,
   onOpenWorkstation,
 }: {
   patient?: string;
+  patientLabel?: string;
   initialKey?: string;
   initialKind?: string;
   allowRegistration?: boolean;
   onOpenWorkstation?: (encounterKey: string) => void;
 }) {
-  const { message } = App.useApp(),
+  const { message, modal } = App.useApp(),
     screens = Grid.useBreakpoint();
   const table = useRef<ActionType>(undefined),
     busyRef = useRef(false),
@@ -87,7 +127,11 @@ export default function PatientVisits({
     detailId = useRef(0);
   const [form] = Form.useForm();
   const listRequest = useRef(0);
+  const appointmentQuery = useRef(0);
   const [scopeNotice, setScopeNotice] = useState('');
+  const [listError, setListError] = useState('');
+  const [filtered, setFiltered] = useState(false);
+  const dirty = useRef(false);
   const [opts, setOpts] = useState<S.Options>(),
     [error, setError] = useState(''),
     [attempt, setAttempt] = useState(0);
@@ -167,6 +211,8 @@ export default function PatientVisits({
           return;
         }
       }
+      appointmentQuery.current++;
+      dirty.current = false;
       form.resetFields();
       setPreview(undefined);
       setAck(false);
@@ -268,6 +314,7 @@ export default function PatientVisits({
     },
   });
   async function loadAppointments() {
+    const current = ++appointmentQuery.current;
     try {
       const list = await S.references('appointment', {
         patient: editing?.patient || patient,
@@ -275,10 +322,11 @@ export default function PatientVisits({
         practitioner: doctor,
         date: typeof date === 'string' ? date : date?.format?.('YYYY-MM-DD'),
       });
+      if (current !== appointmentQuery.current) return;
       setAppointments(list);
       if (!list.length) message.info('暂无匹配的可用预约');
     } catch (e) {
-      fail(e);
+      if (current === appointmentQuery.current) fail(e);
     }
   }
   function doAction(row: S.Row, value: 'complete' | 'cancel') {
@@ -307,49 +355,75 @@ export default function PatientVisits({
         outpatient: { text: '门诊' },
         inpatient: { text: '住院' },
       },
-      width: 80,
+      hideInTable: true,
     },
     {
-      title: '患者姓名',
+      title: '患者与就诊',
       dataIndex: 'patient_name',
       search: false,
-      width: 184,
       render: (_, r) => (
-        <span className={styles.rowIdentity}>
-          <strong>{r.patient_name}</strong>
-          <small>{r.name}</small>
-        </span>
+        <div className={ui.patientInfo}>
+          <span>
+            <strong>{r.patient_name || r.patient}</strong>{' '}
+            <Tag>{r.kind === 'inpatient' ? '住院' : '门诊'}</Tag>
+          </span>
+          <small className={ui.meta}>
+            {[
+              r.sex,
+              r.age == null ? undefined : `${r.age} 岁`,
+              `患者编号 ${r.patient}`,
+            ]
+              .filter(Boolean)
+              .join(' · ')}
+          </small>
+          <small className={ui.meta}>就诊号 {r.name}</small>
+          {!screens.md && (
+            <>
+              <span>
+                {r.department} {r.practitioner_name}
+              </span>
+              <small>
+                {r.date} {visitTime(r.time)}
+              </small>
+              <span>{visitStatus(r)}</span>
+            </>
+          )}
+        </div>
       ),
-    },
-    { title: '性别', dataIndex: 'sex', search: false, width: 80 },
-    {
-      title: '年龄',
-      dataIndex: 'age',
-      search: false,
-      width: 80,
-      render: (_, r) => (r.age == null ? '—' : `${r.age} 岁`),
     },
     {
       title: '机构',
       dataIndex: 'company',
       valueType: 'select',
       fieldProps: { options: opts?.companies, showSearch: true },
-      width: 150,
+      hideInTable: true,
     },
     {
       title: '科室',
       dataIndex: 'department',
       valueType: 'select',
       fieldProps: { options: opts?.departments, showSearch: true },
-      width: 130,
+      hideInTable: true,
     },
     {
       title: '接诊医生',
       dataIndex: 'practitioner',
       valueType: 'select',
       ...request('practitioner'),
-      render: (_, r) => r.practitioner_name || '—',
-      width: 120,
+      hideInTable: true,
+    },
+    {
+      title: '接诊安排',
+      key: 'team',
+      search: false,
+      hideInTable: !screens.md,
+      render: (_, r) => (
+        <div className={ui.patientInfo}>
+          <strong>{r.department || '未记录科室'}</strong>
+          <span>{r.practitioner_name || '未记录医生'}</span>
+          <small className={ui.meta}>{r.company}</small>
+        </div>
+      ),
     },
     {
       title: '日期范围',
@@ -361,8 +435,13 @@ export default function PatientVisits({
       title: '就诊时间',
       dataIndex: 'date',
       search: false,
-      width: 170,
-      render: (_, r) => (r.date ? `${r.date} ${r.time || ''}` : '—'),
+      hideInTable: !screens.md,
+      render: (_, r) => (
+        <div className={ui.patientInfo}>
+          <span>{r.date || '未记录'}</span>
+          <small className={ui.meta}>{visitTime(r.time)}</small>
+        </div>
+      ),
     },
     {
       title: '状态',
@@ -371,45 +450,55 @@ export default function PatientVisits({
       valueEnum: Object.fromEntries(
         Object.entries(S.states).map(([value, text]) => [value, { text }]),
       ),
-      width: 100,
-      render: (_, r) => (
-        <Tag>{S.states[r.status] || r.status || '未登记状态'}</Tag>
-      ),
+      hideInTable: !screens.md,
+      render: (_, r) => visitStatus(r),
     },
     {
       title: '操作',
       valueType: 'option',
-      width: 210,
-      fixed: screens.md ? 'right' : undefined,
-      render: (_, r) => [
-        <Button key="view" type="link" onClick={() => openDetail(r.key)}>
-          查看
-        </Button>,
-        r.can_edit && (
-          <Button key="edit" type="link" onClick={() => edit(r)}>
-            修改
-          </Button>
-        ),
-        r.can_complete && (
-          <Button
-            key="complete"
-            type="link"
-            onClick={() => doAction(r, 'complete')}
-          >
-            完成接诊
-          </Button>
-        ),
-        r.can_cancel && (
-          <Button
-            key="cancel"
-            type="link"
-            danger
-            onClick={() => doAction(r, 'cancel')}
-          >
-            作废
-          </Button>
-        ),
-      ],
+      width: screens.lg ? 192 : 96,
+      render: (_, r) => {
+        const more = [
+          ...(r.can_edit
+            ? [{ key: 'edit', label: '修改资料', onClick: () => edit(r) }]
+            : []),
+          ...(r.can_complete
+            ? [
+                {
+                  key: 'complete',
+                  label: '完成接诊',
+                  onClick: () => doAction(r, 'complete'),
+                },
+              ]
+            : []),
+          ...(r.can_cancel
+            ? [
+                {
+                  key: 'cancel',
+                  label: '作废接诊',
+                  danger: true,
+                  onClick: () => doAction(r, 'cancel'),
+                },
+              ]
+            : []),
+        ];
+        return (
+          <div className={ui.actions}>
+            <Button type="link" onClick={() => openDetail(r.key)}>
+              查看详情
+            </Button>
+            {more.length > 0 && (
+              <Dropdown trigger={['click']} menu={{ items: more }}>
+                <Button
+                  type="text"
+                  icon={<MoreOutlined />}
+                  aria-label={`更多就诊操作 ${r.name}`}
+                />
+              </Dropdown>
+            )}
+          </div>
+        );
+      },
     },
   ];
   if (error)
@@ -512,78 +601,128 @@ export default function PatientVisits({
           }
         />
       )}
-      {scopeNotice && <Alert showIcon type="info" title={scopeNotice} />}
-      <ProTable<S.Row>
-        form={{ name: `visit-search-${fixedPatient || 'all'}` }}
-        actionRef={table}
-        rowKey="key"
-        columns={columns}
-        loading={!opts ? true : undefined}
-        params={{ view, patient: fixedPatient }}
-        scroll={{ x: 1220 }}
-        pagination={{ defaultPageSize: 20, showSizeChanger: true }}
-        headerTitle={
-          <ClinicalTitle icon={<CalendarOutlined />}>就诊记录</ClinicalTitle>
+      <IntakePanel
+        icon={<CalendarOutlined />}
+        title={fixedPatient ? '患者就诊记录' : '就诊工作台'}
+        context={opts?.site_now && `医院日期 ${opts.site_now.slice(0, 10)}`}
+        action={
+          opts?.can_create && (
+            <Button
+              type="primary"
+              icon={<PlusOutlined aria-hidden="true" />}
+              onClick={() => edit()}
+            >
+              登记就诊
+            </Button>
+          )
         }
-        size="middle"
-        search={{
-          labelWidth: 'auto',
-          span: { xs: 24, sm: 12, md: 8, lg: 8, xl: 6, xxl: 6 },
-        }}
-        toolbar={{
-          menu: {
-            type: 'tab',
-            activeKey: view,
-            items: [
-              { key: 'today', label: '今日就诊' },
-              { key: 'all', label: '全部就诊' },
-              { key: 'current', label: '进行中／在院' },
-              { key: 'history', label: '历史就诊' },
-            ],
-            onChange: (key) => setView(key as string),
-          },
-        }}
-        toolBarRender={() =>
-          opts?.can_create
-            ? [
-                <Button
-                  key="create"
-                  icon={<PlusOutlined aria-hidden="true" />}
-                  type="primary"
-                  onClick={() => edit()}
-                >
-                  登记就诊
-                </Button>,
-              ]
-            : []
-        }
-        request={async (p) => {
-          const current = ++listRequest.current;
-          try {
-            const list = await S.visits({
-              ...p,
-              dates: undefined,
-              pageSize: undefined,
-              page_size: p.pageSize,
-              date_from: p.dates?.[0],
-              date_to: p.dates?.[1],
-            });
-            if (current === listRequest.current)
-              setScopeNotice(list.scope_notice || '');
-            return list;
-          } catch (e) {
-            if (current === listRequest.current) {
-              setScopeNotice('');
-              fail(e);
+      >
+        {scopeNotice && (
+          <Alert
+            className={ui.notice}
+            showIcon
+            type="info"
+            title={scopeNotice}
+          />
+        )}
+        {listError && (
+          <Alert
+            className={ui.notice}
+            type="error"
+            showIcon
+            title={listError}
+            action={
+              <Button onClick={() => table.current?.reload()}>重新查询</Button>
             }
-            return { data: [], total: 0, success: false };
+          />
+        )}
+        <ProTable<S.Row>
+          form={{ name: `visit-search-${fixedPatient || 'all'}` }}
+          actionRef={table}
+          rowKey="key"
+          columns={columns}
+          loading={!opts ? true : undefined}
+          params={{ view, patient: fixedPatient }}
+          pagination={{
+            defaultPageSize: 20,
+            showSizeChanger: !!screens.md,
+            size: 'small',
+            showTotal: (total) => `共 ${total} 条就诊`,
+          }}
+          headerTitle={
+            <div className={ui.views}>
+              <Segmented
+                aria-label="就诊范围"
+                options={views}
+                value={view}
+                onChange={setView}
+              />
+            </div>
           }
-        }}
-      />
+          options={screens.md ? { fullScreen: false } : false}
+          size="middle"
+          locale={{
+            emptyText: (
+              <Empty
+                image={Empty.PRESENTED_IMAGE_SIMPLE}
+                description={
+                  listError
+                    ? '就诊记录加载失败'
+                    : filtered
+                      ? '当前筛选无匹配就诊，调整条件后重新查询'
+                      : view === 'today'
+                        ? '今日暂无可见就诊记录'
+                        : '此范围暂无可见就诊记录'
+                }
+              />
+            ),
+          }}
+          search={{
+            labelWidth: 'auto',
+            span: { xs: 24, sm: 12, md: 8, lg: 8, xl: 8, xxl: 8 },
+          }}
+          request={async (p) => {
+            const current = ++listRequest.current;
+            try {
+              const list = await S.visits({
+                ...p,
+                dates: undefined,
+                pageSize: undefined,
+                page_size: p.pageSize,
+                date_from: p.dates?.[0],
+                date_to: p.dates?.[1],
+              });
+              if (current === listRequest.current) {
+                setScopeNotice(list.scope_notice || '');
+                setListError('');
+                setFiltered(
+                  Boolean(
+                    p.keyword ||
+                      p.company ||
+                      p.department ||
+                      p.status ||
+                      p.practitioner ||
+                      p.dates?.length ||
+                      (p.kind && p.kind !== 'all'),
+                  ),
+                );
+              }
+              return list;
+            } catch (e) {
+              if (current === listRequest.current) {
+                setScopeNotice('');
+                setListError(errorMessage(e));
+              }
+              return { data: [], total: 0, success: false };
+            }
+          }}
+        />
+      </IntakePanel>
       {opts && intakeOpen && (
         <VisitIntake
           open={!editOpen}
           fixedPatient={fixedPatient}
+          patientLabel={patientLabel}
           today={opts.site_now.slice(0, 10)}
           allowRegistration={allowRegistration}
           onClose={() => setIntakeOpen(false)}
@@ -607,7 +746,15 @@ export default function PatientVisits({
         form={form}
         open={editOpen}
         onOpenChange={(v) => {
-          if (!busyRef.current) setEditOpen(v);
+          if (busyRef.current) return;
+          if (!v && dirty.current) {
+            modal.confirm({
+              title: '放弃本次接诊更改？',
+              okText: '放弃更改',
+              cancelText: '继续编辑',
+              onOk: () => setEditOpen(false),
+            });
+          } else setEditOpen(v);
         }}
         grid
         rowProps={{ gutter: 16 }}
@@ -618,8 +765,19 @@ export default function PatientVisits({
         }}
         onFinish={check}
         onValuesChange={(changed) => {
+          dirty.current = true;
           setPreview(undefined);
           setAck(false);
+          if (
+            [
+              'patient',
+              'practitioner',
+              'encounter_date',
+              'company',
+              'department',
+            ].some((key) => key in changed)
+          )
+            appointmentQuery.current++;
           if ('company' in changed || 'department' in changed) {
             form.setFieldValue('practitioner', undefined);
             form.setFieldValue('appointment', undefined);
@@ -637,43 +795,67 @@ export default function PatientVisits({
           }
         }}
         submitter={{
+          render: (_, buttons) =>
+            preview ? (
+              <Space wrap>
+                <Button disabled={busy} onClick={() => setPreview(undefined)}>
+                  返回填写
+                </Button>
+                <Button
+                  type="primary"
+                  loading={busy}
+                  disabled={!!preview.has_possible_duplicates && !ack}
+                  onClick={confirm}
+                >
+                  确认保存接诊
+                </Button>
+              </Space>
+            ) : (
+              buttons
+            ),
           searchConfig: { submitText: '核对并预览', resetText: '取消' },
           submitButtonProps: { loading: busy, disabled: busy },
           resetButtonProps: { disabled: busy },
         }}
       >
         <Col span={24}>
-          <Alert
-            type="info"
-            title="登记保存接诊草稿；完成接诊需由本次接诊医生按权限另行确认。"
+          <Steps
+            size="small"
+            responsive={false}
+            className={ui.flow}
+            current={preview ? 2 : 1}
+            items={[
+              { title: '核对患者' },
+              { title: '填写接诊' },
+              { title: '核对保存' },
+            ]}
           />
+          <div className={ui.subject}>
+            <strong>{editing?.patient_name || intakePatient?.label}</strong>
+            <small>患者编号 {editing?.patient || intakePatient?.value}</small>
+            <Tag>门诊</Tag>
+            {!editing && <small>保存为接诊草稿</small>}
+            {editing && <small>就诊号 {editing.name}</small>}
+          </div>
         </Col>
-        {(editing ||
-          [
-            'patient',
-            'company',
-            'practitioner',
-            'appointment_type',
-            'encounter_date',
-            'encounter_time',
-          ].some(enabled)) && (
+        {enabled('patient') && (
+          <ProFormSelect
+            name="patient"
+            label="患者"
+            hidden
+            options={intakePatient ? [intakePatient] : undefined}
+            rules={[{ required: true }]}
+            disabled
+          />
+        )}
+        {[
+          'company',
+          'practitioner',
+          'appointment_type',
+          'encounter_date',
+          'encounter_time',
+        ].some(enabled) && (
           <ClinicalFormGroup title="接诊安排">
-            {enabled('patient') && (
-              <ProFormSelect
-                name="patient"
-                label="患者"
-                options={intakePatient ? [intakePatient] : undefined}
-                rules={[{ required: true }]}
-                disabled
-              />
-            )}
-            {editing && (
-              <Col span={24}>
-                <Typography.Paragraph>
-                  {editing.patient_name} · {editing.patient}
-                </Typography.Paragraph>
-              </Col>
-            )}
             {enabled('company') && (
               <ProFormSelect
                 name="company"
@@ -828,6 +1010,10 @@ export default function PatientVisits({
           <Col span={24}>
             <ClinicalPreview title="接诊资料核对">
               <Space orientation="vertical" style={{ width: '100%' }}>
+                <strong>
+                  {editing?.patient_name || intakePatient?.label} · 患者编号{' '}
+                  {editing?.patient || intakePatient?.value} · 门诊
+                </strong>
                 <Alert
                   type={preview.has_possible_duplicates ? 'warning' : 'success'}
                   title={preview.notice}
@@ -869,14 +1055,6 @@ export default function PatientVisits({
                     已核实已有接诊，确认本次操作
                   </Checkbox>
                 )}
-                <Button
-                  type="primary"
-                  loading={busy}
-                  disabled={!!preview.has_possible_duplicates && !ack}
-                  onClick={confirm}
-                >
-                  确认保存接诊
-                </Button>
               </Space>
             </ClinicalPreview>
           </Col>
@@ -908,7 +1086,8 @@ export default function PatientVisits({
               <Typography.Text strong>
                 {selected.row.patient_name}
               </Typography.Text>
-              <Tag>{selected.row.name}</Tag>
+              <span>患者编号 {selected.row.patient}</span>
+              <Tag>就诊号 {selected.row.name}</Tag>
               <Tag>{S.states[selected.row.status] || selected.row.status}</Tag>
             </Space>
             <Tabs
@@ -925,6 +1104,14 @@ export default function PatientVisits({
                         dataSource={selected.row}
                         columns={[
                           { title: '患者编号', dataIndex: 'patient' },
+                          { title: '性别', dataIndex: 'sex' },
+                          {
+                            title: '年龄',
+                            render: () =>
+                              selected.row.age == null
+                                ? '未记录'
+                                : `${selected.row.age} 岁`,
+                          },
                           { title: '机构', dataIndex: 'company' },
                           { title: '科室', dataIndex: 'department' },
                           { title: '接诊医生', dataIndex: 'practitioner_name' },
@@ -1079,7 +1266,8 @@ export default function PatientVisits({
         {action && (
           <div className={styles.formContext}>
             <strong>{action.row.patient_name}</strong>
-            <span>{action.row.name}</span>
+            <span>患者编号 {action.row.patient}</span>
+            <span>就诊号 {action.row.name}</span>
           </div>
         )}
         <ProFormTextArea

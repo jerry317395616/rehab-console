@@ -15,6 +15,7 @@ import {
   Form,
   Grid,
   Space,
+  Steps,
   Table,
 } from 'antd';
 import { useRef, useState } from 'react';
@@ -24,6 +25,7 @@ import {
   ClinicalPreview,
   ClinicalTitle,
 } from '../PatientIntake/ClinicalSection';
+import ui from '../PatientIntake/intake.module.css';
 import { columns, labels } from './fields';
 import * as S from './service';
 
@@ -57,7 +59,8 @@ export default function PatientEditor({
   onClose,
   onViewPatient,
 }: Props) {
-  const { message } = App.useApp();
+  const { message, modal } = App.useApp();
+  const dirty = useRef(false);
   const screens = Grid.useBreakpoint();
   const [form] = Form.useForm();
   const [requestId] = useState(() => crypto.randomUUID());
@@ -157,12 +160,21 @@ export default function PatientEditor({
         }
       }
       onOpenChange={(v) => {
-        if (!v && !busyRef.current) onClose();
+        if (v || busyRef.current) return;
+        if (dirty.current)
+          modal.confirm({
+            title: '放弃患者档案更改？',
+            okText: '放弃更改',
+            cancelText: '继续编辑',
+            onOk: onClose,
+          });
+        else onClose();
       }}
       grid
       width={screens.md ? 760 : '100%'}
       rowProps={{ gutter: 16 }}
       onValuesChange={() => {
+        dirty.current = true;
         setPreview(undefined);
         setAck(false);
       }}
@@ -173,12 +185,53 @@ export default function PatientEditor({
         closable: !busy,
       }}
       submitter={{
+        render: (_, defaultButtons) =>
+          preview ? (
+            <Space wrap>
+              <Button disabled={busy} onClick={() => setPreview(undefined)}>
+                返回填写
+              </Button>
+              <Button
+                type={allowContinue ? 'default' : 'primary'}
+                loading={busy}
+                disabled={cannotSave}
+                onClick={() => save(false)}
+              >
+                {allowContinue ? '仅保存档案' : `确认${preview.action}`}
+              </Button>
+              {allowContinue && (
+                <Button
+                  type="primary"
+                  loading={busy}
+                  disabled={cannotSave}
+                  onClick={() => save(true)}
+                >
+                  保存并继续登记
+                </Button>
+              )}
+            </Space>
+          ) : (
+            defaultButtons
+          ),
         searchConfig: { submitText: '查重并预览', resetText: '取消' },
         submitButtonProps: { loading: busy, disabled: busy },
         resetButtonProps: { disabled: busy },
       }}
     >
       <Col span={24}>
+        <Steps
+          size="small"
+          responsive={false}
+          className={ui.flow}
+          current={preview ? 1 : 0}
+          items={[{ title: '填写患者资料' }, { title: '查重与核对' }]}
+        />
+        {editing && (
+          <div className={ui.subject}>
+            <strong>{editing.patient_name}</strong>
+            <small>患者编号 {editing.name}</small>
+          </div>
+        )}
         <Alert
           type="info"
           title={
@@ -395,26 +448,6 @@ export default function PatientEditor({
                   已核实候选档案，确认本次登记属于另一位患者或本次资料修改正确
                 </Checkbox>
               )}
-              <Space wrap>
-                <Button
-                  type={allowContinue ? 'default' : 'primary'}
-                  loading={busy}
-                  disabled={cannotSave}
-                  onClick={() => save(false)}
-                >
-                  {allowContinue ? '仅保存档案' : `确认${preview.action}`}
-                </Button>
-                {allowContinue && (
-                  <Button
-                    type="primary"
-                    loading={busy}
-                    disabled={cannotSave}
-                    onClick={() => save(true)}
-                  >
-                    保存并继续登记
-                  </Button>
-                )}
-              </Space>
             </Space>
           </ClinicalPreview>
         </Col>

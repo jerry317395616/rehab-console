@@ -6,6 +6,7 @@ import {
   Grid,
   Input,
   Space,
+  Steps,
   Table,
   Typography,
 } from 'antd';
@@ -16,6 +17,7 @@ import {
   ClinicalTitle,
 } from '../PatientIntake/ClinicalSection';
 import styles from '../PatientIntake/clinical.module.css';
+import ui from '../PatientIntake/intake.module.css';
 import PatientEditor from '../PatientRegistration/PatientEditor';
 import * as P from '../PatientRegistration/service';
 import * as S from './service';
@@ -24,6 +26,7 @@ type Props = {
   open: boolean;
   today: string;
   fixedPatient?: string;
+  patientLabel?: string;
   allowRegistration: boolean;
   onClose: () => void;
   onCreate: (patient: S.Choice) => void;
@@ -34,6 +37,7 @@ export default function VisitIntake({
   open,
   today,
   fixedPatient,
+  patientLabel,
   allowRegistration,
   onClose,
   onCreate,
@@ -133,8 +137,9 @@ export default function VisitIntake({
     }
   }
   useEffect(() => {
-    if (fixedPatient) void choose({ value: fixedPatient, label: fixedPatient });
-  }, [fixedPatient, today]);
+    if (fixedPatient)
+      void choose({ value: fixedPatient, label: patientLabel || fixedPatient });
+  }, [fixedPatient, patientLabel, today]);
 
   return (
     <>
@@ -146,6 +151,17 @@ export default function VisitIntake({
         open={open && !creating}
         onClose={onClose}
       >
+        <Steps
+          size="small"
+          responsive={false}
+          className={ui.flow}
+          current={0}
+          items={[
+            { title: '核对患者' },
+            { title: '填写接诊' },
+            { title: '核对保存' },
+          ]}
+        />
         <Space orientation="vertical" size="middle" style={{ width: '100%' }}>
           {!selected ? (
             <ClinicalSection title="查找患者档案" icon={<FileSearchOutlined />}>
@@ -166,6 +182,11 @@ export default function VisitIntake({
                   }}
                   onSearch={() => search()}
                 />
+                {!results && !error && !loading && (
+                  <Typography.Text type="secondary">
+                    先查找已有档案。同名患者可用院内编号和出生日期区分。
+                  </Typography.Text>
+                )}
                 {results && (
                   <Table<P.Patient>
                     rowKey="name"
@@ -243,10 +264,10 @@ export default function VisitIntake({
             </ClinicalSection>
           ) : (
             <>
-              <div className={styles.formContext}>
+              <div className={ui.subject}>
                 <Typography.Text strong>{selected.label}</Typography.Text>
                 {selected.label !== selected.value && (
-                  <Typography.Text>{selected.value}</Typography.Text>
+                  <Typography.Text>患者编号 {selected.value}</Typography.Text>
                 )}
                 {!fixedPatient && (
                   <Button

@@ -2,6 +2,7 @@ import { CalendarOutlined, IdcardOutlined } from '@ant-design/icons';
 import { Tabs } from 'antd';
 import PatientRegistration from '../PatientRegistration';
 import PatientVisits from '../PatientVisits';
+import styles from './intake.module.css';
 
 type Props = {
   profiles: boolean;
@@ -45,5 +46,14 @@ export default function PatientIntake({
         ]
       : []),
   ];
-  return <Tabs defaultActiveKey={initialTab} destroyOnHidden items={items} />;
+  if (items.length === 1) return items[0].children;
+  return (
+    <Tabs
+      className={styles.navigation}
+      type="card"
+      defaultActiveKey={initialTab}
+      destroyOnHidden
+      items={items}
+    />
+  );
 }
