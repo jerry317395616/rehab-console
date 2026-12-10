@@ -167,6 +167,17 @@
   flex: none;
   padding: 2px;
 }
+.directoryToolbar > button:last-child {
+  margin-inline-start: auto;
+}
+@media (min-width: 768px) {
+  .directoryToolbar .quickSearch {
+    max-width: 480px;
+  }
+  .directoryToolbar .quickSelect {
+    flex-basis: 208px;
+  }
+}
 .views [class~="ant-segmented-item-selected"] {
   color: var(--ant-color-white);
   background: var(--ant-color-primary);

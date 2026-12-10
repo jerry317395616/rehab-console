@@ -13,6 +13,7 @@ import {
 import {
   Alert,
   App,
+  Badge,
   Button,
   Drawer,
   Empty,
@@ -32,6 +33,20 @@ import PatientVisits from '../PatientVisits';
 import { columns, labels } from './fields';
 import PatientEditor, { type RegistrationEditContext } from './PatientEditor';
 import * as S from './service';
+
+const statusLabels: Record<string, string> = {
+  Active: '在用',
+  Disabled: '停用／待办理',
+};
+
+function archiveStatus(status: string) {
+  return (
+    <Badge
+      status={status === 'Active' ? 'success' : 'default'}
+      text={statusLabels[status] || status || '未记录'}
+    />
+  );
+}
 
 export default function PatientRegistration({
   actionHost,
@@ -102,6 +117,22 @@ export default function PatientRegistration({
     }
   }
   const read = (key: string) => opts?.read_fields.includes(key);
+  const showSex = read('sex');
+  const showAge = read('dob');
+  const demographicsTitle = [showSex && '性别', showAge && '年龄']
+    .filter(Boolean)
+    .join('／');
+  function demographics(row: S.Patient) {
+    const sex =
+      opts?.genders.find((gender) => gender.value === row.sex)?.label ||
+      row.sex;
+    return [
+      showSex && (sex || '未记录'),
+      showAge && (row.age == null ? '未记录' : `${row.age}岁`),
+    ]
+      .filter(Boolean)
+      .join('／');
+  }
   const description = (keys: string[], row: S.Patient) => (
     <ProDescriptions
       column={screens.md ? 2 : 1}
@@ -155,9 +186,9 @@ export default function PatientRegistration({
             }
           />
         )}
-        <div className={ui.toolbar}>
+        <div className={`${ui.toolbar} ${ui.directoryToolbar}`}>
           <DirectorySearch
-            label="姓名、编号、证件或完整电话"
+            label="姓名、患者编号、证件或完整电话"
             onSearch={setKeyword}
           />
           <Select
@@ -167,9 +198,11 @@ export default function PatientRegistration({
             value={status}
             onChange={setStatus}
             options={[
-              { value: '', label: '全部状态' },
-              { value: 'Active', label: '在用' },
-              { value: 'Disabled', label: '停用／待办理' },
+              { value: '', label: '全部档案状态' },
+              ...Object.entries(statusLabels).map(([value, label]) => ({
+                value,
+                label,
+              })),
             ]}
           />
           <Button
@@ -239,69 +272,78 @@ export default function PatientRegistration({
               render: (_, row) => (
                 <div className={ui.patientInfo}>
                   <strong>{row.patient_name || row.name}</strong>
-                  <small className={ui.meta}>患者编号 {row.name}</small>
-                  <small className={ui.meta}>
-                    {[
-                      read('sex') &&
-                        (opts?.genders.find((g) => g.value === row.sex)
-                          ?.label ||
-                          row.sex),
-                      read('dob') && row.age != null && `${row.age} 岁`,
-                    ]
-                      .filter(Boolean)
-                      .join(' · ')}
-                  </small>
+                  {!screens.lg && (
+                    <small className={ui.meta}>患者编号 {row.name}</small>
+                  )}
                   {!screens.md && (
-                    <span>
-                      {row.status === 'Active'
-                        ? '在用'
-                        : row.status === 'Disabled'
-                          ? '停用／待办理'
-                          : row.status}
-                    </span>
+                    <>
+                      {demographicsTitle && (
+                        <small className={ui.meta}>{demographics(row)}</small>
+                      )}
+                      {archiveStatus(row.status)}
+                    </>
                   )}
                 </div>
               ),
+            },
+            {
+              title: '患者编号',
+              dataIndex: 'name',
+              hideInTable: !screens.lg,
+              className: ui.identifier,
+            },
+            {
+              title: demographicsTitle,
+              key: 'demographics',
+              hideInTable: !screens.md || !demographicsTitle,
+              className: ui.identifier,
+              render: (_, row) => demographics(row),
             },
             {
               title: '手机号',
               dataIndex: 'mobile',
               search: false,
               hideInTable: !screens.md || !read('mobile'),
-              width: 130,
+              className: ui.identifier,
+              render: (_, row) => row.mobile || '未记录',
             },
             {
-              title: '身份信息',
+              title: '证件登记情况',
               dataIndex: 'identity_state',
               search: false,
               hideInTable: !screens.md || !read('uid'),
-              width: 150,
+              render: (_, row) => row.identity_state || '未记录',
             },
             {
               title: '档案状态',
               hideInTable: !screens.md,
               dataIndex: 'status',
-              valueType: 'select',
-              valueEnum: {
-                Active: { text: '在用', status: 'Success' },
-                Disabled: { text: '停用／待办理', status: 'Default' },
-              },
-              width: 130,
+              render: (_, row) => archiveStatus(row.status),
             },
             {
               title: '操作',
               valueType: 'option',
-              width: screens.md ? 130 : 88,
-              render: (_, r) => [
-                <Button key="view" type="link" onClick={() => view(r.name)}>
-                  查看
-                </Button>,
-                r.can_edit && (
-                  <Button key="edit" type="link" onClick={() => edit(r)}>
-                    修改
+              width: screens.md ? 108 : 112,
+              render: (_, row) => (
+                <div className={ui.actions}>
+                  <Button
+                    size={screens.md ? 'small' : 'middle'}
+                    type="link"
+                    onClick={() => view(row.name)}
+                  >
+                    查看
                   </Button>
-                ),
-              ],
+                  {row.can_edit && (
+                    <Button
+                      size={screens.md ? 'small' : 'middle'}
+                      type="link"
+                      onClick={() => edit(row)}
+                    >
+                      修改
+                    </Button>
+                  )}
+                </div>
+              ),
             },
           ]}
         />
