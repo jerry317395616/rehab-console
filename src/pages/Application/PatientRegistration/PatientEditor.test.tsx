@@ -51,6 +51,9 @@ async function previewPatient(report: S.Preview) {
     </App>,
   );
   await expect.element(page.getByLabelText('姓名／名')).toHaveValue('李宁');
+  await expect
+    .element(page.getByText(/患者编号将在保存后自动生成/))
+    .toBeVisible();
   await page.getByLabelText('性别').click();
   await page.getByTitle('女', { exact: true }).click();
   await page.getByRole('button', { name: '查重并预览' }).click();
@@ -67,14 +70,17 @@ async function previewPatient(report: S.Preview) {
 
 it('returns the created patient without opening a visit when only saving the file', async () => {
   const onSaved = await previewPatient(preview);
-  vi.mocked(S.confirm).mockResolvedValue({ name: 'PAT-1', replayed: false });
+  vi.mocked(S.confirm).mockResolvedValue({ name: 'P-00194', replayed: false });
   await page.getByRole('button', { name: '仅保存档案' }).click();
   await vi.waitFor(() =>
     expect(onSaved).toHaveBeenCalledWith(
-      { value: 'PAT-1', label: '李宁' },
+      { value: 'P-00194', label: '李宁' },
       false,
     ),
   );
+  await expect
+    .element(page.getByText('患者档案已保存，患者编号 P-00194'))
+    .toBeVisible();
   expect(S.confirm).toHaveBeenCalledOnce();
 });
 
@@ -93,6 +99,9 @@ it('continues with the committed patient from the receipt after an interrupted r
     request_id: string;
   };
   expect(S.receipt).toHaveBeenCalledWith(request.request_id);
+  await expect
+    .element(page.getByText('患者档案已保存，患者编号 PAT-2'))
+    .toBeVisible();
   expect(S.confirm).toHaveBeenCalledOnce();
 });
 

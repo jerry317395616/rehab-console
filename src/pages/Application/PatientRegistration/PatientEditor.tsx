@@ -129,7 +129,9 @@ export default function PatientEditor({
         name = result.name;
       }
       setPreview(undefined);
-      message.success(editing ? '患者资料已保存' : '患者档案已保存');
+      message.success(
+        editing ? '患者资料已保存' : `患者档案已保存，患者编号 ${name}`,
+      );
       onSaved({ value: name, label: label || name }, continueVisit);
     } catch (e) {
       message.error(errorMessage(e));
@@ -237,7 +239,7 @@ export default function PatientEditor({
           title={
             editing
               ? '敏感字段留空表示保留原值；填写新值表示替换，清空请使用下方选项。'
-              : '先查重并核对资料，再确认建档。出生日期未知可留空。'
+              : '患者编号将在保存后自动生成。请先查重并核对资料，出生日期未知可留空。'
           }
         />
       </Col>
