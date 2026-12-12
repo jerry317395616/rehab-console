@@ -68,6 +68,59 @@ beforeEach(async () => {
   });
 });
 
+it.each([1366, 390])(
+  'keeps dates and controls visible when scrolling same-day shifts at %ipx',
+  async (width) => {
+    await page.viewport(width, 768);
+    server.get.mockImplementation(async (_module, method) =>
+      method === 'get_options'
+        ? options
+        : {
+            data: Array.from({ length: 20 }, (_, i) => ({
+              ...row,
+              name: `SLOT-${i}`,
+              person: `治疗师${i}`,
+            })),
+            total: 46,
+            success: true,
+          },
+    );
+    await render(
+      <App
+        style={{
+          paddingTop: 128,
+          marginInlineStart: width > 800 ? 270 : 12,
+          marginInlineEnd: 12,
+        }}
+      >
+        <RosterSlots />
+      </App>,
+    );
+    const list = page.getByRole('region', { name: '人员班次列表' });
+    await expect.element(list).toBeVisible();
+    const body = list.element();
+    const pager = document.querySelector('.ant-pagination');
+    if (!pager) throw new Error('Missing fixed pager');
+    const top = pager.getBoundingClientRect().top;
+    expect(pager.getBoundingClientRect().bottom).toBeLessThanOrEqual(768);
+    expect(body.clientHeight).toBeGreaterThan(260);
+    expect(body.scrollHeight).toBeGreaterThan(body.clientHeight);
+    expect(body.scrollWidth).toBeLessThanOrEqual(body.clientWidth + 1);
+    body.scrollTop = body.scrollHeight;
+    expect(body.scrollTop).toBeGreaterThan(0);
+    const last = list.getByRole('article').last();
+    await expect.element(last.getByText('12.03')).toBeVisible();
+    expect(
+      last
+        .getByRole('button', { name: '变更班次' })
+        .element()
+        .getBoundingClientRect().bottom,
+    ).toBeLessThanOrEqual(top + 1);
+    expect(pager.getBoundingClientRect().top).toBe(top);
+    expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(width + 1);
+  },
+);
+
 it('offers project changes on an ongoing shift and submits the original and added projects', async () => {
   await page.viewport(430, 900);
   const ongoing = {

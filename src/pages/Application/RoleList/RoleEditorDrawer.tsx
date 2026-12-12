@@ -12,6 +12,7 @@ import { statusOf } from '@/services/rehab/auth';
 import formStyles from '../FormSectionNav.module.css';
 import { creationError } from '../UserList/creationErrors';
 import useConfirmFormClose from '../useConfirmFormClose';
+import styles from './RoleDirectory.module.css';
 import {
   createRole,
   getRoleContext,
@@ -129,6 +130,7 @@ export default function RoleEditorDrawer({
         if (!open) close();
       }}
       drawerProps={{
+        rootClassName: styles.editor,
         destroyOnHidden: true,
         closable: !saving,
         keyboard: !saving,

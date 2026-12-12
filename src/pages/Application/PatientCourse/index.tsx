@@ -4,27 +4,20 @@ import {
   FormOutlined,
   LinkOutlined,
 } from '@ant-design/icons';
-import {
-  Alert,
-  Button,
-  Empty,
-  Form,
-  Input,
-  Select,
-  Space,
-  Table,
-  Tag,
-} from 'antd';
+import { Alert, Button, Empty, Form, Input, Select, Space, Tag } from 'antd';
 import { useEffect, useRef, useState } from 'react';
 import { errorMessage } from '../ChargeCatalog/feedback';
 import { get, post } from '../ChargeCatalog/service';
+import { ClinicalRows } from '../PatientIntake/ClinicalRows';
 import { ClinicalSection } from '../PatientIntake/ClinicalSection';
 import styles from '../PatientIntake/clinical.module.css';
+import { PatientIdentity } from '../PatientIntake/PatientIdentity';
 
 type Activity = 'idle' | 'dirty' | 'saving';
 type Props = {
   patient: string;
   encounterKey: string;
+  encounterName: string;
   onActivityChange?: (state: Activity) => void;
 };
 type Choice = { value: string; label: string };
@@ -67,7 +60,12 @@ const planRight = { read: '读取', create: '新建', submit: '提交' };
 const api = 'patient_course_console';
 const required = [{ required: true, message: '请填写此项' }];
 
-function CourseView({ patient, encounterKey, onActivityChange }: Props) {
+function CourseView({
+  patient,
+  encounterKey,
+  encounterName,
+  onActivityChange,
+}: Props) {
   const [data, setData] = useState<Workspace>();
   const [selected, setSelected] = useState('');
   const [mode, setMode] = useState<'create' | 'save_goal' | 'attach_order'>();
@@ -287,18 +285,16 @@ function CourseView({ patient, encounterKey, onActivityChange }: Props) {
                   )
                 }
               >
-                <Table<Goal>
-                  scroll={{ x: 440 }}
-                  size="small"
-                  rowKey="name"
-                  pagination={{ pageSize: 10, hideOnSinglePage: true }}
-                  dataSource={data.goals.filter((g) => g.episode === selected)}
-                  columns={[
-                    { title: '目标', dataIndex: 'title' },
-                    { title: '预期表现', dataIndex: 'target' },
-                    { title: '目标日期', dataIndex: 'due_on' },
+                <ClinicalRows
+                  rowKey={(g) => g.name}
+                  pageSize={10}
+                  rows={data.goals.filter((g) => g.episode === selected)}
+                  fields={[
+                    { title: '目标', value: (g) => g.title },
+                    { title: '预期表现', value: (g) => g.target },
+                    { title: '目标日期', value: (g) => g.due_on },
                   ]}
-                  locale={{ emptyText: '本疗程暂无康复目标' }}
+                  emptyText="本疗程暂无康复目标"
                 />
               </ClinicalSection>
               <ClinicalSection
@@ -315,22 +311,19 @@ function CourseView({ patient, encounterKey, onActivityChange }: Props) {
                   )
                 }
               >
-                <Table<Order>
-                  scroll={{ x: 540 }}
-                  rowKey="name"
-                  size="small"
-                  pagination={false}
-                  dataSource={data.orders.filter((o) => o.episode === selected)}
-                  columns={[
-                    { title: '医嘱', dataIndex: 'name' },
-                    { title: '治疗项目', dataIndex: 'therapy' },
-                    { title: '次数', dataIndex: 'sessions' },
+                <ClinicalRows
+                  rowKey={(o) => o.name}
+                  rows={data.orders.filter((o) => o.episode === selected)}
+                  fields={[
+                    { title: '治疗项目', value: (o) => o.therapy },
+                    { title: '医嘱', value: (o) => o.name },
+                    { title: '次数', value: (o) => o.sessions },
                     {
                       title: '治疗计划',
-                      render: (_, o) => o.plans.join('、') || '未见可读计划',
+                      value: (o) => o.plans.join('、') || '未见可读计划',
                     },
                   ]}
-                  locale={{ emptyText: '本疗程暂无已确认的关联医嘱' }}
+                  emptyText="本疗程暂无已确认的关联医嘱"
                 />
               </ClinicalSection>
             </>
@@ -346,10 +339,17 @@ function CourseView({ patient, encounterKey, onActivityChange }: Props) {
               }
               icon={<FormOutlined />}
             >
-              <div className={styles.formContext} ref={editTitle} tabIndex={-1}>
-                <strong>患者 {patient}</strong>
-                <span>本次就诊 {encounterKey}</span>
-                {mode !== 'create' && <span>{episode?.title || selected}</span>}
+              <div ref={editTitle} tabIndex={-1}>
+                <PatientIdentity
+                  patient={patient}
+                  visit={encounterName}
+                  label="疗程办理核对"
+                  spaced
+                >
+                  {mode !== 'create' && (
+                    <span>{episode?.title || selected}</span>
+                  )}
+                </PatientIdentity>
               </div>
               <Form
                 scrollToFirstError={{ focus: true, block: 'center' }}

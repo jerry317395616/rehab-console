@@ -65,12 +65,13 @@ export default function RuleEditor({
   return (
     <Drawer
       open
+      rootClassName={styles.editor}
       title={`${context.label} · 权限规则`}
       size={screens.md ? 760 : '100%'}
       onClose={close}
       footer={
         context.can_edit ? (
-          <Space>
+          <Space wrap>
             <Button onClick={close}>返回</Button>
             <Button type="primary" onClick={() => onApply(rules)}>
               应用到待保存变更

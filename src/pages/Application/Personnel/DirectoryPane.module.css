@@ -1,7 +1,7 @@
 .workspace {
   min-width: 0;
   display: grid;
-  gap: 16px;
+  gap: 10px;
   container-type: inline-size;
 }
 .workspace > * {
@@ -10,10 +10,10 @@
 .pane {
   min-width: 0;
   border: 1px solid var(--ant-color-border-secondary, #e0e7e8);
-  border-radius: 14px;
+  border-radius: 9px;
 }
 .pane > [class~="ant-pro-card-body"] {
-  padding: 18px 22px;
+  padding: 12px 16px;
 }
 .bar,
 .identity,
@@ -34,8 +34,8 @@
 }
 .identity h2 {
   margin: 0;
-  color: var(--ant-color-text-heading, #183b3c);
-  font-size: 19px;
+  color: var(--ant-color-text-heading, #20334a);
+  font-size: 17px;
   line-height: 1.4;
 }
 .icon,
@@ -43,10 +43,10 @@
   display: grid;
   place-items: center;
   flex: none;
-  width: 40px;
-  height: 40px;
-  border-radius: 12px;
-  background: #23756d;
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  background: #08786f;
   color: #fff;
   font-size: 20px;
 }
@@ -69,7 +69,7 @@
   gap: 8px;
 }
 .filters {
-  margin-top: 16px;
+  margin-top: 10px;
 }
 .search {
   flex: 1 1 200px;
@@ -88,10 +88,32 @@
 .grid > [class~="ant-descriptions"] {
   grid-column: 1 / -1;
 }
+.editor [class~="ant-drawer-title"],
+.editor [class~="ant-descriptions-item-content"],
+.panel [class~="ant-descriptions-item-content"],
+.cell {
+  overflow-wrap: anywhere;
+  word-break: normal;
+}
+.records [class~="ant-pro-table-search"] {
+  padding: 12px 16px 0;
+  margin-bottom: 10px;
+}
+.records [class~="ant-pro-table-search"] [class~="ant-form-item"] {
+  margin-bottom: 12px;
+}
+.records [class~="ant-table-thead"] > tr > th {
+  white-space: nowrap;
+  color: #263d52;
+  background: #f3f7fb;
+}
+.records [class~="ant-pro-table-list-toolbar-container"] {
+  padding-block: 10px;
+}
 .panel {
-  margin-bottom: 16px;
+  margin-bottom: 12px;
   border: 1px solid var(--ant-color-border-secondary, #e0e7e8);
-  border-radius: 12px;
+  border-radius: 8px;
 }
 .panel > [class~="ant-pro-card-header"] {
   padding: 14px 16px 0;
@@ -119,12 +141,30 @@
   }
 }
 @media (max-width: 600px) {
+  .editor [class~="ant-drawer-body"] {
+    padding: 12px;
+  }
+  .panel > [class~="ant-pro-card-body"] {
+    padding: 12px;
+  }
   .grid {
     grid-template-columns: minmax(0, 1fr);
   }
 }
 
 @media (max-width: 767px) {
+  .records [class~="ant-pro-card-body"] {
+    padding-inline: 12px;
+  }
+  .records [class~="ant-pro-table-search"] {
+    padding: 10px 12px 0;
+  }
+  .records [class~="ant-pro-table-search"] [class~="ant-form-item"] {
+    margin-bottom: 6px;
+  }
+  .records [class~="ant-pro-table-list-toolbar-container"] {
+    padding-block: 6px;
+  }
   .records [class~="ant-table-content"] {
     overflow: visible;
   }
@@ -143,7 +183,7 @@
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     border: 1px solid var(--ant-color-border-secondary, #dfe7e7);
-    border-radius: 12px;
+    border-radius: 8px;
     padding: 8px;
   }
   .records [class~="ant-table-tbody"] > tr > td {
@@ -158,6 +198,26 @@
   .records [class~="ant-table-tbody"] > tr > td:last-child {
     grid-column: 1 / -1;
   }
+  .records [class~="ant-table-tbody"] > tr > .cell[data-label="邮箱"],
+  .records [class~="ant-table-tbody"] > tr > .cell[data-label="登录账号"],
+  .records [class~="ant-table-tbody"] > tr > .cell[data-label="用户名"],
+  .records [class~="ant-table-tbody"] > tr > .cell[data-label="操作"] {
+    grid-column: 1 / -1;
+  }
+  .records [class~="ant-table-tbody"] > tr > .cell[data-label="操作"] {
+    border-top: 1px solid #e5ebf2;
+    margin-top: 4px;
+    padding: 6px 0 0;
+  }
+  .records .cell [class~="ant-typography"] {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .records [class~="ant-table-tbody"] > tr > .cell:first-child {
+    background: #f3f7fb;
+    border-radius: 6px;
+    color: #1b3349;
+  }
   .records .cell[data-label]::before {
     content: attr(data-label);
     display: block;
@@ -165,12 +225,12 @@
     font-size: 12px;
     line-height: 1.6;
   }
-  .records .cell:last-child::before,
-  .records .cell:first-child::before,
+  .records .cell[data-label="操作"]::before,
+  .records .cell[data-label]:first-child::before,
   .records .cell::after {
     display: none;
   }
-  .records [class~="ant-table-measure-row"] {
+  .records [class~="ant-table-tbody"] > tr[class~="ant-table-measure-row"] {
     display: none;
   }
   .records [class~="ant-pro-table-list-toolbar-container"] {

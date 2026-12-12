@@ -157,3 +157,33 @@ it('shows permitted details and keeps the directory inside a phone viewport', as
     .not.toBeInTheDocument();
   expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(390);
 });
+
+it('在 320 像素下可核对长机构名称并打开编辑', async () => {
+  await page.viewport(320, 740);
+  const companyName = `康复中心${'Branch'.repeat(14)}`;
+  const entry = { ...row, name: companyName, company_name: companyName };
+  api.getCompanies.mockResolvedValue({
+    data: [entry],
+    total: 1,
+    success: true,
+  });
+  api.getCompany.mockResolvedValue({
+    company: entry,
+    can_edit: true,
+    write_fields: ['phone_no'],
+    read_fields: fields,
+    valuation_methods: ['FIFO'],
+  });
+  await mount();
+  const edit = page.getByRole('button', { name: /编\s*辑/ });
+  await expect.element(edit).toBeVisible();
+  expect(edit.element().getBoundingClientRect().right).toBeLessThanOrEqual(320);
+  expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(321);
+  await edit.click();
+  await expect
+    .element(dialog.getByRole('textbox', { name: '机构名称' }))
+    .toHaveValue(companyName);
+  const body = dialog.element().querySelector<HTMLElement>('.ant-drawer-body');
+  if (!body) throw new Error('未找到抽屉内容');
+  expect(body.scrollWidth).toBeLessThanOrEqual(body.clientWidth + 1);
+});

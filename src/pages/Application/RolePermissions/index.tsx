@@ -426,18 +426,20 @@ export default function RolePermissions({
           </div>
           <div className={styles.controls}>
             <Button
-              icon={<ArrowLeftOutlined />}
+              icon={<ArrowLeftOutlined aria-hidden />}
               disabled={busy}
               onClick={onClose}
             >
               返回角色列表
             </Button>
             <Button
-              icon={<ReloadOutlined />}
+              icon={<ReloadOutlined aria-hidden />}
+              aria-label="重新加载"
+              title="重新加载"
               disabled={busy || Boolean(opening)}
               onClick={() => confirmDiscard(reload)}
             >
-              重新加载
+              {wide ? '重新加载' : undefined}
             </Button>
             <Button
               type="primary"
@@ -540,13 +542,17 @@ export default function RolePermissions({
             loading={loading}
             dataSource={visibleObjects}
             headerTitle={`业务对象（${visibleObjects.length}）`}
-            options={{ reload: false, density: true, setting: true }}
+            size="middle"
+            options={
+              wide ? { reload: false, density: true, setting: true } : false
+            }
             search={false}
             scroll={{ x: 860 }}
             pagination={{
               current: pageNumber,
               defaultPageSize: 20,
               showSizeChanger: Boolean(wide),
+              simple: !wide,
               pageSizeOptions: [10, 20, 50, 100],
               onChange: (next) => setPageNumber(next),
             }}
@@ -566,6 +572,7 @@ export default function RolePermissions({
         />
       )}
       <Modal
+        rootClassName={styles.preview}
         open={Boolean(preview)}
         title="确认角色业务权限变更"
         width={{ xs: '95%', md: 760 }}

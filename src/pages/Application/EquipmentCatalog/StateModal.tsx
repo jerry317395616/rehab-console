@@ -4,7 +4,7 @@ import {
   ProFormText,
   ProFormTextArea,
 } from '@ant-design/pro-components';
-import { Alert, App, Form } from 'antd';
+import { Alert, App, Button, Form } from 'antd';
 import React, { useEffect, useRef, useState } from 'react';
 import { OpsSection } from '../OpsWorkspace';
 import {
@@ -26,6 +26,7 @@ export default function StateModal({
 }) {
   const [form] = Form.useForm();
   const [context, setContext] = useState<Context>();
+  const [attempt, setAttempt] = useState(0);
   const [error, setError] = useState<string>();
   const [saving, setSaving] = useState(false);
   const working = useRef(false);
@@ -46,8 +47,8 @@ export default function StateModal({
     return () => {
       active = false;
     };
-  }, [device, form]);
-  const activating = !context?.device.enabled;
+  }, [device, form, attempt]);
+  const activating = !(context?.device.enabled ?? device?.enabled);
   const canAct = Boolean(
     context?.can_change_state &&
       !context.edit_blocked &&
@@ -62,6 +63,14 @@ export default function StateModal({
       width={580}
       loading={!context && !error}
       modalProps={{
+        centered: true,
+        styles: {
+          body: {
+            maxHeight: 'calc(100dvh - 160px)',
+            overflowY: 'auto',
+            paddingInlineEnd: 4,
+          },
+        },
         destroyOnHidden: true,
         closable: !saving,
         keyboard: !saving,
@@ -100,17 +109,48 @@ export default function StateModal({
         }
       }}
     >
-      <Alert
-        type="warning"
-        showIcon
-        title={
-          activating
-            ? '启用前核对同一设备的真实合格巡检'
-            : '停用影响后续设备使用'
-        }
-        description="已有未关闭任务、进行中的执行或采集时不能操作；设备故障、到期巡检、资产维修和保养限制继续生效。"
-      />
-      {error && <Alert type="error" title={error} showIcon />}
+      {context && (
+        <Alert
+          type="warning"
+          showIcon
+          title={
+            activating
+              ? '启用前核对同一设备的真实合格巡检'
+              : '停用影响后续设备使用'
+          }
+          description={
+            <div style={{ overflowWrap: 'anywhere' }}>
+              <strong>
+                {[
+                  context.device.resource_name || context.device.name,
+                  context.device.display_label,
+                  context.device.department,
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </strong>
+              {context.health?.reasons?.map((text) => (
+                <div key={text}>{text}</div>
+              ))}
+              <div>
+                已有未关闭任务、进行中的执行或采集时不能操作。设备故障、到期巡检、资产维修和保养限制继续生效。
+              </div>
+            </div>
+          }
+        />
+      )}
+      {error && (
+        <Alert
+          type="error"
+          title={error}
+          showIcon
+          action={
+            !context && (
+              <Button onClick={() => setAttempt((v) => v + 1)}>重新加载</Button>
+            )
+          }
+        />
+      )}
       {context && !canAct && (
         <Alert
           type="warning"
@@ -122,39 +162,43 @@ export default function StateModal({
           showIcon
         />
       )}
-      <OpsSection title="启停核验">
-        {activating && context?.can_read_inspections && (
-          <ProFormSelect
-            name="inspection"
-            label="合格巡检记录"
-            placeholder="选择本设备的合格巡检记录"
-            fieldProps={{ notFoundContent: '暂无可用于启用的合格巡检记录' }}
-            rules={[{ required: true }]}
-            request={() =>
-              api('search_inspections', { name: context.device.name })
-            }
+      {context && canAct && (
+        <OpsSection title="启停核验">
+          {activating && context?.can_read_inspections && (
+            <ProFormSelect
+              name="inspection"
+              label="合格巡检记录"
+              placeholder="选择本设备的合格巡检记录"
+              fieldProps={{ notFoundContent: '暂无可用于启用的合格巡检记录' }}
+              rules={[{ required: true }]}
+              request={() =>
+                api('search_inspections', { name: context.device.name })
+              }
+            />
+          )}
+          <ProFormTextArea
+            name="reason"
+            label="操作原因"
+            rules={[
+              { required: true, whitespace: true, message: '请填写操作原因' },
+            ]}
+            fieldProps={{ maxLength: 1000, rows: 2, showCount: true }}
           />
-        )}
-        <ProFormTextArea
-          name="reason"
-          label="操作原因"
-          rules={[{ required: true }]}
-          fieldProps={{ maxLength: 1000 }}
-        />
-        <ProFormText
-          name="confirm_code"
-          label={`输入设备编号确认：${context?.device.display_label || ''}`}
-          rules={[
-            { required: true },
-            {
-              validator: (_, value) =>
-                value === context?.device.display_label
-                  ? Promise.resolve()
-                  : Promise.reject(new Error('设备编号不一致')),
-            },
-          ]}
-        />
-      </OpsSection>
+          <ProFormText
+            name="confirm_code"
+            label={`输入设备编号确认：${context?.device.display_label || ''}`}
+            rules={[
+              { required: true },
+              {
+                validator: (_, value) =>
+                  value === context?.device.display_label
+                    ? Promise.resolve()
+                    : Promise.reject(new Error('设备编号不一致')),
+              },
+            ]}
+          />
+        </OpsSection>
+      )}
     </ModalForm>
   );
 }

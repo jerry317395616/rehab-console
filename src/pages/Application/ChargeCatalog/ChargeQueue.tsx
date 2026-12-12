@@ -134,81 +134,104 @@ export default function ChargeQueue({
     }
   }, [receipt]);
 
-  const columns: ProColumns<Row>[] = [
-    {
-      title: mobile ? '患者与治疗' : '患者 / 治疗记录',
-      dataIndex: 'patient_name',
-      render: (_, row) => (
-        <div className={styles.cell}>
-          <strong>{row.patient_name}</strong>
-          {mobile && <span>{row.therapy_type}</span>}
-          <small>{row.name}</small>
-          {mobile && <small>{time(row)}</small>}
-        </div>
-      ),
-    },
-    {
-      title: '治疗项目 / 执行人',
-      hideInTable: mobile,
-      render: (_, row) => (
-        <div className={styles.cell}>
-          <span>{row.therapy_type}</span>
-          <small>
-            {row.practitioner_name || '执行人未显示'}
-            {row.duration ? ` · ${row.duration} 分钟` : ''}
-          </small>
-          {compact && <small>{time(row)}</small>}
-        </div>
-      ),
-    },
-    {
-      title: '实际治疗时间',
-      hideInTable: compact,
-      width: 152,
-      render: (_, row) => (
-        <div className={styles.cell}>
-          <span>{row.start_date}</span>
-          <small>{row.start_time?.split('.')[0] || '—'}</small>
-        </div>
-      ),
-    },
-    {
-      title: billed ? '结算进度' : '收费状态',
-      width: mobile ? '38%' : 156,
-      render: (_, row) => (
-        <div className={styles.cell}>
-          {status(row)}
-          {mobile && <small>{billed ? row.invoice : row.reason}</small>}
-        </div>
-      ),
-    },
-    {
-      title: billed ? '费用单据' : '待核对事项',
-      hideInTable: mobile,
-      render: (_, row) =>
-        billed ? (
-          <span className={styles.identifier}>{row.invoice || '—'}</span>
-        ) : (
-          <span className={row.reason ? styles.reason : styles.muted}>
-            {row.reason || '—'}
-          </span>
-        ),
-    },
-    {
-      title: '操作',
-      width: mobile ? 84 : 108,
-      valueType: 'option',
-      render: (_, row) => (
-        <Button
-          type={row.can_review ? 'primary' : 'link'}
-          size={mobile ? 'small' : 'middle'}
-          onClick={() => onOpen(row)}
-        >
-          {row.can_review ? '核对收费' : '查看详情'}
-        </Button>
-      ),
-    },
-  ];
+  const action = (row: Row) => (
+    <Button
+      type={row.can_review ? 'primary' : 'link'}
+      size={mobile ? 'small' : 'middle'}
+      onClick={() => onOpen(row)}
+    >
+      {row.can_review ? '核对收费' : '查看详情'}
+    </Button>
+  );
+  const columns: ProColumns<Row>[] = mobile
+    ? [
+        {
+          key: 'record',
+          title: '患者与治疗',
+          render: (_, row) => (
+            <div className={styles.cell}>
+              <div className={styles.line}>
+                <strong>{row.patient_name}</strong>
+                {status(row)}
+              </div>
+              <span>{row.therapy_type}</span>
+              <small>
+                {time(row)}
+                {row.duration ? ` · ${row.duration} 分钟` : ''}
+                {row.practitioner_name && ` · ${row.practitioner_name}`}
+              </small>
+              {row.reason && (
+                <span className={styles.reason}>{row.reason}</span>
+              )}
+              <div className={styles.line}>
+                <div className={styles.cell}>
+                  <small>治疗记录 {row.name}</small>
+                  {billed && row.invoice && <small>收费单 {row.invoice}</small>}
+                </div>
+                {action(row)}
+              </div>
+            </div>
+          ),
+        },
+      ]
+    : [
+        {
+          title: '患者 / 治疗记录',
+          dataIndex: 'patient_name',
+          render: (_, row) => (
+            <div className={styles.cell}>
+              <strong>{row.patient_name}</strong>
+              <small>{row.name}</small>
+            </div>
+          ),
+        },
+        {
+          title: '治疗项目 / 执行人',
+          render: (_, row) => (
+            <div className={styles.cell}>
+              <span>{row.therapy_type}</span>
+              <small>
+                {row.practitioner_name || '执行人未显示'}
+                {row.duration ? ` · ${row.duration} 分钟` : ''}
+              </small>
+              {compact && <small>{time(row)}</small>}
+            </div>
+          ),
+        },
+        {
+          title: '实际治疗时间',
+          hideInTable: compact,
+          width: 152,
+          render: (_, row) => (
+            <div className={styles.cell}>
+              <span>{row.start_date}</span>
+              <small>{row.start_time?.split('.')[0] || '—'}</small>
+            </div>
+          ),
+        },
+        {
+          title: billed ? '结算进度' : '收费状态',
+          width: 156,
+          render: (_, row) => status(row),
+        },
+        {
+          title: billed ? '费用单据' : '待核对事项',
+          render: (_, row) =>
+            billed ? (
+              <span className={styles.identifier}>{row.invoice || '—'}</span>
+            ) : (
+              <span className={row.reason ? styles.reason : styles.muted}>
+                {row.reason || '—'}
+              </span>
+            ),
+        },
+        {
+          title: '操作',
+          width: 108,
+          valueType: 'option',
+          render: (_, row) => action(row),
+        },
+      ];
 
   return (
     <section className={styles.workspace} aria-label="治疗收费">
@@ -351,6 +374,7 @@ export default function ChargeQueue({
             actionRef={table}
             rowKey="name"
             columns={columns}
+            showHeader={!mobile}
             size="small"
             cardProps={{ styles: { body: { padding: 0 } } }}
             search={false}

@@ -19,25 +19,25 @@
   height: 34px;
   place-items: center;
   border-radius: 9px;
-  background: #216e62;
+  background: #08786f;
   color: white;
   font-size: 17px;
 }
 .cards {
   display: grid;
-  gap: 14px;
+  gap: 10px;
   min-width: 0;
 }
 .card {
   border: 1px solid var(--ant-color-border-secondary, #dce5e3);
-  border-radius: 12px;
+  border-radius: 9px;
   box-shadow: 0 2px 8px rgb(41 74 66 / 4%);
 }
 .card > [class~="ant-pro-card-header"] {
-  padding: 17px 20px 0;
+  padding: 13px 16px 0;
 }
 .card > [class~="ant-pro-card-body"] {
-  padding: 15px 20px 18px;
+  padding: 12px 16px 14px;
 }
 .heading {
   margin: 0;
@@ -105,7 +105,7 @@
   padding: 12px 20px;
   background: var(--ant-color-bg-container, white);
   border: 1px solid var(--ant-color-border-secondary, #dce5e3);
-  border-radius: 12px;
+  border-radius: 9px;
 }
 .statusHeading {
   font-weight: 600;

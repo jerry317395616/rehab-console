@@ -1,4 +1,13 @@
-import { AppstoreOutlined, SearchOutlined } from '@ant-design/icons';
+import {
+  AccountBookOutlined,
+  AppstoreOutlined,
+  CalendarOutlined,
+  DatabaseOutlined,
+  HeartOutlined,
+  MedicineBoxOutlined,
+  SearchOutlined,
+  SettingOutlined,
+} from '@ant-design/icons';
 import { Link } from '@umijs/max';
 import { Input, Menu, type MenuProps } from 'antd';
 import React, { useEffect, useMemo, useState } from 'react';
@@ -28,6 +37,15 @@ type Props = {
   onNavigate: () => void;
 };
 
+const sectionIcons = new Map([
+  ['heart-pulse', HeartOutlined],
+  ['calendar-days', CalendarOutlined],
+  ['database', DatabaseOutlined],
+  ['stethoscope', MedicineBoxOutlined],
+  ['receipt', AccountBookOutlined],
+  ['settings', SettingOutlined],
+]);
+
 function NativeIcon({
   name,
   className,
@@ -35,6 +53,8 @@ function NativeIcon({
   name: string | null;
   className?: string;
 }) {
+  const LocalIcon = name && sectionIcons.get(name);
+  if (LocalIcon) return <LocalIcon className={className} aria-hidden />;
   if (name && /\p{Extended_Pictographic}/u.test(name))
     return (
       <span aria-hidden="true" className={className}>
@@ -108,9 +128,10 @@ export default function ApplicationNavigation({
     setOpenKeys((keys) => [...new Set([...keys, ...ancestors])]);
   }, [ancestorSignature, selectedKey]);
 
+  const flat = appName === 'rehab' && modules.length === 1 && !collapsed;
   const items = useMemo<NonNullable<MenuProps['items']>>(
     () =>
-      modules.map((module) => {
+      modules.flatMap<NonNullable<MenuProps['items']>[number]>((module) => {
         const renderNode = (
           node: NavigationNode,
           indentedParent = false,
@@ -169,16 +190,18 @@ export default function ApplicationNavigation({
             { type: 'group', key: node.key, label, children },
           ];
         };
+        const children = moduleNavigation(module).flatMap((node) =>
+          renderNode(node, false, flat ? 1 : 2),
+        );
+        if (flat) return children;
         return {
           key: moduleRoute(appName, module.name),
           label: <span data-module-name={module.name}>{module.title}</span>,
           icon: <AppstoreOutlined />,
-          children: moduleNavigation(module).flatMap((node) =>
-            renderNode(node),
-          ),
+          children,
         };
       }),
-    [modules, appName, collapsed, onNavigate],
+    [modules, appName, collapsed, onNavigate, flat],
   );
 
   const term = collapsed ? '' : query.trim().toLocaleLowerCase();
@@ -204,18 +227,30 @@ export default function ApplicationNavigation({
     : [];
 
   return (
-    <nav aria-label="业务导航">
+    <nav aria-label="业务导航" className={styles.navigation}>
       {!collapsed && (
         <div className={styles.search}>
           <Input
-            size="small"
             aria-label="搜索菜单"
-            placeholder="搜索菜单"
+            placeholder="搜索功能"
             allowClear
             prefix={<SearchOutlined />}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={(e) => {
+              if (e.nativeEvent.isComposing) return;
+              if (e.key === 'ArrowDown' || e.key === 'Enter') {
+                const first = e.currentTarget
+                  .closest('nav')
+                  ?.querySelector<HTMLAnchorElement>(
+                    'ul[aria-label="匹配的菜单"] a',
+                  );
+                if (first) {
+                  e.preventDefault();
+                  if (e.key === 'Enter' && matches.length === 1) first.click();
+                  else first.focus();
+                }
+              }
               if (e.key === 'Escape') setQuery('');
             }}
           />

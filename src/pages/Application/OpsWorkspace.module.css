@@ -1,7 +1,7 @@
 .directory {
   container: operations / inline-size;
   min-width: 0;
-  border-radius: 14px;
+  border-radius: 10px;
   overflow: hidden;
   box-shadow: 0 2px 8px rgb(25 55 64 / 4%);
 }
@@ -11,7 +11,7 @@
   flex-wrap: wrap;
   justify-content: space-between;
   gap: 12px;
-  padding: 18px 20px 12px;
+  padding: 12px 16px;
 }
 .title,
 .actions {
@@ -24,15 +24,15 @@
 }
 .title h2 {
   margin: 0;
-  font-size: 17px;
+  font-size: 16px;
   line-height: 1.5;
   color: var(--ant-color-text-heading, #182c36);
 }
 .icon {
   display: grid;
   place-items: center;
-  width: 36px;
-  height: 36px;
+  width: 32px;
+  height: 32px;
   flex: none;
   font-size: 18px;
   background: #e5f3ef;
@@ -40,19 +40,19 @@
   border-radius: 10px;
 }
 .filter {
-  padding: 2px 20px 12px;
+  padding: 0 16px 10px;
   max-width: 100%;
   overflow-x: auto;
 }
 .directory [class~="ant-pro-table-search"] {
   margin: 0;
-  padding: 14px 20px 0;
+  padding: 10px 16px 0;
   background: var(--ant-color-fill-quaternary, #f7f9fa);
   border-block: 1px solid var(--ant-color-border-secondary, #edf0f2);
   border-radius: 0;
 }
 .directory [class~="ant-pro-table-list-toolbar-container"] {
-  padding: 8px 18px;
+  padding: 6px 14px;
   min-height: 38px;
 }
 .directory [class~="ant-pagination"] {
@@ -92,6 +92,13 @@
   margin-bottom: 14px;
 }
 @container operations (max-width: 680px) {
+  .filter [class~="ant-segmented-group"] {
+    flex-wrap: wrap;
+    row-gap: 4px;
+  }
+  .filter [class~="ant-segmented-item-label"] {
+    padding-inline: 7px;
+  }
   .header {
     padding: 12px;
     gap: 8px;
@@ -254,6 +261,15 @@
   .detailTable [class~="ant-table-selection-column"].cell {
     grid-column: 1 / -1;
   }
+  .detailTable [class~="ant-table-row"] > td.cell[data-field="收费项目"],
+  .detailTable [class~="ant-table-row"] > td.cell[data-field="数量依据"] {
+    grid-column: 1 / -1;
+  }
+  .detailTable td.cell [class~="ant-form-item"],
+  .detailTable td.cell [class~="ant-input-number"] {
+    width: 100%;
+    min-width: 0;
+  }
 }
 
 .scope {
@@ -281,4 +297,42 @@
   margin: 0;
   font-weight: 500;
   overflow-wrap: anywhere;
+}
+.directory [class~="ant-pro-table-search"] [class~="ant-form-item"] {
+  margin-bottom: 10px;
+}
+.directory [class~="ant-pro-table-list-toolbar-container"]:empty {
+  display: none;
+}
+@container operations (min-width: 860px) {
+  .directory > [class~="ant-pro-card-body"]:has(> .filter) {
+    display: grid;
+    align-items: center;
+    grid-template-columns: auto 1fr;
+  }
+  .directory > [class~="ant-pro-card-body"]:has(> .filter) > .header {
+    display: contents;
+  }
+  .directory > [class~="ant-pro-card-body"]:has(> .filter) > .header .title {
+    grid-area: 1 / 1;
+    margin: 12px 16px;
+  }
+  .directory > [class~="ant-pro-card-body"]:has(> .filter) > .filter {
+    grid-area: 1 / 2;
+    padding: 0;
+    margin-right: 16px;
+  }
+  .directory > [class~="ant-pro-card-body"]:has(> .filter):has(.actions) {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+  .directory > [class~="ant-pro-card-body"]:has(> .filter) > .header .actions {
+    grid-area: 1 / 3;
+    margin-right: 16px;
+  }
+  .directory
+    > [class~="ant-pro-card-body"]:has(> .filter)
+    > [class~="ant-pro-table"] {
+    grid-column: 1 / -1;
+    min-width: 0;
+  }
 }

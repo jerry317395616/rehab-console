@@ -329,6 +329,41 @@ it.each([1440, 390])(
   },
 );
 
+it('recovers a team lookup failure without hiding validity or the mobile confirmation footer', async () => {
+  await page.viewport(390, 768);
+  const original = server.get.getMockImplementation();
+  let fail = true;
+  server.get.mockImplementation(async (...args) => {
+    if (args[1] === 'teams' && fail) throw new Error('temporary outage');
+    return original?.(...args);
+  });
+  await render(
+    <App style={{ height: '100dvh' }}>
+      <TreatmentDispatch />
+    </App>,
+  );
+  await page.getByRole('button', { name: /^分\s*派$/ }).click();
+  const form = page.getByRole('dialog', { name: '分派', exact: true });
+  await expect
+    .element(form.getByText('医嘱有效期 2026-12-02 至 2026-12-09'))
+    .toBeVisible();
+  await expect.element(form.getByText('无法查询治疗组')).toBeVisible();
+  fail = false;
+  await form.getByRole('button', { name: '重新查询治疗组' }).click();
+  await expect
+    .element(form.getByText('无法查询治疗组'))
+    .not.toBeInTheDocument();
+  await form.getByRole('combobox', { name: '治疗组' }).click();
+  await page.getByText('上肢治疗组').click();
+  const confirm = form.getByRole('button', { name: '确认变更' });
+  await expect.element(confirm).toBeDisabled();
+  expect(confirm.element().getBoundingClientRect().bottom).toBeLessThanOrEqual(
+    768,
+  );
+  expect(form.element().getBoundingClientRect().right).toBeLessThanOrEqual(391);
+  expect(server.post).not.toHaveBeenCalled();
+});
+
 it('compares staff before selection without booking or preselecting a person', async () => {
   await page.viewport(1280, 840);
   await render(

@@ -8,13 +8,16 @@ import {
   ProFormSelect,
   ProFormText,
   ProFormTextArea,
-  ProTable,
   StatisticCard,
 } from '@ant-design/pro-components';
-import { Alert, Button, ConfigProvider, Space, Spin, Typography } from 'antd';
+import { Alert, Button, ConfigProvider, Space, Spin } from 'antd';
 import { useEffect, useRef, useState } from 'react';
 import { DataSection, dataStyles } from '../DataWorkspace';
+import { ClinicalRows } from '../PatientIntake/ClinicalRows';
+import { PatientIdentity } from '../PatientIntake/PatientIdentity';
+import styles from './ChargeQueue.module.css';
 import { chargeReadError, chargeRetryNotice } from './chargeRetry';
+import type { ExecutionChargeRow } from './executionChargeService';
 import { errorMessage } from './feedback';
 import { get, post } from './service';
 
@@ -109,11 +112,13 @@ const effectText: Record<SettlementAction, string> = {
 export default function SettlementPanel({
   name,
   session,
+  source,
   onComplete,
   onReview,
 }: {
   name: string;
   session: string;
+  source?: Pick<ExecutionChargeRow, 'name' | 'patient_name' | 'therapy_type'>;
   onComplete: (message: string, action: SettlementAction) => void;
   onReview?: (session: string) => void;
 }) {
@@ -216,7 +221,7 @@ export default function SettlementPanel({
   return (
     <Space orientation="vertical" size="middle" style={{ width: '100%' }}>
       <DataSection title="款项与凭证" icon={<WalletOutlined />}>
-        <div className={dataStyles.amounts}>
+        <div className={`${dataStyles.amounts} ${styles.totals}`}>
           {[
             {
               label: invoice.docstatus ? '原应收金额' : '草稿金额',
@@ -241,6 +246,7 @@ export default function SettlementPanel({
             <StatisticCard
               key={label}
               size="small"
+              data-outstanding={label === '未收金额' && Number(amount) > 0}
               statistic={{
                 title: label,
                 value: amount,
@@ -251,6 +257,7 @@ export default function SettlementPanel({
           ))}
         </div>
         <ProDescriptions
+          size="small"
           column={{ xs: 1, sm: 2 }}
           dataSource={invoice}
           columns={[
@@ -285,6 +292,7 @@ export default function SettlementPanel({
           {detail.actions.map((action) => (
             <Button
               key={action}
+              danger={action === 'withdraw'}
               type={
                 action === 'submit' || action === 'receive'
                   ? 'primary'
@@ -312,60 +320,67 @@ export default function SettlementPanel({
           />
         )}
       </DataSection>
-      <ProTable<SettlementLine>
-        scroll={{ x: 540 }}
-        rowKey="name"
-        headerTitle="收费明细"
-        search={false}
-        options={false}
-        pagination={false}
-        dataSource={detail.items}
-        columns={[
+      <ClinicalRows
+        rowKey={(row) => row.name}
+        title="收费明细"
+        rows={detail.items}
+        fields={[
+          { title: '项目', value: (row) => row.item_name || row.item_code },
           {
-            title: '项目',
-            dataIndex: 'item_name',
-            render: (_, row) => row.item_name || row.item_code,
+            title: '数量',
+            numeric: true,
+            value: (row) => `${row.qty} ${row.uom}`,
           },
-          { title: '数量', dataIndex: 'qty' },
-          { title: '单位', dataIndex: 'uom' },
-          { title: '单价', dataIndex: 'rate' },
-          { title: '小计', dataIndex: 'amount' },
-          { title: '价格来源', dataIndex: 'price_reference' },
+          {
+            title: '单价',
+            numeric: true,
+            value: (row) => `${row.rate} ${invoice.currency}`,
+          },
+          {
+            title: '小计',
+            numeric: true,
+            value: (row) => (
+              <strong>
+                {row.amount} {invoice.currency}
+              </strong>
+            ),
+          },
+          { title: '价格来源', value: (row) => row.price_reference },
         ]}
       />
       {linked.length > 0 && (
-        <ProTable
-          rowKey="name"
-          headerTitle="关联凭证"
-          scroll={{ x: 540 }}
-          search={false}
-          options={false}
-          pagination={false}
-          dataSource={linked}
-          columns={[
-            { title: '凭证编号', dataIndex: 'name' },
-            { title: '类型', dataIndex: 'kind' },
-            { title: '入账日期', dataIndex: 'date' },
-            { title: '金额', dataIndex: 'amount' },
-            { title: '币种', dataIndex: 'currency' },
+        <ClinicalRows
+          rowKey={(row) => row.name}
+          title="关联凭证"
+          rows={linked}
+          fields={[
+            { title: '凭证编号', value: (row) => row.name },
+            { title: '类型', value: (row) => row.kind },
+            { title: '入账日期', value: (row) => row.date },
+            {
+              title: '金额',
+              numeric: true,
+              value: (row) => (
+                <strong>
+                  {row.amount} {row.currency}
+                </strong>
+              ),
+            },
           ]}
         />
       )}
       {detail.history.length > 0 && (
-        <ProTable
-          rowKey="id"
-          headerTitle="操作记录"
-          scroll={{ x: 620 }}
-          search={false}
-          options={false}
-          pagination={{ defaultPageSize: 5 }}
-          dataSource={detail.history}
-          columns={[
-            { title: '时间', dataIndex: 'at' },
-            { title: '操作人', dataIndex: 'actor' },
-            { title: '处理', render: (_, row) => actionText[row.action] },
-            { title: '原因', dataIndex: 'reason' },
-            { title: '单据', dataIndex: 'reference' },
+        <ClinicalRows
+          rowKey={(row) => row.id}
+          title="操作记录"
+          pageSize={5}
+          rows={detail.history}
+          fields={[
+            { title: '时间', value: (row) => row.at },
+            { title: '操作人', value: (row) => row.actor },
+            { title: '处理', value: (row) => actionText[row.action] },
+            { title: '原因', value: (row) => row.reason },
+            { title: '单据', value: (row) => row.reference },
           ]}
         />
       )}
@@ -517,6 +532,15 @@ export default function SettlementPanel({
             }
           }}
         >
+          {source?.name === session && (
+            <PatientIdentity
+              name={source.patient_name}
+              session={session}
+              spaced
+            >
+              <span>{source.therapy_type}</span>
+            </PatientIdentity>
+          )}
           <DataSection title="办理单据" icon={<WalletOutlined />}>
             <ProDescriptions
               column={{ xs: 1, sm: 2 }}
@@ -535,9 +559,12 @@ export default function SettlementPanel({
                 },
               ]}
             />
-            <Typography.Text type="secondary">
+            <p
+              className={styles.effect}
+              data-caution={['credit', 'refund', 'withdraw'].includes(selected)}
+            >
               {effectText[selected]}
-            </Typography.Text>
+            </p>
           </DataSection>
           {operationError && (
             <Alert type="error" showIcon title={operationError} />

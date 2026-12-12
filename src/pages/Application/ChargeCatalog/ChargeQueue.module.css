@@ -61,6 +61,34 @@
   color: var(--ant-color-warning-text);
   font-size: 13px;
 }
+.totals [data-outstanding="true"] {
+  background: #edf8f6;
+  color: #08786f;
+}
+.effect {
+  margin: 0;
+  padding: 8px 12px;
+  color: #31485a;
+  background: #f4f8fb;
+  border-radius: 6px;
+}
+.effect[data-caution="true"] {
+  background: #fff7e6;
+  color: #804708;
+}
+.line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.line > :last-child {
+  flex: none;
+}
+.line > strong {
+  font-size: 15px;
+  color: #1c3449;
+}
 .workspace [class~="ant-alert"] {
   flex: none;
   margin: 5px 12px;
@@ -70,6 +98,19 @@
   padding-block: 10px;
 }
 @media (max-width: 767px) {
+  .totals [class~="ant-pro-card-body"] {
+    padding: 8px 10px;
+  }
+  .totals [class~="ant-statistic"] {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 3px 8px;
+  }
+  .totals [class~="ant-statistic-content"] {
+    font-size: 18px;
+  }
   .tabs h1 {
     font-size: 16px;
     margin-right: 12px;
@@ -98,6 +139,6 @@
   }
   .workspace [class~="ant-table-cell"] button {
     min-height: 36px;
-    padding-inline: 3px;
+    padding-inline: 10px;
   }
 }

@@ -1,4 +1,4 @@
-import { AuditOutlined, PlusOutlined } from '@ant-design/icons';
+import { AuditOutlined, MoreOutlined, PlusOutlined } from '@ant-design/icons';
 import {
   type ActionType,
   ModalForm,
@@ -7,9 +7,18 @@ import {
   ProFormTextArea,
   ProTable,
 } from '@ant-design/pro-components';
-import { Alert, App, Button, Drawer, Form, Space } from 'antd';
+import {
+  Alert,
+  App,
+  Button,
+  Drawer,
+  Dropdown,
+  Form,
+  type MenuProps,
+  Space,
+} from 'antd';
 import React, { useEffect, useRef, useState } from 'react';
-import { OpsDirectory, OpsFilter } from '../OpsWorkspace';
+import { OpsDirectory, OpsFilter, OpsIdentity } from '../OpsWorkspace';
 import InspectionEditor from './InspectionEditor';
 import {
   deviceOptions,
@@ -35,6 +44,8 @@ export default function InspectionPlans({
   const action = useRef<ActionType>(undefined);
   const [form] = Form.useForm();
   const [options, setOptions] = useState<InspectionOptions>();
+  const [optionError, setOptionError] = useState<string>();
+  const [retry, setRetry] = useState(0);
   const [error, setError] = useState<string>();
   const [view, setView] = useState('all');
   const [editor, setEditor] = useState<PlanEditorState>();
@@ -46,17 +57,18 @@ export default function InspectionPlans({
   const { message } = App.useApp();
   useEffect(() => {
     let active = true;
+    setOptionError(undefined);
     inspectionApi<InspectionOptions>('get_options')
       .then((value) => {
         if (active) setOptions(value);
       })
       .catch((reason) => {
-        if (active) setError(errorMessage(reason));
+        if (active) setOptionError(errorMessage(reason));
       });
     return () => {
       active = false;
     };
-  }, []);
+  }, [retry]);
   const readable = new Set(options?.plan_fields || []);
   const changed = () => {
     action.current?.reload();
@@ -87,19 +99,20 @@ export default function InspectionPlans({
       title: '计划名称',
       dataIndex: 'plan_title',
       search: false,
-      width: 200,
+      width: 156,
       hideInTable: !readable.has('plan_title'),
       render: (_, row) => (
-        <Button type="link" onClick={() => openDetail(row.name)}>
-          {row.plan_title || row.name}
-        </Button>
+        <OpsIdentity
+          name={row.plan_title || row.name}
+          onOpen={() => openDetail(row.name)}
+        />
       ),
     },
     {
       title: '设备',
       dataIndex: 'device',
       valueType: 'select',
-      width: 170,
+      width: 124,
       search: device ? false : undefined,
       request: ({ keyWords }) => deviceOptions(keyWords || ''),
       fieldProps: { showSearch: true },
@@ -108,29 +121,22 @@ export default function InspectionPlans({
     {
       title: '所属机构',
       dataIndex: 'company',
-      width: 160,
+      width: 110,
       hideInTable: !readable.has('company'),
       search: !device && readable.has('company') ? undefined : false,
     },
     {
       title: '责任人',
       dataIndex: 'assigned_to',
-      width: 190,
+      width: 112,
       hideInTable: !readable.has('assigned_to'),
       search: false,
     },
     {
       title: '间隔（天）',
       dataIndex: 'interval_days',
-      width: 100,
+      width: 92,
       hideInTable: !readable.has('interval_days'),
-      search: false,
-    },
-    {
-      title: '下次应检',
-      dataIndex: 'next_due',
-      valueType: 'date',
-      width: 120,
       search: false,
     },
     {
@@ -144,18 +150,24 @@ export default function InspectionPlans({
         overdue: { text: '已逾期', status: 'Error' },
         unknown: { text: '需要核验', status: 'Warning' },
       },
+      render: (label, row) => (
+        <div>
+          {label}
+          {row.next_due && <div title="下次应检">{row.next_due}</div>}
+        </div>
+      ),
     },
     {
       title: '最近合格时间',
       dataIndex: 'last_passed_at',
       valueType: 'dateTime',
-      width: 180,
+      width: 112,
       search: false,
     },
     {
       title: '计划状态',
       dataIndex: 'status',
-      width: 100,
+      width: 86,
       search: false,
       hideInTable: !readable.has('status'),
       valueEnum: {
@@ -166,57 +178,71 @@ export default function InspectionPlans({
     {
       title: '操作',
       valueType: 'option',
-      width: 280,
-      render: (_, row) => (
-        <Space wrap>
-          <Button type="link" onClick={() => openDetail(row.name)}>
-            详情
-          </Button>
-          {!readOnly && row.can_inspect && (
-            <Button type="link" onClick={() => setInspecting(row.name)}>
-              执行巡检
+      width: 166,
+      fixed: 'right',
+      render: (_, row) => {
+        const manage = row.can_manage && row.status === 'Active';
+        const items: MenuProps['items'] = [];
+        if (!readOnly && options?.can_create_plans) {
+          items.push({
+            key: 'copy',
+            label: '复制新建',
+            onClick: () => setEditor({ mode: 'copy', name: row.name, device }),
+          });
+          if (manage)
+            items.push({
+              key: 'replace',
+              label: '调整版本',
+              onClick: () =>
+                setEditor({ mode: 'replace', name: row.name, device }),
+            });
+        }
+        if (!readOnly && manage)
+          items.push({
+            key: 'retire',
+            label: '停用',
+            danger: true,
+            onClick: () => {
+              form.resetFields();
+              setError(undefined);
+              setRetiring(row);
+            },
+          });
+        return (
+          <Space size={2} wrap>
+            <Button type="link" onClick={() => openDetail(row.name)}>
+              详情
             </Button>
-          )}
-          {!readOnly && options?.can_create_plans && (
-            <Button
-              type="link"
-              onClick={() =>
-                setEditor({ mode: 'copy', name: row.name, device })
-              }
-            >
-              复制新建
-            </Button>
-          )}
-          {!readOnly && row.can_manage && row.status === 'Active' && (
-            <>
-              {options?.can_create_plans && (
-                <Button
-                  type="link"
-                  onClick={() =>
-                    setEditor({ mode: 'replace', name: row.name, device })
-                  }
-                >
-                  调整版本
-                </Button>
-              )}
-              <Button
-                type="link"
-                onClick={() => {
-                  form.resetFields();
-                  setError(undefined);
-                  setRetiring(row);
-                }}
-              >
-                停用
+            {!readOnly && row.can_inspect && (
+              <Button type="link" onClick={() => setInspecting(row.name)}>
+                执行巡检
               </Button>
-            </>
-          )}
-        </Space>
-      ),
+            )}
+            {items.length > 0 && (
+              <Dropdown trigger={['click']} menu={{ items }}>
+                <Button
+                  type="text"
+                  icon={<MoreOutlined />}
+                  aria-label="更多计划操作"
+                />
+              </Dropdown>
+            )}
+          </Space>
+        );
+      },
     },
   ];
   return (
     <>
+      {optionError && (
+        <Alert
+          type="error"
+          showIcon
+          title="无法加载巡检权限和计划字段"
+          description={optionError}
+          action={<Button onClick={() => setRetry((v) => v + 1)}>重试</Button>}
+        />
+      )}
       {error && <Alert type="error" title={error} showIcon />}
 
       <OpsDirectory<Plan>
@@ -243,7 +269,8 @@ export default function InspectionPlans({
         columns={columns}
         params={{ device, view }}
         search={{ labelWidth: 'auto' }}
-        scroll={{ x: 'max-content' }}
+        tableLayout="fixed"
+        scroll={{ x: 1078 }}
         pagination={{ defaultPageSize: 20 }}
         request={async (params) => {
           try {

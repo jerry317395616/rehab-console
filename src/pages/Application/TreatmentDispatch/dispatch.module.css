@@ -289,8 +289,18 @@
 
 .detailSummary,
 .changeSummary {
-  border-radius: 12px;
+  border-radius: 8px;
   overflow-wrap: anywhere;
+}
+.changeSummary {
+  background: #f3f9f8;
+  border-inline-start: 3px solid #08786f;
+}
+.changeSummary [class~="ant-tag"],
+.availability [class~="ant-tag"] {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  max-width: 100%;
 }
 
 .detailSummary h3,
@@ -324,6 +334,7 @@
 }
 
 .therapist,
+.lookupError,
 .availability {
   grid-column: 1 / -1;
   min-width: 0;

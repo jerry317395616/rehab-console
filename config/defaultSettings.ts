@@ -7,7 +7,7 @@ const Settings: ProLayoutProps & {
   logo?: string;
 } = {
   navTheme: 'light',
-  colorPrimary: '#1677ff',
+  colorPrimary: '#08786f',
   layout: 'mix',
   contentWidth: 'Fluid',
   fixedHeader: false,

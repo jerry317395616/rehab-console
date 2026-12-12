@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { expect, it, vi } from 'vitest';
-import { page } from 'vitest/browser';
+import { page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-react';
 import ApplicationNavigation from './ApplicationNavigation';
 
@@ -71,7 +71,10 @@ it('搜索保留原菜单位置并只显示已提供的授权入口', async () =
   await expect
     .element(link)
     .toHaveAttribute('href', '/apps/rehab/Rehab/slots?node=slot-visit');
-  await link.click();
+  await userEvent.keyboard('{ArrowDown}');
+  await expect.element(link).toHaveFocus();
+  await field.click();
+  await userEvent.keyboard('{Enter}');
   expect(navigate).toHaveBeenCalledTimes(1);
   await expect.element(field).toHaveValue('');
 });

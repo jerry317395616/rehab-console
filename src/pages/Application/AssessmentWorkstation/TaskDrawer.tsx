@@ -1,9 +1,4 @@
-import {
-  AuditOutlined,
-  FormOutlined,
-  ProfileOutlined,
-  ReadOutlined,
-} from '@ant-design/icons';
+import { AuditOutlined, FormOutlined, ReadOutlined } from '@ant-design/icons';
 import {
   Alert,
   Button,
@@ -27,6 +22,7 @@ import {
   ClinicalTitle,
 } from '../PatientIntake/ClinicalSection';
 import styles from '../PatientIntake/clinical.module.css';
+import { PatientIdentity } from '../PatientIntake/PatientIdentity';
 import * as S from './service';
 
 function matchesTask(result: S.TaskResult, name: string, patient: string) {
@@ -298,23 +294,22 @@ function AssessmentForm({
   };
   return (
     <div className={styles.workspace}>
-      <ClinicalSection
-        title={identity.patient_name}
-        icon={<ProfileOutlined />}
+      <PatientIdentity
+        name={identity.patient_name}
+        patient={identity.name}
         extra={
           <Tag color={editable ? 'processing' : 'default'}>
             {S.statuses[task.status] || task.status}
           </Tag>
         }
       >
-        <Space wrap>
-          <span>患者编号 {identity.name}</span>
-          <span>
-            {identity.scope_label} {identity.episode?.name}
-          </span>
-          <Tag>{S.stages[task.stage] || task.stage}</Tag>
-        </Space>
-      </ClinicalSection>
+        <Tag>{S.stages[task.stage] || task.stage}</Tag>
+        <span>
+          {identity.scope_label} {identity.episode?.name}
+        </span>
+        <small>评估任务 {task.name}</small>
+        {task.due_date && <small>要求完成 {task.due_date}</small>}
+      </PatientIdentity>
       {error && <Alert showIcon type="error" title={error} />}
       {ruleError && <Alert showIcon type="error" title={ruleError} />}
       <Form layout="vertical" disabled={locked} className={styles.workspace}>
@@ -475,7 +470,23 @@ function AssessmentForm({
             {capabilities.can_submit && (
               <Popconfirm
                 title="提交并归档本次评估？"
-                description="提交后评分与结论将锁定。"
+                description={
+                  <div
+                    style={{
+                      maxWidth: 'min(320px,65vw)',
+                      overflowWrap: 'anywhere',
+                    }}
+                  >
+                    <strong>
+                      {identity.patient_name} · {identity.name}
+                    </strong>
+                    <div>
+                      {task.assessment_template} ·{' '}
+                      {S.stages[task.stage] || task.stage}
+                    </div>
+                    提交后评分与结论将锁定。
+                  </div>
+                }
                 okText="确认提交"
                 cancelText="继续填写"
                 onConfirm={() => save(true)}

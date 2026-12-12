@@ -1,12 +1,15 @@
 .workspace {
   --ink: #193a3c;
   --muted: #536c70;
-  --accent: #176f65;
+  --accent: #08786f;
   --rule: #dde7e6;
   --cols: 74px minmax(116px, 0.85fr) minmax(132px, 1.15fr) minmax(155px, 1.65fr)
     minmax(82px, 0.65fr) 106px;
   display: grid;
-  gap: 16px;
+  height: max(500px, calc(100dvh - 152px));
+  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
   min-width: 0;
   container: slotagenda / inline-size;
   color: var(--ink);
@@ -14,10 +17,28 @@
 .calendarCard,
 .board {
   min-width: 0;
+  min-height: 0;
   border: 1px solid var(--rule);
-  border-radius: 14px;
+  border-radius: 9px;
   box-shadow: 0 3px 12px rgb(29 61 58 / 4%);
   background: #fff;
+}
+.board > [class~="ant-pro-card-body"] {
+  display: flex;
+  flex-direction: column;
+  overflow: auto;
+  min-height: 0;
+  flex: 1;
+}
+.list {
+  overflow: auto;
+  flex: 1;
+  min-height: 130px;
+}
+.chips [class~="ant-tag"] {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 .calendarHeader,
 .boardHead,
@@ -33,7 +54,7 @@
 .calendarHeader {
   justify-content: space-between;
   gap: 12px;
-  padding: 17px 22px 12px;
+  padding: 9px 16px;
 }
 .periodTitle {
   gap: 11px;
@@ -78,7 +99,7 @@
   display: grid;
   grid-template-columns: repeat(7, minmax(0, 1fr));
   gap: 7px;
-  padding: 0 22px 17px;
+  padding: 0 16px 10px;
 }
 .day {
   display: flex;
@@ -87,8 +108,8 @@
   justify-content: center;
   gap: 12px;
   min-width: 0;
-  min-height: 48px;
-  border-radius: 8px;
+  min-height: 38px;
+  border-radius: 6px;
   border: 1px solid #e2eae8;
   background: #f7faf9;
   color: var(--muted);
@@ -139,7 +160,7 @@
   outline-offset: 2px;
 }
 .boardHead {
-  padding: 16px 22px;
+  padding: 9px 16px;
   flex-wrap: wrap;
   gap: 10px;
   justify-content: space-between;
@@ -199,7 +220,7 @@
 .entry {
   margin: 0;
   list-style: none;
-  padding-block: 13px;
+  padding-block: 10px;
   border-bottom: 1px solid #e9efee;
   color: var(--ink);
 }
@@ -234,7 +255,12 @@
   color: var(--accent);
 }
 .dateStamp[data-continuation="true"] {
-  visibility: hidden;
+  font-weight: 400;
+  color: var(--muted);
+}
+.dateStamp:where([data-continuation="true"]) strong {
+  font-size: 14px;
+  font-weight: 500;
 }
 .timeCell {
   display: flex;
@@ -325,7 +351,9 @@
   white-space: nowrap;
 }
 .pagination {
-  padding: 12px 20px;
+  flex: none;
+  padding: 8px 12px;
+  border-top: 1px solid var(--rule);
   display: flex;
   justify-content: flex-end;
 }
@@ -377,7 +405,7 @@
   .boardHead {
     display: grid;
     justify-content: stretch;
-    gap: 12px;
+    gap: 8px;
   }
   .tools {
     gap: 6px;
@@ -423,7 +451,7 @@
 }
 @container slotagenda (max-width: 520px) {
   .calendarHeader {
-    padding: 12px 10px;
+    padding: 9px 10px;
     gap: 4px;
   }
   .calendarIcon {
@@ -444,7 +472,7 @@
   }
   .week {
     gap: 3px;
-    padding: 0 10px 12px;
+    padding: 0 10px 8px;
   }
   .day {
     flex-direction: column;
@@ -465,7 +493,7 @@
     right: 4px;
   }
   .boardHead {
-    padding: 12px;
+    padding: 8px 10px;
   }
   .tools {
     display: grid;
@@ -498,9 +526,6 @@
   }
   .dateStamp span {
     font-size: 11px;
-  }
-  .dateStamp[data-continuation="true"] {
-    visibility: visible;
   }
   .timeCell {
     flex-direction: row;

@@ -18,6 +18,7 @@ import {
   Spin,
 } from 'antd';
 import { useEffect, useRef, useState } from 'react';
+import panel from '../QueueWorkspace.module.css';
 import DirectoryFilters, { type DirectoryQuery } from './DirectoryFilters';
 import styles from './directory.module.css';
 import Generation from './Generation';
@@ -222,7 +223,7 @@ export default function RosterPlans({ links = {} }: { links?: RosterLinks }) {
       )}
       <div className={styles.layout}>
         <ProCard
-          className={styles.directory}
+          className={`${styles.directory} ${panel.workspacePanel}`}
           variant="outlined"
           styles={{ body: { padding: 0 } }}
         >
@@ -242,6 +243,7 @@ export default function RosterPlans({ links = {} }: { links?: RosterLinks }) {
             loading={pending}
             showHeader={false}
             tableLayout="fixed"
+            scroll={{ y: '100%' }}
             size="small"
             dataSource={directory.data}
             columns={[
@@ -292,7 +294,7 @@ export default function RosterPlans({ links = {} }: { links?: RosterLinks }) {
             }}
           />
         </ProCard>
-        <div className={styles.detailPanel}>
+        <div className={styles.detailPanel} key={plan?.name}>
           {pending ? (
             <ProCard>
               <Skeleton active paragraph={{ rows: 8 }} />

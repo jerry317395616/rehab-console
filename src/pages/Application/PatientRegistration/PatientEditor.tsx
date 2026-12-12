@@ -16,17 +16,18 @@ import {
   Grid,
   Space,
   Steps,
-  Table,
 } from 'antd';
 import { useRef, useState } from 'react';
 import { errorMessage } from '../ChargeCatalog/feedback';
+import { ClinicalRows } from '../PatientIntake/ClinicalRows';
 import {
   ClinicalFormGroup,
   ClinicalPreview,
   ClinicalTitle,
 } from '../PatientIntake/ClinicalSection';
 import ui from '../PatientIntake/intake.module.css';
-import { columns, labels } from './fields';
+import { PatientIdentity } from '../PatientIntake/PatientIdentity';
+import { labels } from './fields';
 import * as S from './service';
 
 export type RegistrationEditContext = Awaited<ReturnType<typeof S.editContext>>;
@@ -183,7 +184,7 @@ export default function PatientEditor({
       onFinish={check}
       drawerProps={{
         destroyOnHidden: true,
-        maskClosable: !busy,
+        mask: { closable: !busy },
         closable: !busy,
       }}
       submitter={{
@@ -229,10 +230,11 @@ export default function PatientEditor({
           items={[{ title: '填写患者资料' }, { title: '查重与核对' }]}
         />
         {editing && (
-          <div className={ui.subject}>
-            <strong>{editing.patient_name}</strong>
-            <small>患者编号 {editing.name}</small>
-          </div>
+          <PatientIdentity
+            name={editing.patient_name}
+            patient={editing.name}
+            spaced
+          />
         )}
         <Alert
           type="info"
@@ -393,21 +395,18 @@ export default function PatientEditor({
                 <Alert type="warning" showIcon title={preview.billing_notice} />
               )}
               {!!preview.candidates.length && (
-                <Table
-                  size="small"
-                  rowKey="name"
-                  pagination={false}
-                  scroll={{ x: 600 }}
-                  dataSource={preview.candidates}
-                  columns={[
-                    { title: '患者编号', dataIndex: 'name' },
-                    { title: '姓名', dataIndex: 'patient_name' },
-                    { title: '匹配原因', dataIndex: 'match' },
-                    { title: '电话', dataIndex: 'mobile' },
+                <ClinicalRows
+                  rowKey={(r) => r.name}
+                  rows={preview.candidates}
+                  fields={[
+                    { title: '患者编号', value: (r) => r.name },
+                    { title: '姓名', value: (r) => r.patient_name },
+                    { title: '匹配原因', value: (r) => r.match },
+                    { title: '电话', value: (r) => r.mobile },
                     {
                       title: '核实',
-                      render: (_, r) => (
-                        <Space>
+                      value: (r) => (
+                        <Space wrap>
                           {onViewPatient && (
                             <Button
                               type="link"
@@ -437,13 +436,17 @@ export default function PatientEditor({
                   ]}
                 />
               )}
-              <Table
-                size="small"
-                rowKey="field"
-                dataSource={preview.changes}
-                columns={columns}
-                pagination={false}
-                scroll={{ x: 500 }}
+              <ClinicalRows
+                rowKey={(r) => r.field}
+                rows={preview.changes}
+                fields={[
+                  { title: '属性', value: (r) => r.label || labels[r.field] },
+                  { title: '原值', value: (r) => r.before || '—' },
+                  {
+                    title: '新值',
+                    value: (r) => <strong>{r.after || '—'}</strong>,
+                  },
+                ]}
               />
               {preview.has_possible_duplicates && !preview.blocked && (
                 <Checkbox

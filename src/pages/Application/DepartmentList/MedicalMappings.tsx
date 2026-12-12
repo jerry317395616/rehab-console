@@ -93,7 +93,10 @@ export default function MedicalMappings({
       <Tabs
         aria-label="对应关系状态"
         activeKey={status}
-        onChange={setStatus}
+        onChange={(key) => {
+          setStatus(key);
+          action.current?.setPageInfo?.({ current: 1 });
+        }}
         items={[
           { key: 'all', label: '全部关系' },
           { key: '0', label: '启用中' },
@@ -111,9 +114,11 @@ export default function MedicalMappings({
         actionRef={action}
         rowKey="name"
         search={false}
+        size={screens.md ? 'middle' : 'small'}
+        cardProps={screens.md ? undefined : false}
         options={{ reload: true, density: false, setting: false }}
         scroll={screens.md ? { x: 550 } : undefined}
-        pagination={{ defaultPageSize: 10 }}
+        pagination={{ defaultPageSize: 10, simple: !screens.md }}
         request={async ({ current, pageSize, disabled }) => {
           const result = await get<MappingResult>(
             'department_mapping',
@@ -146,7 +151,7 @@ export default function MedicalMappings({
           {
             title: '状态',
             dataIndex: 'disabled',
-            width: 85,
+            width: screens.md ? 85 : 62,
             valueEnum: {
               0: { text: '启用', status: 'Success' },
               1: { text: '停用', status: 'Default' },
@@ -162,11 +167,12 @@ export default function MedicalMappings({
           {
             title: '操作',
             valueType: 'option',
-            width: 90,
+            width: screens.md ? 90 : 62,
             render: (_, row) =>
               row.can_edit && (
                 <Button
                   type="link"
+                  size="small"
                   disabled={saving || Boolean(row.disabled && !row.can_enable)}
                   onClick={() =>
                     modal.confirm({

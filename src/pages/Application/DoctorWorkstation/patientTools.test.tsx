@@ -269,8 +269,20 @@ it('keeps both clinical tools on the selected visit and protects an unsaved cour
   await page.getByRole('button', { name: '进入本次就诊' }).click();
   await expect.element(page.getByText(/完成接诊需要门诊接诊/)).toBeVisible();
   await page.getByRole('button', { name: '疗程与治疗计划' }).click();
+  const identity = page
+    .getByRole('dialog', { name: /疗程与治疗计划/ })
+    .getByRole('region', { name: '患者核对' });
+  await expect.element(identity.getByText('患者编号 P17')).toBeVisible();
+  await expect.element(identity.getByText('本次就诊 V42')).toBeVisible();
   await expect.element(page.getByText(/还缺少读取、新建权限/)).toBeVisible();
   await page.getByRole('button', { name: '建立疗程' }).click();
+  await expect
+    .element(
+      page
+        .getByRole('region', { name: '疗程办理核对' })
+        .getByText('本次就诊 V42', { exact: true }),
+    )
+    .toBeVisible();
   await page.getByLabelText('疗程名称').fill('尚未保存的疗程');
   await page
     .getByRole('dialog', { name: /疗程与治疗计划/ })

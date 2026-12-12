@@ -42,15 +42,19 @@ import {
 } from 'antd';
 import { useEffect, useRef, useState } from 'react';
 import { errorMessage } from '../ChargeCatalog/feedback';
+import { ClinicalRows } from '../PatientIntake/ClinicalRows';
 import {
   ClinicalFormGroup,
   ClinicalPreview,
   ClinicalTitle,
 } from '../PatientIntake/ClinicalSection';
-import styles from '../PatientIntake/clinical.module.css';
 import DirectorySearch from '../PatientIntake/DirectorySearch';
 import IntakePanel from '../PatientIntake/IntakePanel';
 import ui from '../PatientIntake/intake.module.css';
+import {
+  PatientIdentity,
+  VisitIdentity,
+} from '../PatientIntake/PatientIdentity';
 import * as S from './service';
 import VisitIntake from './VisitIntake';
 
@@ -832,7 +836,7 @@ export default function PatientVisits({
         drawerProps={{
           destroyOnHidden: true,
           closable: !busy,
-          maskClosable: !busy,
+          mask: { closable: !busy },
         }}
         onFinish={check}
         onValuesChange={(changed) => {
@@ -901,13 +905,15 @@ export default function PatientVisits({
               { title: '核对保存' },
             ]}
           />
-          <div className={ui.subject}>
-            <strong>{editing?.patient_name || intakePatient?.label}</strong>
-            <small>患者编号 {editing?.patient || intakePatient?.value}</small>
-            <Tag>门诊</Tag>
+          <PatientIdentity
+            name={editing?.patient_name || intakePatient?.label}
+            patient={editing?.patient || intakePatient?.value}
+            kind="outpatient"
+            visit={editing?.name}
+            spaced
+          >
             {!editing && <small>保存为接诊草稿</small>}
-            {editing && <small>就诊号 {editing.name}</small>}
-          </div>
+          </PatientIdentity>
         </Col>
         {enabled('patient') && (
           <ProFormSelect
@@ -1090,17 +1096,15 @@ export default function PatientVisits({
                   title={preview.notice}
                 />
                 {!!preview.candidates?.length && (
-                  <Table<S.Row>
-                    rowKey="key"
-                    size="small"
-                    scroll={{ x: 500 }}
-                    dataSource={preview.candidates}
-                    columns={[
-                      { title: '已有就诊', dataIndex: 'name' },
-                      { title: '时间', dataIndex: 'date' },
+                  <ClinicalRows
+                    rowKey={(r) => r.key}
+                    rows={preview.candidates}
+                    fields={[
+                      { title: '已有就诊', value: (r) => r.name },
+                      { title: '时间', value: (r) => r.date },
                       {
                         title: '操作',
-                        render: (_, r) => (
+                        value: (r) => (
                           <Button
                             type="link"
                             size={screens.md ? 'small' : 'middle'}
@@ -1111,16 +1115,19 @@ export default function PatientVisits({
                         ),
                       },
                     ]}
-                    pagination={false}
                   />
                 )}
-                <Table
-                  rowKey="field"
-                  size="small"
-                  scroll={{ x: 500 }}
-                  dataSource={preview.changes}
-                  columns={changeColumns}
-                  pagination={false}
+                <ClinicalRows
+                  rowKey={(r) => r.field}
+                  rows={preview.changes || []}
+                  fields={[
+                    { title: '属性', value: (r) => r.label || labels[r.field] },
+                    { title: '原值', value: (r) => r.before || '—' },
+                    {
+                      title: '新值',
+                      value: (r) => <strong>{r.after || '—'}</strong>,
+                    },
+                  ]}
                 />
                 {preview.has_possible_duplicates && (
                   <Checkbox
@@ -1157,14 +1164,14 @@ export default function PatientVisits({
       >
         {selected && (
           <>
-            <Space wrap>
-              <Typography.Text strong>
-                {selected.row.patient_name}
-              </Typography.Text>
-              <span>患者编号 {selected.row.patient}</span>
-              <Tag>就诊号 {selected.row.name}</Tag>
-              <Tag>{S.states[selected.row.status] || selected.row.status}</Tag>
-            </Space>
+            <VisitIdentity
+              row={selected.row}
+              extra={
+                <Tag>
+                  {S.states[selected.row.status] || selected.row.status}
+                </Tag>
+              }
+            />
             <Tabs
               activeKey={tab}
               onChange={setTab}
@@ -1314,7 +1321,7 @@ export default function PatientVisits({
         }}
         modalProps={{
           destroyOnHidden: true,
-          maskClosable: !busy,
+          mask: { closable: !busy },
           closable: !busy,
         }}
         submitter={{
@@ -1346,11 +1353,12 @@ export default function PatientVisits({
         onValuesChange={() => setActionPreview(undefined)}
       >
         {action && (
-          <div className={styles.formContext}>
-            <strong>{action.row.patient_name}</strong>
-            <span>患者编号 {action.row.patient}</span>
-            <span>就诊号 {action.row.name}</span>
-          </div>
+          <VisitIdentity row={action.row} spaced>
+            <span>{action.row.department}</span>
+            <span>
+              {action.row.date} {action.row.time}
+            </span>
+          </VisitIdentity>
         )}
         <ProFormTextArea
           name="reason"

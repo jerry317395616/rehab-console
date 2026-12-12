@@ -90,6 +90,17 @@ it('keeps the day, keyword and task phase together, and opens the selected task 
   const drawer = page.getByRole('dialog');
   await expect.element(drawer.getByText('VISIT-1')).toBeVisible();
   await drawer.getByRole('button', { name: '登记到诊' }).click();
+  const context = drawer.getByRole('region', { name: '患者核对' });
+  await expect.element(context.getByText('本次就诊 VISIT-1')).toBeVisible();
+  await expect.element(context.getByText('任务 TASK-1')).toBeVisible();
+  await expect.element(context.getByText('康复医嘱 ORDER-1')).toBeVisible();
+  expect(context.element().textContent).not.toContain('P-1');
+  await expect
+    .element(drawer.getByLabelText('现场核对的患者编号'))
+    .toHaveValue('');
+  await expect
+    .element(drawer.getByLabelText('现场核对的患者姓名'))
+    .toHaveValue('');
   await expect
     .element(drawer.getByLabelText('现场核对的患者编号'))
     .toBeVisible();

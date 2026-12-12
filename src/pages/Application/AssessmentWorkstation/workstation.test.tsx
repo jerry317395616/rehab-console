@@ -191,6 +191,9 @@ it('opens an assigned task, saves zero as an answer and submits the refreshed ve
     .fill('2026-11-21T08:00');
   await page.getByLabelText('评估结论', { exact: true }).fill('已完成观察');
   await page.getByRole('button', { name: '提交评估' }).click();
+  const archive = page.getByRole('tooltip');
+  await expect.element(archive.getByText('用例患者 · P-01')).toBeVisible();
+  await expect.element(archive.getByText('活动量表 · 初评')).toBeVisible();
   await page.getByRole('button', { name: '确认提交' }).click();
   await expect.element(page.getByText('评估已提交')).toBeVisible();
   expect(mutations).toHaveLength(2);

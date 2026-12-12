@@ -96,7 +96,7 @@ export default function CreateUserDrawer({
     <>
       <Button
         type="primary"
-        icon={<PlusOutlined />}
+        icon={<PlusOutlined aria-hidden />}
         loading={loading}
         onClick={openForm}
       >
@@ -121,6 +121,7 @@ export default function CreateUserDrawer({
           else if (!savingRef.current) close();
         }}
         drawerProps={{
+          rootClassName: styles.editor,
           placement: 'right',
           destroyOnHidden: true,
           closable: !saving,

@@ -18,6 +18,7 @@ import {
 } from '../PatientIntake/ClinicalSection';
 import styles from '../PatientIntake/clinical.module.css';
 import ui from '../PatientIntake/intake.module.css';
+import { PatientIdentity } from '../PatientIntake/PatientIdentity';
 import PatientEditor from '../PatientRegistration/PatientEditor';
 import * as P from '../PatientRegistration/service';
 import * as S from './service';
@@ -264,26 +265,28 @@ export default function VisitIntake({
             </ClinicalSection>
           ) : (
             <>
-              <div className={ui.subject}>
-                <Typography.Text strong>{selected.label}</Typography.Text>
-                {selected.label !== selected.value && (
-                  <Typography.Text>患者编号 {selected.value}</Typography.Text>
-                )}
-                {!fixedPatient && (
-                  <Button
-                    type="link"
-                    onClick={() => {
-                      generation.current++;
-                      setSelected(undefined);
-                      setCurrentVisits(undefined);
-                      setLoading(false);
-                      setError('');
-                    }}
-                  >
-                    更换患者
-                  </Button>
-                )}
-              </div>
+              <PatientIdentity
+                name={
+                  selected.label === selected.value ? undefined : selected.label
+                }
+                patient={selected.value}
+                extra={
+                  !fixedPatient && (
+                    <Button
+                      type="link"
+                      onClick={() => {
+                        generation.current++;
+                        setSelected(undefined);
+                        setCurrentVisits(undefined);
+                        setLoading(false);
+                        setError('');
+                      }}
+                    >
+                      更换患者
+                    </Button>
+                  )
+                }
+              />
               {loading && (
                 <Typography.Text>
                   正在查询该患者当日的进行中门诊…
@@ -298,7 +301,8 @@ export default function VisitIntake({
                         rowKey="key"
                         size="small"
                         dataSource={currentVisits.data}
-                        scroll={{ x: 540 }}
+                        showHeader={screens.md}
+                        tableLayout="fixed"
                         pagination={{
                           current: currentVisits.current,
                           pageSize: 10,
@@ -306,24 +310,50 @@ export default function VisitIntake({
                           showSizeChanger: false,
                           onChange: (current) => choose(selected, current),
                         }}
-                        columns={[
-                          { title: '时间', dataIndex: 'time' },
-                          { title: '机构', dataIndex: 'company' },
-                          { title: '科室', dataIndex: 'department' },
-                          { title: '接诊医生', dataIndex: 'practitioner_name' },
-                          { title: '就诊编号', dataIndex: 'name' },
-                          {
-                            title: '操作',
-                            render: (_, r) => (
-                              <Button
-                                type="link"
-                                onClick={() => onContinue(r.key)}
-                              >
-                                继续本次就诊
-                              </Button>
-                            ),
-                          },
-                        ]}
+                        columns={
+                          !screens.md
+                            ? [
+                                {
+                                  title: '当日就诊',
+                                  render: (_, r) => (
+                                    <div className={styles.rowIdentity}>
+                                      <strong>
+                                        {r.time} · {r.department || '—'}
+                                      </strong>
+                                      <span>
+                                        {r.company} ·{' '}
+                                        {r.practitioner_name || '—'}
+                                      </span>
+                                      <small>就诊编号 {r.name}</small>
+                                      <Button onClick={() => onContinue(r.key)}>
+                                        继续本次就诊
+                                      </Button>
+                                    </div>
+                                  ),
+                                },
+                              ]
+                            : [
+                                { title: '时间', dataIndex: 'time' },
+                                { title: '机构', dataIndex: 'company' },
+                                { title: '科室', dataIndex: 'department' },
+                                {
+                                  title: '接诊医生',
+                                  dataIndex: 'practitioner_name',
+                                },
+                                { title: '就诊编号', dataIndex: 'name' },
+                                {
+                                  title: '操作',
+                                  render: (_, r) => (
+                                    <Button
+                                      type="link"
+                                      onClick={() => onContinue(r.key)}
+                                    >
+                                      继续本次就诊
+                                    </Button>
+                                  ),
+                                },
+                              ]
+                        }
                       />
                     </>
                   )}

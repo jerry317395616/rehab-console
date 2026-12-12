@@ -5,7 +5,7 @@
   display: grid;
   grid-template-columns: minmax(196px, 245px) minmax(0, 1fr);
   align-items: start;
-  gap: 18px;
+  gap: 12px;
   color: var(--directory-ink);
 }
 .panel,
@@ -13,7 +13,7 @@
   min-width: 0;
   overflow: hidden;
   border: 1px solid var(--directory-line);
-  border-radius: 14px;
+  border-radius: 9px;
   box-shadow: 0 3px 14px rgb(31 61 68 / 4%);
 }
 .panel > [class~="ant-pro-card-body"],
@@ -21,7 +21,7 @@
   padding: 0;
 }
 .navigation {
-  padding: 18px 12px;
+  padding: 14px 12px;
 }
 .navHeading,
 .heading,
@@ -95,7 +95,7 @@
   align-items: center;
   flex-wrap: wrap;
   gap: 14px;
-  padding: 19px 22px;
+  padding: 12px 16px;
   border-bottom: 1px solid var(--directory-line);
   background: linear-gradient(100deg, rgb(50 140 118 / 7%), transparent 85%);
 }
@@ -111,10 +111,10 @@
   border-radius: 9px;
 }
 .scopeIcon {
-  width: 43px;
-  height: 43px;
-  font-size: 22px;
-  background: #216e62;
+  width: 34px;
+  height: 34px;
+  font-size: 19px;
+  background: #08786f;
   color: #fff;
 }
 .titleBlock {
@@ -149,7 +149,7 @@
 }
 .titleBlock h2 {
   font-weight: 650;
-  font-size: 21px;
+  font-size: 17px;
   margin: 0;
   line-height: 1.4;
 }
@@ -166,9 +166,10 @@
   flex-wrap: wrap;
 }
 .filters {
-  padding: 16px 22px;
+  padding: 10px 16px;
 }
 .search {
+  min-width: 0;
   flex: 1 1 180px;
   max-width: 360px;
 }
@@ -177,6 +178,15 @@
 }
 .table {
   padding: 0 16px 4px;
+}
+.table [class~="ant-table-thead"] > tr > th {
+  background: #f3f7fb;
+  color: #20334a;
+  white-space: nowrap;
+}
+.editor [class~="ant-drawer-title"],
+.editor [class~="ant-descriptions-item-content"] {
+  overflow-wrap: anywhere;
 }
 .identity {
   gap: 9px;
@@ -276,6 +286,27 @@
   }
 }
 @media (max-width: 540px) {
+  .editor [class~="ant-drawer-body"] {
+    padding: 12px;
+  }
+  .header,
+  .filters {
+    padding: 10px 12px;
+    gap: 6px;
+  }
+  .search {
+    flex-basis: 100%;
+  }
+  .typeFilter {
+    min-width: 0;
+    flex: 1 1 100px;
+  }
+  .filters [class~="ant-segmented-item-label"] {
+    padding-inline: 6px;
+  }
+  .table [class~="ant-table-cell"] {
+    padding-block: 10px;
+  }
   .editorFields {
     grid-template-columns: minmax(0, 1fr);
   }

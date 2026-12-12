@@ -9,10 +9,12 @@ import {
   ProFormSwitch,
   ProFormTextArea,
 } from '@ant-design/pro-components';
-import { Alert, App, Button, Form } from 'antd';
+import { Alert, App, Button, Form, Grid } from 'antd';
 import dayjs from 'dayjs';
 import React, { useEffect, useRef, useState } from 'react';
 import { DataSection, dataStyles } from '../DataWorkspace';
+import { responsiveColumns } from '../OpsWorkspace';
+import opsStyles from '../OpsWorkspace.module.css';
 import EffectiveEndDate from './EffectiveEndDate';
 import { errorMessage } from './feedback';
 import {
@@ -36,6 +38,7 @@ export default function SchemeEditor({
   onSaved: () => void;
 }) {
   const [form] = Form.useForm();
+  const compact = !Grid.useBreakpoint().md;
   const { modal, message } = App.useApp();
   const [context, setContext] = useState<{
     scheme: Scheme;
@@ -398,7 +401,7 @@ export default function SchemeEditor({
           fieldProps={{ maxLength: 2000 }}
         />
       </DataSection>
-      <div ref={linesPanel}>
+      <div ref={linesPanel} className={opsStyles.detailTable}>
         <DataSection
           title="关联收费项目"
           icon={<AccountBookOutlined />}
@@ -410,11 +413,11 @@ export default function SchemeEditor({
             onChange={updateRows}
             onValuesChange={updateRows}
             editableFormRef={tableForm}
-            columns={columns}
+            columns={responsiveColumns<ChargeLine>(columns, compact)}
             search={false}
             options={false}
             pagination={false}
-            scroll={{ x: 950 }}
+            scroll={compact ? undefined : { x: 950 }}
             maxLength={100}
             toolBarRender={() =>
               canEdit && !published

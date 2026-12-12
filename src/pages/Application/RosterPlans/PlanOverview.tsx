@@ -145,6 +145,7 @@ export default function PlanOverview({
       <div className={styles.summaryHead}>
         <Button
           type="text"
+          aria-label="计划列表"
           className={styles.back}
           icon={<ArrowLeftOutlined />}
           onClick={onBack}

@@ -61,6 +61,7 @@ import TreatmentBooking from './TreatmentBooking';
 import TreatmentDispatch from './TreatmentDispatch';
 import TreatmentResources from './TreatmentResources';
 import UserList from './UserList';
+import useDirectoryViewport from './useDirectoryViewport';
 import WorkstationSummary from './WorkstationSummary';
 
 const AssessmentWorkstation = React.lazy(
@@ -230,6 +231,10 @@ function Application({ appName, user }: { appName: string; user: RehabUser }) {
     !failure &&
     !deniedModule &&
     !deniedItem;
+  const directory = useDirectoryViewport(
+    !fullHeight && !!selectedItem && !loading && !failure,
+    itemId,
+  );
   return (
     <ProLayout
       {...defaultSettings}
@@ -238,7 +243,7 @@ function Application({ appName, user }: { appName: string; user: RehabUser }) {
       logo={safeApplicationPath(data?.app.logo) || rehabLogo}
       layout="mix"
       splitMenus={false}
-      siderWidth={232}
+      siderWidth={216}
       menu={{ locale: false, defaultOpenAll: false }}
       menuRender={data?.modules.length ? undefined : false}
       location={{ pathname: localRoute(location.pathname) }}
@@ -304,7 +309,11 @@ function Application({ appName, user }: { appName: string; user: RehabUser }) {
       style={{ minHeight: '100vh' }}
     >
       <PageContainer
-        className={fullHeight ? navigationStyles.queuePage : undefined}
+        className={
+          fullHeight
+            ? navigationStyles.queuePage
+            : navigationStyles.directoryPage
+        }
         pageHeaderRender={fullHeight ? false : undefined}
         title={<h1 style={{ margin: 0, font: 'inherit' }}>{pageTitle}</h1>}
         subTitle={
@@ -321,279 +330,289 @@ function Application({ appName, user }: { appName: string; user: RehabUser }) {
           loading ? { spinning: true, description: '正在读取应用模块' } : false
         }
       >
-        {!loading &&
-          (failure || deniedModule || deniedItem ? (
-            <Result
-              status={failure || '403'}
-              title={
-                failure === '500'
-                  ? '暂时无法读取应用模块'
-                  : deniedModule
-                    ? '当前账号无法访问该模块'
-                    : deniedItem
-                      ? '当前账号无法访问该菜单'
-                      : '当前账号无法访问该应用'
-              }
-              subTitle={
-                failure === '500'
-                  ? '请检查网络后重试。'
-                  : '请联系管理员核对授权。'
-              }
-              extra={
-                failure === '500' ? (
-                  <Button
-                    type="primary"
-                    onClick={() => setAttempt((value) => value + 1)}
-                  >
-                    重试
-                  </Button>
-                ) : (
-                  back
-                )
-              }
-            />
-          ) : personnelView ? (
-            <React.Suspense fallback={<Spin />}>
-              <Personnel
-                key={selectedItem?.id}
-                initialView={personnelView}
-                projectRoute={routeFor('Rehab Staff Project Scope')}
-                teamRoute={routeFor('Rehab Therapy Team')}
-                renderDirectory={(source, keyword, actions) => {
-                  if (source === 'user')
+        <div
+          ref={directory}
+          className={
+            fullHeight ? navigationStyles.transparent : navigationStyles.content
+          }
+        >
+          {!loading &&
+            (failure || deniedModule || deniedItem ? (
+              <Result
+                status={failure || '403'}
+                title={
+                  failure === '500'
+                    ? '暂时无法读取应用模块'
+                    : deniedModule
+                      ? '当前账号无法访问该模块'
+                      : deniedItem
+                        ? '当前账号无法访问该菜单'
+                        : '当前账号无法访问该应用'
+                }
+                subTitle={
+                  failure === '500'
+                    ? '请检查网络后重试。'
+                    : '请联系管理员核对授权。'
+                }
+                extra={
+                  failure === '500' ? (
+                    <Button
+                      type="primary"
+                      onClick={() => setAttempt((value) => value + 1)}
+                    >
+                      重试
+                    </Button>
+                  ) : (
+                    back
+                  )
+                }
+              />
+            ) : personnelView ? (
+              <React.Suspense fallback={<Spin />}>
+                <Personnel
+                  key={selectedItem?.id}
+                  initialView={personnelView}
+                  projectRoute={routeFor('Rehab Staff Project Scope')}
+                  teamRoute={routeFor('Rehab Therapy Team')}
+                  renderDirectory={(source, keyword, actions) => {
+                    if (source === 'user')
+                      return (
+                        <UserList
+                          initialKeyword={keyword}
+                          personnelActions={actions}
+                        />
+                      );
+                    if (source === 'employee')
+                      return (
+                        <EmployeeList
+                          initialKeyword={keyword}
+                          userRoute={routeFor('User')}
+                          practitionerRoute={routeFor(
+                            'Healthcare Practitioner',
+                          )}
+                        />
+                      );
                     return (
-                      <UserList
+                      <MedicalStaff
                         initialKeyword={keyword}
-                        personnelActions={actions}
+                        links={staffLinks()}
                       />
                     );
-                  if (source === 'employee')
-                    return (
-                      <EmployeeList
-                        initialKeyword={keyword}
-                        userRoute={routeFor('User')}
-                        practitionerRoute={routeFor('Healthcare Practitioner')}
-                      />
-                    );
-                  return (
-                    <MedicalStaff
-                      initialKeyword={keyword}
-                      links={staffLinks()}
-                    />
-                  );
+                  }}
+                />
+              </React.Suspense>
+            ) : chargeQueue && selectedItem ? (
+              <ChargeInvoice
+                key={queueKey}
+                initialSettlement={initial.settlement}
+              />
+            ) : selectedItem?.target?.type === 'Report' &&
+              selectedItem.target.name === 'Rehab Doctor Workstation' ? (
+              <DoctorWorkstation
+                key={`${appName}:${queueKey}:${encounterKey ?? ''}`}
+                initialEncounter={encounterKey}
+                initialPicker={initial.picker}
+              />
+            ) : appName === 'rehab' &&
+              selectedItem?.target?.type === 'Page' &&
+              selectedItem.target.name === 'rehab-assessments' ? (
+              <React.Suspense fallback={<Spin />}>
+                <AssessmentWorkstation key={queueKey} />
+              </React.Suspense>
+            ) : appName === 'rehab' &&
+              selectedItem?.target?.type === 'Page' &&
+              selectedItem.target.name === 'rehab-assessment-library' ? (
+              <ScaleBank key={`${appName}:${selectedItem.id}`} />
+            ) : appName === 'rehab' &&
+              selectedItem?.target?.type === 'Page' &&
+              selectedItem.target.name === 'rehab-medical-templates' ? (
+              <MedicalTemplates key={`${appName}:${selectedItem.id}`} />
+            ) : appName === 'rehab' &&
+              selectedItem?.target?.type === 'Page' &&
+              selectedItem.target.name ===
+                'rehab-medical-template-categories' ? (
+              <CategoryDirectory key={`${appName}:${selectedItem.id}`} />
+            ) : (selectedItem?.target?.type === 'Report' &&
+                selectedItem.target.name === 'Rehab Equipment Catalog') ||
+              (selectedItem?.target?.type === 'Page' &&
+                selectedItem.target.name === 'rehab-equipment') ? (
+              <EquipmentCatalog key={`${appName}:${selectedItem.id}`} />
+            ) : selectedItem?.target?.type === 'DocType' &&
+              selectedItem.target.name === 'Rehab Equipment Type' ? (
+              <EquipmentTypeList key={`${appName}:${selectedItem.id}`} />
+            ) : selectedItem?.target?.type === 'DocType' &&
+              selectedItem.target.name === 'Rehab Equipment Plan' ? (
+              <InspectionPlans key={`${appName}:${selectedItem.id}`} />
+            ) : selectedItem?.target?.type === 'DocType' &&
+              selectedItem.target.name === 'Rehab Equipment Inspection' ? (
+              <InspectionRecords key={`${appName}:${selectedItem.id}`} />
+            ) : selectedItem?.target?.type === 'Report' &&
+              selectedItem.target.name === 'Rehab Charge Catalog' ? (
+              <ChargeCatalog key={`${appName}:${selectedItem.id}`} />
+            ) : intake && selected && selectedItem ? (
+              <PatientIntake
+                key={queueKey}
+                initialKind={initial.kind}
+                initialTab={intake}
+                visits={selected.items.some(
+                  (item) => intakeTab(item) === 'visits',
+                )}
+                profiles={selected.items.some(
+                  (item) => intakeTab(item) === 'profiles',
+                )}
+                onOpenWorkstation={
+                  workstationRoute
+                    ? (key) =>
+                        history.push(workstationRoute, { encounterKey: key })
+                    : undefined
+                }
+              />
+            ) : (selectedItem?.target?.type === 'Report' &&
+                selectedItem.target.name === 'Rehab Patient Visits') ||
+              (selectedItem?.target?.type === 'DocType' &&
+                ['Patient Encounter', 'Inpatient Record'].includes(
+                  selectedItem.target.name,
+                )) ? (
+              <PatientVisits
+                key={`${appName}:${selectedItem.id}`}
+                initialKind={
+                  selectedItem.target.name === 'Inpatient Record'
+                    ? 'inpatient'
+                    : 'all'
+                }
+              />
+            ) : (selectedItem?.target?.type === 'DocType' &&
+                selectedItem.target.name === 'Patient') ||
+              (selectedItem?.target?.type === 'Report' &&
+                selectedItem.target.name === 'Rehab Patient Registration') ? (
+              <PatientRegistration key={`${appName}:${selectedItem.id}`} />
+            ) : selectedItem?.target?.type === 'DocType' &&
+              selectedItem.target.name === 'Rehab Team Dispatch Item' ? (
+              <TreatmentDispatch
+                key={queueKey}
+                initialView={initial.view}
+                bookingRoute={routeFor('Rehab Treatment Task')}
+              />
+            ) : appName === 'rehab' &&
+              selectedItem?.target?.type === 'DocType' &&
+              selectedItem.target.name === 'Rehab Treatment Task' ? (
+              <TreatmentBooking
+                key={`${appName}:${queueKey}:${location.search}`}
+                workstationRoute={routeFor('rehab-treatment-workstation')}
+                initialOrder={
+                  new URLSearchParams(location.search).get('order') || undefined
+                }
+                initialDate={
+                  new URLSearchParams(location.search).get('date') || undefined
+                }
+              />
+            ) : appName === 'rehab' &&
+              selectedItem?.target?.type === 'Page' &&
+              selectedItem.target.name === 'rehab-treatment-workstation' ? (
+              <TherapistWorkstation
+                key={`${appName}:${queueKey}:${location.search}`}
+                initialTab={initial.tab}
+                initialTask={
+                  new URLSearchParams(location.search).get('task') || undefined
+                }
+                initialDate={
+                  new URLSearchParams(location.search).get('date') || undefined
+                }
+              />
+            ) : appName === 'rehab' &&
+              selectedItem?.target?.type === 'DocType' &&
+              selectedItem.target.name === 'Rehab Resource' ? (
+              <TreatmentResources key={`${appName}:${selectedItem.id}`} />
+            ) : selectedItem?.target?.type === 'DocType' &&
+              selectedItem.target.name === 'Rehab Staff Roster Slot' ? (
+              <RosterSlots
+                key={`${appName}:${selectedItem.id}:${location.search}`}
+                initialDay={
+                  /^\d{4}-\d{2}-\d{2}$/.test(rosterDay) ? rosterDay : undefined
+                }
+                initialKeyword={search.get('keyword')?.slice(0, 120)}
+              />
+            ) : selectedItem?.target?.type === 'DocType' &&
+              selectedItem.target.name === 'Rehab Staff Roster Plan' ? (
+              <RosterPlans
+                key={queueKey}
+                links={{
+                  roster_details: routeFor('Rehab Staff Roster Slot'),
+                  qualifications: routeFor('Rehab Staff Project Scope'),
+                  bookings: routeFor('Rehab Treatment Task'),
+                  tasks: routeFor('rehab-treatment-workstation'),
                 }}
               />
-            </React.Suspense>
-          ) : chargeQueue && selectedItem ? (
-            <ChargeInvoice
-              key={queueKey}
-              initialSettlement={initial.settlement}
-            />
-          ) : selectedItem?.target?.type === 'Report' &&
-            selectedItem.target.name === 'Rehab Doctor Workstation' ? (
-            <DoctorWorkstation
-              key={`${appName}:${queueKey}:${encounterKey ?? ''}`}
-              initialEncounter={encounterKey}
-              initialPicker={initial.picker}
-            />
-          ) : appName === 'rehab' &&
-            selectedItem?.target?.type === 'Page' &&
-            selectedItem.target.name === 'rehab-assessments' ? (
-            <React.Suspense fallback={<Spin />}>
-              <AssessmentWorkstation key={queueKey} />
-            </React.Suspense>
-          ) : appName === 'rehab' &&
-            selectedItem?.target?.type === 'Page' &&
-            selectedItem.target.name === 'rehab-assessment-library' ? (
-            <ScaleBank key={`${appName}:${selectedItem.id}`} />
-          ) : appName === 'rehab' &&
-            selectedItem?.target?.type === 'Page' &&
-            selectedItem.target.name === 'rehab-medical-templates' ? (
-            <MedicalTemplates key={`${appName}:${selectedItem.id}`} />
-          ) : appName === 'rehab' &&
-            selectedItem?.target?.type === 'Page' &&
-            selectedItem.target.name === 'rehab-medical-template-categories' ? (
-            <CategoryDirectory key={`${appName}:${selectedItem.id}`} />
-          ) : (selectedItem?.target?.type === 'Report' &&
-              selectedItem.target.name === 'Rehab Equipment Catalog') ||
-            (selectedItem?.target?.type === 'Page' &&
-              selectedItem.target.name === 'rehab-equipment') ? (
-            <EquipmentCatalog key={`${appName}:${selectedItem.id}`} />
-          ) : selectedItem?.target?.type === 'DocType' &&
-            selectedItem.target.name === 'Rehab Equipment Type' ? (
-            <EquipmentTypeList key={`${appName}:${selectedItem.id}`} />
-          ) : selectedItem?.target?.type === 'DocType' &&
-            selectedItem.target.name === 'Rehab Equipment Plan' ? (
-            <InspectionPlans key={`${appName}:${selectedItem.id}`} />
-          ) : selectedItem?.target?.type === 'DocType' &&
-            selectedItem.target.name === 'Rehab Equipment Inspection' ? (
-            <InspectionRecords key={`${appName}:${selectedItem.id}`} />
-          ) : selectedItem?.target?.type === 'Report' &&
-            selectedItem.target.name === 'Rehab Charge Catalog' ? (
-            <ChargeCatalog key={`${appName}:${selectedItem.id}`} />
-          ) : intake && selected && selectedItem ? (
-            <PatientIntake
-              key={queueKey}
-              initialKind={initial.kind}
-              initialTab={intake}
-              visits={selected.items.some(
-                (item) => intakeTab(item) === 'visits',
-              )}
-              profiles={selected.items.some(
-                (item) => intakeTab(item) === 'profiles',
-              )}
-              onOpenWorkstation={
-                workstationRoute
-                  ? (key) =>
-                      history.push(workstationRoute, { encounterKey: key })
-                  : undefined
-              }
-            />
-          ) : (selectedItem?.target?.type === 'Report' &&
-              selectedItem.target.name === 'Rehab Patient Visits') ||
-            (selectedItem?.target?.type === 'DocType' &&
-              ['Patient Encounter', 'Inpatient Record'].includes(
-                selectedItem.target.name,
-              )) ? (
-            <PatientVisits
-              key={`${appName}:${selectedItem.id}`}
-              initialKind={
-                selectedItem.target.name === 'Inpatient Record'
-                  ? 'inpatient'
-                  : 'all'
-              }
-            />
-          ) : (selectedItem?.target?.type === 'DocType' &&
-              selectedItem.target.name === 'Patient') ||
-            (selectedItem?.target?.type === 'Report' &&
-              selectedItem.target.name === 'Rehab Patient Registration') ? (
-            <PatientRegistration key={`${appName}:${selectedItem.id}`} />
-          ) : selectedItem?.target?.type === 'DocType' &&
-            selectedItem.target.name === 'Rehab Team Dispatch Item' ? (
-            <TreatmentDispatch
-              key={queueKey}
-              initialView={initial.view}
-              bookingRoute={routeFor('Rehab Treatment Task')}
-            />
-          ) : appName === 'rehab' &&
-            selectedItem?.target?.type === 'DocType' &&
-            selectedItem.target.name === 'Rehab Treatment Task' ? (
-            <TreatmentBooking
-              key={`${appName}:${queueKey}:${location.search}`}
-              workstationRoute={routeFor('rehab-treatment-workstation')}
-              initialOrder={
-                new URLSearchParams(location.search).get('order') || undefined
-              }
-              initialDate={
-                new URLSearchParams(location.search).get('date') || undefined
-              }
-            />
-          ) : appName === 'rehab' &&
-            selectedItem?.target?.type === 'Page' &&
-            selectedItem.target.name === 'rehab-treatment-workstation' ? (
-            <TherapistWorkstation
-              key={`${appName}:${queueKey}:${location.search}`}
-              initialTab={initial.tab}
-              initialTask={
-                new URLSearchParams(location.search).get('task') || undefined
-              }
-              initialDate={
-                new URLSearchParams(location.search).get('date') || undefined
-              }
-            />
-          ) : appName === 'rehab' &&
-            selectedItem?.target?.type === 'DocType' &&
-            selectedItem.target.name === 'Rehab Resource' ? (
-            <TreatmentResources key={`${appName}:${selectedItem.id}`} />
-          ) : selectedItem?.target?.type === 'DocType' &&
-            selectedItem.target.name === 'Rehab Staff Roster Slot' ? (
-            <RosterSlots
-              key={`${appName}:${selectedItem.id}:${location.search}`}
-              initialDay={
-                /^\d{4}-\d{2}-\d{2}$/.test(rosterDay) ? rosterDay : undefined
-              }
-              initialKeyword={search.get('keyword')?.slice(0, 120)}
-            />
-          ) : selectedItem?.target?.type === 'DocType' &&
-            selectedItem.target.name === 'Rehab Staff Roster Plan' ? (
-            <RosterPlans
-              key={queueKey}
-              links={{
-                roster_details: routeFor('Rehab Staff Roster Slot'),
-                qualifications: routeFor('Rehab Staff Project Scope'),
-                bookings: routeFor('Rehab Treatment Task'),
-                tasks: routeFor('rehab-treatment-workstation'),
-              }}
-            />
-          ) : selectedItem?.target?.type === 'DocType' &&
-            selectedItem.target.name === 'Rehab Therapy Team' ? (
-            <TherapyTeams key={`${appName}:${selectedItem.id}`} />
-          ) : selectedItem?.target?.type === 'DocType' &&
-            selectedItem.target.name === 'Rehab Staff Project Scope' ? (
-            <StaffProjects key={`${appName}:${selectedItem.id}`} />
-          ) : selectedItem?.target?.type === 'DocType' &&
-            selectedItem.target.name === 'Therapy Type' ? (
-            <TherapyCatalog key={`${appName}:${selectedItem.id}`} />
-          ) : selectedItem?.target?.type === 'DocType' &&
-            selectedItem.target.name === 'Rehab Order Item' ? (
-            <OrderCatalog key={`${appName}:${selectedItem.id}`} />
-          ) : selectedItem?.target?.type === 'DocType' &&
-            selectedItem.target.name === 'Rehab Charge Scheme' ? (
-            <SchemeList key={`${appName}:${selectedItem.id}`} />
-          ) : selectedItem?.target?.type === 'DocType' &&
-            selectedItem.target.name === 'User' ? (
-            <UserList key={`${appName}:${selectedItem.id}`} />
-          ) : selectedItem?.target?.type === 'DocType' &&
-            selectedItem.target.name === 'Role' ? (
-            <RoleList key={`${appName}:${selectedItem.id}`} />
-          ) : selectedItem?.target?.type === 'DocType' &&
-            selectedItem.target.name === 'Company' ? (
-            <CompanyList key={`${appName}:${selectedItem.id}`} />
-          ) : selectedItem?.target?.type === 'DocType' &&
-            selectedItem.target.name === 'I-ONE Employee Directory' ? (
-            <EmployeeList
-              key={`${appName}:${selectedItem.id}`}
-              userRoute={routeFor('User')}
-              practitionerRoute={routeFor('Healthcare Practitioner')}
-            />
-          ) : selectedItem?.target?.type === 'DocType' &&
-            selectedItem.target.name === 'Healthcare Practitioner' ? (
-            <MedicalStaff
-              key={`${appName}:${selectedItem.id}`}
-              links={staffLinks()}
-            />
-          ) : selectedItem?.target?.type === 'DocType' &&
-            selectedItem.target.name === 'Medical Department' ? (
-            <MedicalDepartments key={`${appName}:${selectedItem.id}`} />
-          ) : selectedItem?.target?.type === 'DocType' &&
-            selectedItem.target.name === 'Department' ? (
-            <DepartmentList key={`${appName}:${selectedItem.id}`} />
-          ) : (
-            <ProCard
-              variant="outlined"
-              style={{ maxWidth: 760, marginInline: 'auto' }}
-            >
-              <Empty
-                image={Empty.PRESENTED_IMAGE_SIMPLE}
-                description={
-                  !data?.supported
-                    ? '该应用的新前端暂未开发'
-                    : !data.modules.length
-                      ? '当前账号没有可用模块，请联系管理员。'
-                      : selectedItem
-                        ? '菜单内容暂未开发'
-                        : '当前模块暂无可用菜单'
-                }
+            ) : selectedItem?.target?.type === 'DocType' &&
+              selectedItem.target.name === 'Rehab Therapy Team' ? (
+              <TherapyTeams key={`${appName}:${selectedItem.id}`} />
+            ) : selectedItem?.target?.type === 'DocType' &&
+              selectedItem.target.name === 'Rehab Staff Project Scope' ? (
+              <StaffProjects key={`${appName}:${selectedItem.id}`} />
+            ) : selectedItem?.target?.type === 'DocType' &&
+              selectedItem.target.name === 'Therapy Type' ? (
+              <TherapyCatalog key={`${appName}:${selectedItem.id}`} />
+            ) : selectedItem?.target?.type === 'DocType' &&
+              selectedItem.target.name === 'Rehab Order Item' ? (
+              <OrderCatalog key={`${appName}:${selectedItem.id}`} />
+            ) : selectedItem?.target?.type === 'DocType' &&
+              selectedItem.target.name === 'Rehab Charge Scheme' ? (
+              <SchemeList key={`${appName}:${selectedItem.id}`} />
+            ) : selectedItem?.target?.type === 'DocType' &&
+              selectedItem.target.name === 'User' ? (
+              <UserList key={`${appName}:${selectedItem.id}`} />
+            ) : selectedItem?.target?.type === 'DocType' &&
+              selectedItem.target.name === 'Role' ? (
+              <RoleList key={`${appName}:${selectedItem.id}`} />
+            ) : selectedItem?.target?.type === 'DocType' &&
+              selectedItem.target.name === 'Company' ? (
+              <CompanyList key={`${appName}:${selectedItem.id}`} />
+            ) : selectedItem?.target?.type === 'DocType' &&
+              selectedItem.target.name === 'I-ONE Employee Directory' ? (
+              <EmployeeList
+                key={`${appName}:${selectedItem.id}`}
+                userRoute={routeFor('User')}
+                practitionerRoute={routeFor('Healthcare Practitioner')}
+              />
+            ) : selectedItem?.target?.type === 'DocType' &&
+              selectedItem.target.name === 'Healthcare Practitioner' ? (
+              <MedicalStaff
+                key={`${appName}:${selectedItem.id}`}
+                links={staffLinks()}
+              />
+            ) : selectedItem?.target?.type === 'DocType' &&
+              selectedItem.target.name === 'Medical Department' ? (
+              <MedicalDepartments key={`${appName}:${selectedItem.id}`} />
+            ) : selectedItem?.target?.type === 'DocType' &&
+              selectedItem.target.name === 'Department' ? (
+              <DepartmentList key={`${appName}:${selectedItem.id}`} />
+            ) : (
+              <ProCard
+                variant="outlined"
+                style={{ maxWidth: 760, marginInline: 'auto' }}
               >
-                <Button
-                  onClick={() => history.push('/apps')}
-                  icon={<AppstoreOutlined />}
+                <Empty
+                  image={Empty.PRESENTED_IMAGE_SIMPLE}
+                  description={
+                    !data?.supported
+                      ? '该应用的新前端暂未开发'
+                      : !data.modules.length
+                        ? '当前账号没有可用模块，请联系管理员。'
+                        : selectedItem
+                          ? '菜单内容暂未开发'
+                          : '当前模块暂无可用菜单'
+                  }
                 >
-                  返回应用桌面
-                </Button>
-              </Empty>
-            </ProCard>
-          ))}
+                  <Button
+                    onClick={() => history.push('/apps')}
+                    icon={<AppstoreOutlined />}
+                  >
+                    返回应用桌面
+                  </Button>
+                </Empty>
+              </ProCard>
+            ))}
+        </div>
       </PageContainer>
       <Drawer
         open={summaryOpen}

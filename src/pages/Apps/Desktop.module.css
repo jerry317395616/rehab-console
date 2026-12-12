@@ -6,11 +6,11 @@
 .launchpad,
 .profileCard {
   border: 1px solid var(--ant-color-border-secondary, #dce6e6);
-  border-radius: 16px;
+  border-radius: 12px;
   overflow: hidden;
 }
 .launchpad > [class~="ant-pro-card-body"] {
-  padding: clamp(16px, 3vw, 32px);
+  padding: clamp(14px, 1.65vw, 22px);
 }
 .header,
 .appRow,
@@ -22,13 +22,14 @@
 .header {
   justify-content: space-between;
   flex-wrap: wrap;
-  padding-bottom: 22px;
+  padding-bottom: 14px;
   border-bottom: 1px solid var(--ant-color-border-secondary, #e3ebeb);
 }
 .header h2,
 .profile h2 {
   margin: 0;
-  font-size: 22px;
+  font-size: 19px;
+  font-weight: 600;
   line-height: 1.35;
   color: var(--ant-color-text-heading, #183a39);
 }
@@ -40,9 +41,9 @@
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr));
   list-style: none;
-  gap: 16px;
+  gap: 12px;
   padding: 0;
-  margin: 22px 0 0;
+  margin: 14px 0 0;
 }
 .link {
   display: block;
@@ -67,7 +68,7 @@
   background: var(--ant-color-fill-quaternary, #f6fbfa);
 }
 .appRow {
-  min-height: 60px;
+  min-height: 48px;
 }
 .names {
   min-width: 0;
@@ -106,6 +107,14 @@
   gap: 8px;
 }
 @media (max-width: 640px) {
+  .desktop {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .launchpad {
+    order: -1;
+  }
   .search {
     flex: 1 1 100%;
   }
@@ -115,4 +124,17 @@
   .header {
     padding-bottom: 16px;
   }
+}
+.profile > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.profileCard [class~="ant-descriptions-item-content"] {
+  overflow-wrap: anywhere;
+}
+.appRow > [class~="ant-avatar"] {
+  flex: none;
+  background-color: #e2f5f0;
+  color: #08786f;
+  border-radius: 10px;
 }

@@ -25,7 +25,7 @@ const useStyles = createStyles(({ token }) => ({
     background: token.colorBgContainer,
   },
   header: {
-    padding: `${token.paddingLG}px ${token.paddingXL + token.padding}px`,
+    padding: `16px ${token.paddingXL + token.padding}px`,
     borderBottom: `${token.lineWidth}px ${token.lineType} ${token.colorBorderSecondary}`,
     [`@media (max-width: ${token.screenSMMax}px)`]: {
       padding: token.paddingLG,
@@ -40,7 +40,7 @@ const useStyles = createStyles(({ token }) => ({
     width: '100%',
     maxWidth: 1440,
     marginInline: 'auto',
-    padding: `${token.paddingXL}px ${token.paddingXL + token.padding}px`,
+    padding: `16px ${token.paddingXL + token.padding}px`,
     [`@media (max-width: ${token.screenMDMax}px)`]: {
       display: 'flex',
       flexDirection: 'column',
@@ -62,6 +62,9 @@ const useStyles = createStyles(({ token }) => ({
     display: 'block',
     width: '100%',
     height: 'auto',
+    maxHeight: 'min(49dvh, 440px)',
+    objectFit: 'contain',
+    objectPosition: 'left center',
     marginTop: token.marginLG,
     [`@media (max-width: ${token.screenMDMax}px)`]: {
       display: 'none',
@@ -85,7 +88,7 @@ const useStyles = createStyles(({ token }) => ({
     marginBottom: token.marginLG,
   },
   footer: {
-    padding: token.paddingLG,
+    padding: token.paddingSM,
     textAlign: 'center',
     borderTop: `${token.lineWidth}px ${token.lineType} ${token.colorBorderSecondary}`,
   },

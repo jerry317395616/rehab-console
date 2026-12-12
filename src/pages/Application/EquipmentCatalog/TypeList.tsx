@@ -36,7 +36,12 @@ export default function TypeList() {
     setEditor({ row });
   };
   const columns: ProColumns<EquipmentType>[] = [
-    { title: '关键词', dataIndex: 'keyword', hideInTable: true },
+    {
+      title: '关键词',
+      dataIndex: 'keyword',
+      hideInTable: true,
+      fieldProps: { placeholder: '搜索设备类型' },
+    },
     {
       title: '类型名称',
       dataIndex: 'equipment_type_name',
@@ -52,6 +57,7 @@ export default function TypeList() {
     },
     {
       title: '状态',
+      width: 96,
       dataIndex: 'disabled',
       search: false,
       valueEnum: {
@@ -63,6 +69,7 @@ export default function TypeList() {
     {
       title: '操作',
       valueType: 'option',
+      width: 88,
       render: (_, row) =>
         row.can_edit ? (
           <Button type="link" onClick={() => open(row)}>
@@ -123,6 +130,10 @@ export default function TypeList() {
         open={Boolean(editor)}
         width={520}
         modalProps={{
+          centered: true,
+          styles: {
+            body: { maxHeight: 'calc(100dvh - 156px)', overflowY: 'auto' },
+          },
           destroyOnHidden: true,
           closable: !saving,
           keyboard: !saving,
@@ -161,7 +172,13 @@ export default function TypeList() {
               <ProFormText
                 name="equipment_type_name"
                 label="设备类型名称"
-                rules={[{ required: true }]}
+                rules={[
+                  {
+                    required: true,
+                    whitespace: true,
+                    message: '请输入设备类型名称',
+                  },
+                ]}
                 fieldProps={{ maxLength: 140 }}
               />
             )}
@@ -169,14 +186,14 @@ export default function TypeList() {
               <ProFormTextArea
                 name="description"
                 label="说明"
-                fieldProps={{ maxLength: 2000 }}
+                fieldProps={{ maxLength: 2000, showCount: true, rows: 3 }}
               />
             )}
             {fields.includes('disabled') && (
               <ProFormSwitch
                 name="disabled"
                 label="停用"
-                tooltip="停用后不能用于新设备归类；已有设备和治疗历史保留。"
+                extra="停用后不能用于新设备归类。已有设备和治疗历史保留。"
               />
             )}
           </OpsSection>

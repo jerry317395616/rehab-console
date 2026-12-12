@@ -196,7 +196,7 @@ export default function MedicalStaff({
             <Button
               key="new"
               type="primary"
-              icon={<PlusOutlined />}
+              icon={<PlusOutlined aria-hidden />}
               disabled={busy}
               onClick={() => openEditor()}
             >
@@ -205,18 +205,32 @@ export default function MedicalStaff({
           )
         }
       />
-      {error && !open && <Alert type="error" showIcon title={error} />}
+      {error && !open && (
+        <Alert
+          type="error"
+          showIcon
+          title={error}
+          action={
+            <Button size="small" onClick={() => action.current?.reload()}>
+              重试
+            </Button>
+          }
+        />
+      )}
       <ProTable<Person>
-        headerTitle="档案清单"
+        headerTitle={wide ? '档案清单' : undefined}
+        options={wide ? undefined : { density: false, setting: false }}
         search={{ labelWidth: 'auto', defaultCollapsed: true }}
         className={styles.records}
         actionRef={action}
         form={{ initialValues: { name: initialKeyword } }}
         rowKey="name"
-        scroll={{ x: 1040 }}
+        scroll={wide ? { x: 1080 } : undefined}
+        tableLayout={wide ? 'fixed' : 'auto'}
         pagination={{
           defaultPageSize: 20,
           showSizeChanger: Boolean(wide),
+          simple: !wide,
           showTotal: (total) => `共 ${total} 条`,
         }}
         request={async ({
@@ -248,6 +262,7 @@ export default function MedicalStaff({
           {
             title: '姓名',
             dataIndex: 'name',
+            fieldProps: { placeholder: '搜索姓名或编号', allowClear: true },
             render: (_, row) => (
               <StaffName name={row.practitioner_name || row.name} />
             ),
@@ -295,6 +310,7 @@ export default function MedicalStaff({
           {
             title: '操作',
             valueType: 'option',
+            fixed: wide ? 'right' : undefined,
             width: 156,
             render: (_, row) => [
               <Button
@@ -346,6 +362,7 @@ export default function MedicalStaff({
           if (!value) close();
         }}
         drawerProps={{
+          rootClassName: styles.editor,
           size: wide ? 720 : '100%',
           destroyOnHidden: true,
           closable: !busy,

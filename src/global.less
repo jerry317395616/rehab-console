@@ -1,53 +1,10 @@
-@font-face {
-  font-family: "AlibabaSans";
-  font-style: normal;
-  font-weight: 300;
-  font-display: swap;
-  src: url("//mdn.alipayobjects.com/huamei_iwk9zp/afts/file/A*1GSgSYDD_aIAAAAAQsAAAAgAegCCAQ/AlibabaSans-Light.woff2")
-    format("woff2");
-}
-@font-face {
-  font-family: "AlibabaSans";
-  font-style: normal;
-  font-weight: 400;
-  font-display: swap;
-  src: url("//mdn.alipayobjects.com/huamei_iwk9zp/afts/file/A*2zEUQqnPNesAAAAAQtAAAAgAegCCAQ/AlibabaSans-Regular.woff2")
-    format("woff2");
-}
-@font-face {
-  font-family: "AlibabaSans";
-  font-style: normal;
-  font-weight: 500;
-  font-display: swap;
-  src: url("//mdn.alipayobjects.com/huamei_iwk9zp/afts/file/A*E_cxRbMlZqUAAAAAQuAAAAgAegCCAQ/AlibabaSans-Medium.woff2")
-    format("woff2");
-}
-@font-face {
-  font-family: "AlibabaSans";
-  font-style: normal;
-  font-weight: 600;
-  font-display: swap;
-  src: url("//mdn.alipayobjects.com/huamei_iwk9zp/afts/file/A*E_cxRbMlZqUAAAAAQuAAAAgAegCCAQ/AlibabaSans-Bold.woff2")
-    format("woff2");
-}
-@font-face {
-  font-family: "AlibabaSans";
-  font-style: normal;
-  font-weight: 700;
-  font-display: swap;
-  src: url("//mdn.alipayobjects.com/huamei_iwk9zp/afts/file/A*E_cxRbMlZqUAAAAAQuAAAAgAegCCAQ/AlibabaSans-Heavy.woff2")
-    format("woff2");
-}
-
 html,
 body,
 #root {
   height: 100%;
   margin: 0;
   padding: 0;
-  font-family:
-    AlibabaSans, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans',
-    sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol', 'Noto Color Emoji';
+  font-family: "Segoe UI", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
 }
 
 .colorWeak {
@@ -74,19 +31,46 @@ ol {
   list-style: none;
 }
 
-@media (max-width: 768px) {
-  .ant-table {
-    width: 100%;
-    overflow-x: auto;
-    &-thead > tr,
-    &-tbody > tr {
-      > th,
-      > td {
-        white-space: pre;
-        > span {
-          display: block;
-        }
-      }
-    }
+
+/* Keep long identifiers and clinical notes readable in narrow tables. */
+.ant-table-wrapper .ant-table-cell {
+  font-variant-numeric: tabular-nums;
+}
+.ant-table-wrapper .ant-table-thead > tr > th {
+  font-weight: 600;
+}
+.ant-drawer .ant-drawer-header,
+.ant-modal .ant-modal-header {
+  color: var(--ant-color-text-heading, #112d40);
+}
+.ant-drawer .ant-drawer-header {
+  padding: 14px 20px;
+}
+.ant-drawer .ant-drawer-footer {
+  background: var(--ant-color-bg-container, white);
+  box-shadow: 0 -3px 9px #14354c06;
+}
+.ant-form-vertical .ant-form-item-label > label {
+  font-weight: 500;
+}
+.ant-form-item-explain-error,
+.ant-alert-description,
+.ant-descriptions-item-content {
+  overflow-wrap: anywhere;
+}
+:where(button, a, [role="button"], [tabindex="0"]):focus-visible {
+  outline: 2px solid var(--ant-color-primary, #08786f);
+  outline-offset: 2px;
+}
+@media (max-width: 767px) {
+  .ant-drawer .ant-drawer-body { padding: 14px; }
+  .ant-drawer .ant-drawer-header { padding: 12px 14px; }
+  .ant-drawer .ant-drawer-footer { padding: 10px 14px max(10px, env(safe-area-inset-bottom)); }
+  .ant-table-wrapper .ant-table-cell { overflow-wrap: anywhere; }
+  .ant-modal .ant-modal-container { padding: 16px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ant-table-wrapper, .ant-pro-layout {
+    scroll-behavior: auto;
   }
 }

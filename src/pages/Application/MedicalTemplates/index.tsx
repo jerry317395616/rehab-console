@@ -13,7 +13,6 @@ import {
   ProFormSelect,
   ProFormText,
   ProFormTextArea,
-  ProTable,
 } from '@ant-design/pro-components';
 import {
   Alert,
@@ -34,6 +33,7 @@ import {
   dataStyles,
   RecordLabel,
 } from '../DataWorkspace';
+import { OpsDetailTable } from '../OpsWorkspace';
 import CategoryDirectory from './CategoryDirectory';
 import * as S from './service';
 import WriterEditor from './WriterEditor';
@@ -238,7 +238,12 @@ export default function MedicalTemplates() {
     ),
   };
   const columns: ProColumns<S.Header>[] = [
-    { title: '模板名称', dataIndex: 'search', hideInTable: true },
+    {
+      title: '模板名称',
+      dataIndex: 'search',
+      hideInTable: true,
+      fieldProps: { placeholder: '搜索病历模板名称', allowClear: true },
+    },
     {
       title: '模板名称',
       dataIndex: 'template_title',
@@ -329,7 +334,8 @@ export default function MedicalTemplates() {
           ...Object.entries(S.states).map(([key, label]) => ({ key, label })),
         ]}
       />
-      <ProTable<S.Header>
+      <OpsDetailTable<S.Header>
+        locale={{ emptyText: '当前筛选范围内暂无病历模板。' }}
         className={dataStyles.directory}
         headerTitle={
           <DataTitle icon={<FileTextOutlined />}>模板目录</DataTitle>
@@ -340,7 +346,7 @@ export default function MedicalTemplates() {
         rowKey="name"
         columns={columns}
         actionRef={table}
-        scroll={{ x: 'max-content' }}
+        scroll={{ x: 840 }}
         pagination={{ defaultPageSize: 20 }}
         onRequestError={(reason) => message.error(errorMessage(reason))}
         request={async ({ current, pageSize, ...filters }) => {

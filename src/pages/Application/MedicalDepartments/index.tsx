@@ -23,6 +23,7 @@ import {
   RecordLabel,
 } from '../DataWorkspace';
 import MedicalMappings from '../DepartmentList/MedicalMappings';
+import styles from './MedicalDirectory.module.css';
 import {
   type Detail,
   type Listing,
@@ -143,12 +144,26 @@ export default function MedicalDepartments() {
 
   return (
     <>
-      {error && !open && <Alert showIcon type="error" title={error} />}
+      {error && !open && (
+        <Alert
+          showIcon
+          type="error"
+          title={error}
+          action={
+            <Button size="small" onClick={() => action.current?.reload()}>
+              重试
+            </Button>
+          }
+        />
+      )}
       {rights?.read_fields.includes('rehab_disabled') && (
         <Tabs
           aria-label="按科室状态筛选"
           activeKey={statusFilter}
-          onChange={setStatusFilter}
+          onChange={(key) => {
+            setStatusFilter(key);
+            action.current?.setPageInfo?.({ current: 1 });
+          }}
           items={[
             { key: 'all', label: '全部科室' },
             { key: '0', label: '已启用' },
@@ -165,15 +180,21 @@ export default function MedicalDepartments() {
               : statusFilter,
         }}
         onReset={() => setStatusFilter('all')}
-        className={dataStyles.directory}
+        className={`${dataStyles.directory} ${styles.directory}`}
         headerTitle={
           <DataTitle icon={<MedicineBoxOutlined />}>科室名录</DataTitle>
         }
-        search={{ labelWidth: 'auto' }}
+        size="middle"
+        options={screens.md ? undefined : { density: false, setting: false }}
+        search={{ labelWidth: 'auto', defaultCollapsed: true }}
         actionRef={action}
         rowKey="name"
         scroll={screens.md ? { x: 780 } : undefined}
-        pagination={{ defaultPageSize: 20 }}
+        pagination={{
+          defaultPageSize: 20,
+          simple: !screens.md,
+          showSizeChanger: Boolean(screens.md),
+        }}
         request={async ({
           current,
           pageSize,
@@ -201,6 +222,7 @@ export default function MedicalDepartments() {
           {
             title: '科室名称',
             dataIndex: 'name',
+            fieldProps: { placeholder: '搜索医疗科室名称', allowClear: true },
             render: (_, row) => (
               <RecordLabel
                 name={row.name}
@@ -227,6 +249,7 @@ export default function MedicalDepartments() {
           {
             title: '全局状态',
             dataIndex: 'rehab_disabled',
+            width: screens.md ? 98 : 66,
             valueEnum: {
               0: { text: '启用', status: 'Success' },
               1: { text: '停用', status: 'Default' },
@@ -246,10 +269,16 @@ export default function MedicalDepartments() {
           {
             title: '操作',
             valueType: 'option',
-            width: screens.md ? 128 : 95,
+            width: screens.md ? 128 : 80,
+            fixed: screens.md ? 'right' : undefined,
             render: (_, row) => (
               <Space size={0}>
-                <Button type="link" disabled={busy} onClick={() => edit(row)}>
+                <Button
+                  size="small"
+                  type="link"
+                  disabled={busy}
+                  onClick={() => edit(row)}
+                >
                   {row.can_edit ? '编辑' : '查看'}
                 </Button>
                 {(row.can_state || row.can_edit || row.can_delete) && (
@@ -293,6 +322,7 @@ export default function MedicalDepartments() {
                     }}
                   >
                     <Button
+                      size="small"
                       aria-label={`${row.name}的更多操作`}
                       type="text"
                       icon={<MoreOutlined />}
@@ -336,6 +366,7 @@ export default function MedicalDepartments() {
           if (!value) close();
         }}
         drawerProps={{
+          rootClassName: styles.editor,
           destroyOnHidden: true,
           resizable: false,
           closable: !busy,

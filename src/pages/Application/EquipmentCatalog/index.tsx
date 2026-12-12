@@ -1,6 +1,6 @@
 import { PlusOutlined, ToolOutlined } from '@ant-design/icons';
 import type { ActionType, ProColumns } from '@ant-design/pro-components';
-import { Alert, Button, Grid, Space, Tag } from 'antd';
+import { Alert, Button, Grid, Space, Spin, Tag } from 'antd';
 import React, { useEffect, useRef, useState } from 'react';
 import {
   activeFilters,
@@ -24,11 +24,13 @@ export default function EquipmentCatalog() {
   const screens = Grid.useBreakpoint();
   const [statusFilter, setStatusFilter] = useState('all');
   const [options, setOptions] = useState<Options>();
+  const [attempt, setAttempt] = useState(0);
   const [error, setError] = useState<string>();
   const [editor, setEditor] = useState<Editor>();
   const [state, setState] = useState<Device>();
   useEffect(() => {
     let active = true;
+    setError(undefined);
     api<Options>('get_options')
       .then((value) => {
         if (active) setOptions(value);
@@ -39,7 +41,20 @@ export default function EquipmentCatalog() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [attempt]);
+  if (!options) {
+    return error ? (
+      <Alert
+        type="error"
+        showIcon
+        title="无法加载设备目录"
+        description={error}
+        action={<Button onClick={() => setAttempt((n) => n + 1)}>重试</Button>}
+      />
+    ) : (
+      <Spin aria-label="正在加载设备目录" />
+    );
+  }
   const visible = new Set(options?.read_fields || []);
   const columns: ProColumns<Device>[] = [
     {
@@ -52,7 +67,7 @@ export default function EquipmentCatalog() {
       title: '设备名称',
       dataIndex: 'resource_name',
       search: false,
-      width: 205,
+      width: 158,
       hideInTable: !visible.has('resource_name'),
       render: (_, r) => (
         <OpsIdentity
@@ -79,7 +94,7 @@ export default function EquipmentCatalog() {
       )[field],
       dataIndex: field,
       valueType: 'select' as const,
-      width: 180,
+      width: 112,
       hideInTable: !visible.has(field),
       search: visible.has(field) ? undefined : false,
       request: ({ keyWords }: { keyWords?: string }) =>
@@ -89,9 +104,9 @@ export default function EquipmentCatalog() {
     {
       title: '状态',
       dataIndex: 'enabled',
-      width: 120,
+      width: 102,
       valueEnum: {
-        0: { text: '待启用 / 停用', status: 'Default' },
+        0: { text: '未启用', status: 'Default' },
         1: { text: '启用', status: 'Success' },
       },
       hideInTable: !visible.has('enabled'),
@@ -101,10 +116,15 @@ export default function EquipmentCatalog() {
       title: '当前运行限制',
       dataIndex: 'health',
       search: false,
-      width: 220,
       render: (_, row) => (
         <Tag
           color={row.health?.state === 'normal' ? 'success' : 'warning'}
+          style={{
+            whiteSpace: 'normal',
+            overflowWrap: 'anywhere',
+            maxWidth: '100%',
+            marginInlineEnd: 0,
+          }}
           title={row.health?.reasons.join('；')}
         >
           {row.health?.state === 'normal'
@@ -118,12 +138,12 @@ export default function EquipmentCatalog() {
       dataIndex: 'modified',
       valueType: 'dateTime',
       search: false,
-      width: 180,
+      width: 120,
     },
     {
       title: '操作',
       valueType: 'option',
-      width: 180,
+      width: 156,
       fixed: screens.md ? 'right' : undefined,
       render: (_, row) => (
         <Space wrap>
@@ -179,7 +199,8 @@ export default function EquipmentCatalog() {
         actionRef={action}
         rowKey="name"
         columns={columns}
-        scroll={{ x: 'max-content' }}
+        tableLayout="fixed"
+        scroll={{ x: 1010 }}
         search={{ labelWidth: 'auto' }}
         pagination={{ defaultPageSize: 20, showSizeChanger: true }}
         request={async (params) => {

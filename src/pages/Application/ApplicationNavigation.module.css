@@ -1,10 +1,107 @@
+.transparent {
+  display: contents;
+}
+.content {
+  min-width: 0;
+}
+.content [data-directory-scroll] {
+  overflow-y: auto;
+  max-height: var(--directory-height);
+  overscroll-behavior-y: contain;
+  scroll-padding-top: 44px;
+}
+.content [data-directory-scroll] > table > [class~="ant-table-thead"] {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  background: #f3f7fa;
+}
+.content [data-directory-scroll]:focus-visible {
+  outline: 2px solid var(--ant-color-primary, #08786f);
+  outline-offset: -2px;
+}
+.content [class~="ant-table-pagination"] {
+  margin-block: 10px;
+  align-items: center;
+}
+.content [class~="ant-pagination-total-text"] {
+  margin-inline-end: auto;
+}
 .shell [class~="ant-pro-global-header-right-content"] {
   /* biome-ignore lint/complexity/noImportantStyles: override ProLayout's inline minimum so the same layout can resize without discarding active forms. */
   min-width: max-content !important;
 }
 
+.navigation {
+  background: white;
+  min-height: 100%;
+  color: #364f61;
+}
+.navigation [class~="ant-menu-submenu-title"] {
+  font-weight: 600;
+  color: #3d5265;
+}
+.navigation [class~="ant-menu-submenu-title"] [class~="anticon"] {
+  font-size: 16px;
+}
+.navigation [class~="ant-menu-inline"] [class~="ant-menu-item"] {
+  font-size: 14px;
+  margin-block: 2px;
+}
+.navigation [class~="ant-menu-item-selected"] {
+  font-weight: 600;
+  box-shadow: inset 3px 0 0 #08786f;
+}
+.navigation [class~="ant-menu"] [class~="ant-menu-sub"] {
+  background: transparent;
+}
 .search {
-  padding: 8px 10px;
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  padding: 12px 10px;
+  background: white;
+  border-bottom: 1px solid #e9eff3;
+  margin-bottom: 6px;
+}
+.search [class~="ant-input-affix-wrapper"] {
+  background: #f5f8fa;
+  border-color: #dce5ec;
+}
+.shell [class~="ant-pro-layout-content"] {
+  background: #f2f6f9;
+}
+.shell [class~="ant-pro-global-header"] {
+  background: #fff;
+}
+.directoryPage [class~="ant-pro-page-container-children-container"] {
+  padding: 0 clamp(10px, 1.5vw, 24px) 14px;
+}
+.directoryPage [class~="ant-page-header"] {
+  padding: 12px clamp(10px, 1.5vw, 24px);
+}
+.directoryPage [class~="ant-page-header-heading-title"] {
+  line-height: 28px;
+  font-size: 19px;
+}
+.directoryPage [class~="ant-page-header-heading-sub-title"] {
+  font-size: 13px;
+  color: #617686;
+}
+.directoryPage [class~="ant-pro-table-list-toolbar-container"] {
+  gap: 10px;
+  flex-wrap: wrap;
+}
+@media (max-width: 767px) {
+  .directoryPage [class~="ant-page-header-heading-sub-title"] {
+    display: none;
+  }
+  .directoryPage [class~="ant-page-header"] {
+    padding-block: 6px;
+  }
+  .directoryPage [class~="ant-page-header-heading-title"] {
+    font-size: 17px;
+  }
 }
 .matches {
   list-style: none;
@@ -24,6 +121,9 @@
 .matches a:focus-visible {
   color: var(--ant-color-primary, #1b756b);
   background: var(--ant-color-primary-bg, #e7f5f1);
+}
+.navigation [class~="ant-menu-item-selected"] a {
+  color: #066660;
 }
 .matches small,
 .none {

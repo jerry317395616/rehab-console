@@ -21,7 +21,6 @@ import {
   Select,
   Table,
   Tabs,
-  Tag,
 } from 'antd';
 import { useEffect, useRef, useState } from 'react';
 import { errorMessage } from '../ChargeCatalog/feedback';
@@ -29,6 +28,7 @@ import { ClinicalTitle } from '../PatientIntake/ClinicalSection';
 import DirectorySearch from '../PatientIntake/DirectorySearch';
 import IntakePanel from '../PatientIntake/IntakePanel';
 import ui from '../PatientIntake/intake.module.css';
+import { PatientIdentity } from '../PatientIntake/PatientIdentity';
 import PatientVisits from '../PatientVisits';
 import { columns, labels } from './fields';
 import PatientEditor, { type RegistrationEditContext } from './PatientEditor';
@@ -373,15 +373,17 @@ export default function PatientRegistration({
       >
         {selected && (
           <>
-            <div className={ui.subject}>
-              <strong>{selected.row.patient_name}</strong>
-              <Tag>患者编号 {selected.row.name}</Tag>
-              {selected.row.can_reveal && (
-                <Button onClick={() => setRevealOpen(true)}>
-                  查看敏感资料
-                </Button>
-              )}
-            </div>
+            <PatientIdentity
+              name={selected.row.patient_name}
+              patient={selected.row.name}
+              extra={
+                selected.row.can_reveal && (
+                  <Button onClick={() => setRevealOpen(true)}>
+                    查看敏感资料
+                  </Button>
+                )
+              }
+            />
             <Tabs
               activeKey={tab}
               onChange={setTab}
@@ -548,10 +550,17 @@ export default function PatientRegistration({
           }
         }}
       >
+        {selected && (
+          <PatientIdentity
+            name={selected.row.patient_name}
+            patient={selected.row.name}
+            spaced
+          />
+        )}
         <Alert
+          showIcon
           type="info"
-          title={`查看患者敏感资料 · ${selected?.row.patient_name || selected?.row.name || ''}`}
-          description="本次查看将记录操作人、时间和理由。关闭患者详情后恢复脱敏。"
+          title="本次查看将记录操作人、时间和理由。关闭患者详情后恢复脱敏。"
         />
         <ProFormTextArea
           name="reason"

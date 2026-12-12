@@ -136,10 +136,13 @@ function useCompactWidth<ElementType extends HTMLElement>() {
   return [elementRef, compact] as const;
 }
 
-function responsiveColumns<Row extends object>(
-  columns: ProTableProps<Row, ParamsType>['columns'],
+export function responsiveColumns<
+  Row extends object,
+  Params extends ParamsType = ParamsType,
+>(
+  columns: ProTableProps<Row, Params>['columns'],
   compact: boolean,
-) {
+): ProTableProps<Row, Params>['columns'] {
   return columns?.map((column) => ({
     ...column,
     fixed: compact ? undefined : column.fixed,
@@ -151,15 +154,16 @@ function responsiveColumns<Row extends object>(
   }));
 }
 
-export function OpsDetailTable<Row extends object>(
-  props: ProTableProps<Row, ParamsType>,
-) {
+export function OpsDetailTable<
+  Row extends object,
+  Params extends ParamsType = ParamsType,
+>(props: ProTableProps<Row, Params>) {
   const [container, compact] = useCompactWidth<HTMLDivElement>();
   return (
     <div ref={container} className={styles.detailTable}>
-      <ProTable<Row>
+      <ProTable<Row, Params>
         {...props}
-        columns={responsiveColumns(props.columns, compact)}
+        columns={responsiveColumns<Row, Params>(props.columns, compact)}
         scroll={compact ? undefined : props.scroll}
       />
     </div>
@@ -206,7 +210,7 @@ export function OpsDirectory<Row extends object>({
       <ProTable<Row>
         {...rest}
         scroll={compact ? undefined : rest.scroll}
-        columns={responsiveColumns(columns, compact)}
+        columns={responsiveColumns<Row, ParamsType>(columns, compact)}
         cardProps={false}
         size="middle"
         search={

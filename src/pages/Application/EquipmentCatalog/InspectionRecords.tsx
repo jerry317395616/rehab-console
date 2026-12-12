@@ -202,19 +202,22 @@ export default function InspectionRecords({
   const [error, setError] = useState<string>();
   const [detail, setDetail] = useState<InspectionContext>();
   const [options, setOptions] = useState<InspectionOptions>();
+  const [optionError, setOptionError] = useState<string>();
+  const [retry, setRetry] = useState(0);
   useEffect(() => {
     let active = true;
+    setOptionError(undefined);
     inspectionApi<InspectionOptions>('get_options')
       .then((value) => {
         if (active) setOptions(value);
       })
       .catch((reason) => {
-        if (active) setError(errorMessage(reason));
+        if (active) setOptionError(errorMessage(reason));
       });
     return () => {
       active = false;
     };
-  }, []);
+  }, [retry]);
   const columns: ProColumns<Inspection>[] = [
     {
       title: '医疗科室',
@@ -231,10 +234,11 @@ export default function InspectionRecords({
     {
       title: '记录编号',
       dataIndex: 'keyword',
+      order: 100,
       hideInTable: true,
-      fieldProps: { maxLength: 120 },
+      fieldProps: { maxLength: 120, placeholder: '搜索巡检编号' },
     },
-    { title: '巡检编号', dataIndex: 'name', width: 170 },
+    { title: '巡检编号', dataIndex: 'name', width: 164, search: false },
     {
       title: '设备',
       dataIndex: 'device',
@@ -252,7 +256,7 @@ export default function InspectionRecords({
     ].map(([key, title]) => ({
       title,
       dataIndex: key,
-      width: 180,
+      width: 144,
       hideInTable: !fields.includes(key),
       search: false as const,
     })),
@@ -294,6 +298,15 @@ export default function InspectionRecords({
   ];
   const records = (
     <>
+      {optionError && (
+        <Alert
+          type="error"
+          showIcon
+          title="无法加载巡检复核权限"
+          description={optionError}
+          action={<Button onClick={() => setRetry((v) => v + 1)}>重试</Button>}
+        />
+      )}
       {error && <Alert type="error" title={error} showIcon />}
       <OpsDirectory<Inspection>
         heading="巡检结果"
@@ -325,7 +338,8 @@ export default function InspectionRecords({
               : undefined,
         }}
         search={{ labelWidth: 'auto' }}
-        scroll={{ x: 'max-content' }}
+        tableLayout="fixed"
+        scroll={{ x: 966 }}
         pagination={{ defaultPageSize: 20 }}
         request={async (params) => {
           try {

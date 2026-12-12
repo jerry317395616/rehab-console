@@ -2,7 +2,8 @@
   container-type: inline-size;
   display: grid;
   min-width: 0;
-  gap: 18px;
+  gap: 12px;
+  grid-template-columns: minmax(0, 1fr);
   color: var(--ant-color-text, #233249);
 }
 .panel,
@@ -10,10 +11,10 @@
 .empty {
   background: var(--ant-color-bg-container, #fff);
   border: 1px solid var(--ant-color-border-secondary, #e0e6ea);
-  border-radius: 14px;
+  border-radius: 9px;
 }
 .panel > [class~="ant-pro-card-body"] {
-  padding: 20px 22px;
+  padding: 14px 16px;
 }
 .header,
 .heading,
@@ -36,7 +37,7 @@
 }
 .heading h2 {
   margin: 0;
-  font-size: 19px;
+  font-size: 17px;
   font-weight: 650;
   line-height: 1.35;
 }
@@ -47,7 +48,7 @@
   height: 38px;
   border-radius: 11px;
   color: #fff;
-  background: #24776e;
+  background: #08786f;
   font-size: 20px;
 }
 .count {
@@ -56,11 +57,12 @@
 }
 .tools {
   gap: 8px;
+  flex-wrap: wrap;
 }
 .filters {
   gap: 10px;
   flex-wrap: wrap;
-  margin-top: 17px;
+  margin-top: 12px;
 }
 .search {
   flex: 1 1 220px;
@@ -78,7 +80,7 @@
   display: flex;
   min-width: 0;
   flex-direction: column;
-  padding: 20px 20px 12px;
+  padding: 16px 16px 12px;
   box-shadow: 0 2px 6px rgb(23 48 65 / 4%);
 }
 .card:focus-within {
@@ -167,6 +169,7 @@
   font-variant-numeric: tabular-nums;
 }
 .cardFooter {
+  flex-wrap: wrap;
   padding-top: 10px;
   gap: 6px;
 }
@@ -176,9 +179,14 @@
 .empty {
   padding: 44px 16px;
 }
+.editor [class~="ant-drawer-title"],
+.detailBody [class~="ant-descriptions-item-content"] {
+  overflow-wrap: anywhere;
+}
 .detailBody {
   display: grid;
-  gap: 26px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
 }
 .detailHero {
   display: flex;
@@ -244,6 +252,9 @@
   .facts,
   .cardFooter {
     grid-column: 1 / -1;
+  }
+  .cardFooter button {
+    padding-inline: 8px;
   }
   .cardFooter {
     padding-top: 0;

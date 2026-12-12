@@ -116,7 +116,7 @@ function Applications({ userId }: { userId: string }) {
                     const tile = (
                       <ProCard
                         className={styles.tile}
-                        styles={{ body: { padding: 18 } }}
+                        styles={{ body: { padding: 14 } }}
                       >
                         <div className={styles.appRow}>
                           <Avatar

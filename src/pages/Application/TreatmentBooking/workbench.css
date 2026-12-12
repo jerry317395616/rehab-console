@@ -77,8 +77,8 @@
   width: 32px;
   height: 32px;
   border-radius: 8px;
-  color: #245ebd;
-  background: #edf4ff;
+  color: #08786f;
+  background: #e7f5f2;
   font-size: 17px;
 }
 .rehab-booking-day-loading {
@@ -93,6 +93,15 @@
 }
 .rehab-booking-record-controls .rehab-booking-toolbar {
   padding-bottom: 0;
+}
+.rehab-booking-records [class~="ant-table-cell"]:first-child {
+  font-variant-numeric: tabular-nums;
+}
+.rehab-booking-records
+  [class~="ant-table-row"]
+  [class~="ant-table-cell"]:first-child {
+  color: #244551;
+  font-weight: 600;
 }
 @media (max-width: 1000px) {
   .rehab-booking-layout {

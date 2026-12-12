@@ -36,7 +36,7 @@ export default function TherapyTeams() {
     {
       title: '治疗组名称',
       dataIndex: 'team_name',
-      width: 185,
+      width: 180,
       search: false,
       render: (_, r) => (
         <OpsIdentity
@@ -55,7 +55,7 @@ export default function TherapyTeams() {
         showSearch: true,
         options: options?.companies,
       },
-      width: 180,
+      width: 144,
     },
     {
       title: '治疗组名称或编号',
@@ -73,9 +73,9 @@ export default function TherapyTeams() {
         showSearch: true,
         options: options?.departments,
       },
-      width: 160,
+      width: 130,
     },
-    { title: '组长', dataIndex: 'leader', search: false, width: 140 },
+    { title: '组长', dataIndex: 'leader', search: false },
     {
       title: '组长账号',
       dataIndex: 'team_lead',
@@ -86,7 +86,7 @@ export default function TherapyTeams() {
       title: '当前成员数',
       dataIndex: 'member_count',
       search: false,
-      width: 110,
+      width: 102,
     },
     {
       title: '启用状态',
@@ -95,7 +95,7 @@ export default function TherapyTeams() {
       valueType: 'select',
       valueEnum: { 1: '启用', 0: '停用' },
       fieldProps: { 'aria-label': '启用状态' },
-      width: 100,
+      width: 92,
       render: (_, row) => (
         <Tag color={row.enabled ? 'success' : 'default'}>
           {row.enabled ? '启用' : '停用'}
@@ -107,13 +107,13 @@ export default function TherapyTeams() {
       dataIndex: 'modified',
       valueType: 'dateTime',
       search: false,
-      width: 170,
+      width: 164,
     },
     {
       title: '操作',
       valueType: 'option',
       fixed: 'right',
-      width: 130,
+      width: 112,
       render: (_, row) => [
         <Button
           key="view"
@@ -165,7 +165,8 @@ export default function TherapyTeams() {
         rowKey="name"
         actionRef={table}
         columns={columns}
-        scroll={{ x: 1200 }}
+        tableLayout="fixed"
+        scroll={{ x: 1024 }}
         pagination={{ defaultPageSize: 20, showSizeChanger: true }}
         request={async (params) => {
           try {

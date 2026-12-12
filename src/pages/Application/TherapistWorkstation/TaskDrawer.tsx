@@ -38,6 +38,7 @@ import {
   ClinicalTitle,
 } from '../PatientIntake/ClinicalSection';
 import styles from '../PatientIntake/clinical.module.css';
+import { PatientIdentity } from '../PatientIntake/PatientIdentity';
 import { call, command, load, type TaskDetail } from './service';
 import { useInterruptionReceivers } from './useInterruptionReceivers';
 
@@ -646,10 +647,18 @@ function ModeForm({
   }));
   return (
     <ClinicalSection title={titles[mode]} icon={<FormOutlined />}>
-      <div ref={entry} tabIndex={-1} className={styles.formContext}>
-        <strong>{content.identity.patient_name}</strong>
-        <span>{content.task.therapy_type}</span>
-        <small>任务 {content.task.name}</small>
+      <div ref={entry} tabIndex={-1}>
+        <PatientIdentity
+          name={content.identity.patient_name}
+          visit={content.visit.name}
+          spaced
+        >
+          <span>{content.task.therapy_type}</span>
+          <small>任务 {content.task.name}</small>
+          {content.task.rehab_order && (
+            <small>康复医嘱 {content.task.rehab_order}</small>
+          )}
+        </PatientIdentity>
       </div>
       <ProForm<Record<string, unknown>>
         form={form}

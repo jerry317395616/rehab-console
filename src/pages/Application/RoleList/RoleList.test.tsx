@@ -146,3 +146,33 @@ it('窄屏单列展示，只读用户可从筛选空状态恢复', async () => {
   await page.getByRole('button', { name: '显示全部角色' }).click();
   await expect.element(page.getByText('6 个角色')).toBeVisible();
 });
+
+it('长角色名不挤掉权限、详情和更多操作', async () => {
+  await page.viewport(320, 740);
+  const entry = {
+    ...rows[3],
+    name: `Role${'ABC'.repeat(22)}`,
+    label: `康复${'Department'.repeat(7)}`,
+  };
+  api.getRoles.mockResolvedValue({ data: [entry], total: 1, success: true });
+  api.getRole.mockResolvedValue(entry);
+  await render(
+    <App>
+      <RoleList />
+    </App>,
+  );
+  const card = page.getByRole('article', { name: entry.label });
+  await expect.element(card).toBeVisible();
+  expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(321);
+  for (const button of card.element().querySelectorAll('button')) {
+    expect(button.getBoundingClientRect().right).toBeLessThanOrEqual(320);
+  }
+  await card.getByRole('button', { name: '查看详情' }).click();
+  await expect.element(page.getByText('访问设置')).toBeVisible();
+  const body = page
+    .getByRole('dialog')
+    .element()
+    .querySelector<HTMLElement>('.ant-drawer-body');
+  if (!body) throw new Error('未找到抽屉内容');
+  expect(body.scrollWidth).toBeLessThanOrEqual(body.clientWidth + 1);
+});

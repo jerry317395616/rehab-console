@@ -166,18 +166,32 @@ export default function EmployeeList({
           )
         }
       />
-      {error && !open && <Alert type="error" showIcon title={error} />}
+      {error && !open && (
+        <Alert
+          type="error"
+          showIcon
+          title={error}
+          action={
+            <Button size="small" onClick={() => table.current?.reload()}>
+              重试
+            </Button>
+          }
+        />
+      )}
       <ProTable<Employee>
-        headerTitle="档案清单"
+        headerTitle={wide ? '档案清单' : undefined}
+        options={wide ? undefined : { density: false, setting: false }}
         search={{ labelWidth: 'auto', defaultCollapsed: true }}
         className={styles.records}
         actionRef={table}
         form={{ initialValues: { name: initialKeyword } }}
         rowKey="name"
-        scroll={{ x: 900 }}
+        scroll={wide ? { x: 1000 } : undefined}
+        tableLayout={wide ? 'fixed' : 'auto'}
         pagination={{
           defaultPageSize: 20,
           showSizeChanger: Boolean(wide),
+          simple: !wide,
           showTotal: (total) => `共 ${total} 条`,
         }}
         request={async ({
@@ -209,6 +223,7 @@ export default function EmployeeList({
           {
             title: '员工姓名',
             dataIndex: 'name',
+            fieldProps: { placeholder: '搜索姓名或编号', allowClear: true },
             render: (_, row) => (
               <StaffName name={row.employee_name || row.name} />
             ),
@@ -254,6 +269,7 @@ export default function EmployeeList({
           {
             title: '操作',
             valueType: 'option',
+            fixed: wide ? 'right' : undefined,
             width: 153,
             render: (_, row) => [
               <Button
@@ -310,6 +326,7 @@ export default function EmployeeList({
           if (!value) close();
         }}
         drawerProps={{
+          rootClassName: styles.editor,
           size: wide ? 720 : '100%',
           destroyOnHidden: true,
           closable: !busy,

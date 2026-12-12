@@ -8,12 +8,12 @@ import {
   type ProColumns,
   ProFormSelect,
   ProFormText,
-  ProTable,
 } from '@ant-design/pro-components';
 import { Alert, App, Button, Form, Space, Tag } from 'antd';
 import { useEffect, useState } from 'react';
 import { errorMessage } from '../ChargeCatalog/feedback';
 import { DataSection, DataTitle, dataStyles } from '../DataWorkspace';
+import { OpsDetailTable } from '../OpsWorkspace';
 import * as S from './service';
 
 type Filters = { company?: string; keyword?: string; enabled?: '1' | '0' };
@@ -149,7 +149,12 @@ export default function CategoryDirectory({
   }
 
   const columns: ProColumns<S.Category>[] = [
-    { title: '分类名称', dataIndex: 'keyword', hideInTable: true },
+    {
+      title: '分类名称',
+      dataIndex: 'keyword',
+      hideInTable: true,
+      fieldProps: { placeholder: '搜索分类名称', allowClear: true },
+    },
     { title: '分类名称', dataIndex: 'category_title', search: false },
     {
       title: '机构',
@@ -173,7 +178,7 @@ export default function CategoryDirectory({
       valueType: 'option',
       hideInTable: !data?.can_manage_categories,
       render: (_, item) => (
-        <Space>
+        <Space wrap size={4}>
           <Button type="link" onClick={() => setEditor({ row: item })}>
             编辑
           </Button>
@@ -206,7 +211,8 @@ export default function CategoryDirectory({
   return (
     <>
       {error && <Alert showIcon type="error" title={error} />}
-      <ProTable<S.Category, Filters>
+      <OpsDetailTable<S.Category, Filters>
+        locale={{ emptyText: '未找到文档分类，请核对机构和启用状态。' }}
         className={dataStyles.directory}
         headerTitle={
           <DataTitle icon={<FolderOpenOutlined />}>分类目录</DataTitle>
@@ -217,7 +223,10 @@ export default function CategoryDirectory({
         loading={loading}
         pagination={false}
         dataSource={rows}
-        search={{ defaultCollapsed: false }}
+        search={{
+          labelWidth: 'auto',
+          span: { xs: 24, sm: 12, md: 8, lg: 6, xl: 6, xxl: 6 },
+        }}
         form={{ initialValues: { company } }}
         onSubmit={(next) => {
           setFilters(next);

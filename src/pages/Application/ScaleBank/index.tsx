@@ -1,9 +1,5 @@
 import { PlusOutlined, ReadOutlined } from '@ant-design/icons';
-import {
-  type ActionType,
-  type ProColumns,
-  ProTable,
-} from '@ant-design/pro-components';
+import type { ActionType, ProColumns } from '@ant-design/pro-components';
 import { history, useLocation } from '@umijs/max';
 import {
   App,
@@ -19,6 +15,7 @@ import {
 import { useEffect, useRef, useState } from 'react';
 import { errorMessage } from '../ChargeCatalog/feedback';
 import { DataTitle, dataStyles, RecordLabel } from '../DataWorkspace';
+import { OpsDetailTable } from '../OpsWorkspace';
 import ScaleEditor from './ScaleEditor';
 import ScaleReview from './ScaleReview';
 import * as S from './service';
@@ -86,7 +83,12 @@ export default function ScaleBank() {
     }
   };
   const columns: ProColumns<S.CatalogRow>[] = [
-    { title: '量表名称', dataIndex: 'keyword', hideInTable: true },
+    {
+      title: '量表名称',
+      dataIndex: 'keyword',
+      hideInTable: true,
+      fieldProps: { placeholder: '搜索量表名称', allowClear: true },
+    },
     {
       title: '量表名称',
       dataIndex: 'title',
@@ -237,7 +239,8 @@ export default function ScaleBank() {
           ...Object.entries(S.labels).map(([key, label]) => ({ key, label })),
         ]}
       />
-      <ProTable<S.CatalogRow>
+      <OpsDetailTable<S.CatalogRow>
+        locale={{ emptyText: '当前状态下未找到匹配的量表。' }}
         className={dataStyles.directory}
         headerTitle={<DataTitle icon={<ReadOutlined />}>量表目录</DataTitle>}
         params={{ status: statusFilter || undefined }}

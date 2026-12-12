@@ -75,6 +75,13 @@ function CardEntry({ card, onOpen }: { card: Card; onOpen: Props['onOpen'] }) {
     <button
       type="button"
       className={styles.entry}
+      data-tone={
+        ['pending', 'Draft', 'Unpaid', 'PartlyPaid'].includes(card.key)
+          ? 'billing'
+          : ['myVisits', 'visits', 'assess'].includes(card.key)
+            ? 'care'
+            : 'schedule'
+      }
       disabled={!available}
       onClick={() => onOpen(card.item_id, card.key)}
     >

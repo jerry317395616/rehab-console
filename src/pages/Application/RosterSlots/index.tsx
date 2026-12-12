@@ -1,6 +1,6 @@
 import { CalendarOutlined, ScheduleOutlined } from '@ant-design/icons';
 import { ProCard, ProList } from '@ant-design/pro-components';
-import { Alert, Button, Empty, Pagination, Result, Skeleton } from 'antd';
+import { Alert, Button, Empty, Grid, Pagination, Result, Skeleton } from 'antd';
 import dayjs from 'dayjs';
 import { useEffect, useState } from 'react';
 import PlanEditor from '../RosterPlans/PlanEditor';
@@ -30,6 +30,7 @@ function SlotAgenda({
   initialKeyword?: string;
 }) {
   const today = options.site_today || options.starts_on;
+  const compact = !Grid.useBreakpoint().md;
   const validDay =
     initialDay &&
     dayjs(initialDay).isValid() &&
@@ -137,31 +138,37 @@ function SlotAgenda({
               <span>班次状态</span>
               <span>操作</span>
             </div>
-            <ProList<Row>
-              rowKey="name"
-              search={false}
-              options={false}
-              toolBarRender={false}
-              cardProps={false}
-              pagination={false}
-              dataSource={result.data}
-              itemRender={(row, i) => (
-                <ShiftEntry
-                  row={row}
-                  today={today}
-                  firstForDate={result.data[i - 1]?.work_date !== row.work_date}
-                  onOpen={() => setDetail(row.name)}
-                  onChange={(action) => setChange({ row, action })}
-                />
-              )}
-            />
+            <section aria-label="人员班次列表" className={styles.list}>
+              <ProList<Row>
+                rowKey="name"
+                search={false}
+                options={false}
+                toolBarRender={false}
+                cardProps={false}
+                pagination={false}
+                dataSource={result.data}
+                itemRender={(row, i) => (
+                  <ShiftEntry
+                    row={row}
+                    today={today}
+                    firstForDate={
+                      result.data[i - 1]?.work_date !== row.work_date
+                    }
+                    onOpen={() => setDetail(row.name)}
+                    onChange={(action) => setChange({ row, action })}
+                  />
+                )}
+              />
+            </section>
             <footer className={styles.pagination}>
               <Pagination
                 current={page}
                 pageSize={pageSize}
                 total={result.total}
                 size="small"
-                showSizeChanger
+                simple={compact}
+                showSizeChanger={!compact}
+                showLessItems
                 pageSizeOptions={[10, 20, 50, 100]}
                 showTotal={(total) => `共 ${total} 条`}
                 onChange={(next, size) => {

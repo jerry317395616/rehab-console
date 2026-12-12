@@ -1,0 +1,36 @@
+.directory [class~="ant-pro-table-search"] {
+  padding: 12px 16px 0;
+  margin-bottom: 10px;
+}
+.directory [class~="ant-pro-table-search"] [class~="ant-form-item"] {
+  margin-bottom: 12px;
+}
+.directory [class~="ant-pro-table-list-toolbar-container"] {
+  padding-block: 10px;
+}
+.directory [class~="ant-table-thead"] > tr > th {
+  color: #20334a;
+  background: #f3f7fb;
+  white-space: nowrap;
+}
+.editor [class~="ant-drawer-title"],
+.editor [class~="ant-alert"] {
+  overflow-wrap: anywhere;
+}
+@media (max-width: 767px) {
+  .editor [class~="ant-drawer-body"] {
+    padding: 12px;
+  }
+  .directory [class~="ant-pro-card-body"] {
+    padding-inline: 10px;
+  }
+  .directory [class~="ant-pro-table-search"] {
+    padding: 10px 12px 0;
+  }
+  .directory [class~="ant-table-cell"] {
+    padding: 10px 5px;
+  }
+  .directory [class~="ant-pro-table-search"] [class~="ant-form-item"] {
+    margin-bottom: 6px;
+  }
+}

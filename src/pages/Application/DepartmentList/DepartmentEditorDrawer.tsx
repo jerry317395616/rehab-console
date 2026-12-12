@@ -232,7 +232,7 @@ export default function DepartmentEditorDrawer({
       }}
       drawerProps={{
         destroyOnHidden: true,
-        rootClassName: creating ? createStyles.createDrawer : undefined,
+        rootClassName: creating ? createStyles.createDrawer : styles.editor,
         styles: creating
           ? {
               body: {

@@ -93,6 +93,9 @@ export default function ChangeModal({
   const [clockError, setClockError] = useState<string>();
   const [lookupError, setLookupError] = useState<string>();
   const [lookupAttempt, setLookupAttempt] = useState(0);
+  const [teamAttempt, setTeamAttempt] = useState(0);
+  const [teamError, setTeamError] = useState<string>();
+  const teamLookup = useRef(0);
   const team = Form.useWatch('team', form),
     effective = Form.useWatch('effective_from', form);
   const at =
@@ -140,6 +143,20 @@ export default function ChangeModal({
       initialValues={{ team: row.team }}
       modalProps={{
         destroyOnHidden: true,
+        centered: true,
+        styles: {
+          body: {
+            maxHeight: 'calc(100dvh - 164px)',
+            overflowY: 'auto',
+            paddingInlineEnd: 4,
+          },
+          footer: {
+            display: 'flex',
+            gap: 6,
+            justifyContent: 'flex-end',
+            flexWrap: 'wrap',
+          },
+        },
         closable: !working,
         keyboard: !working,
         mask: { closable: false },
@@ -238,9 +255,19 @@ export default function ChangeModal({
             <Tag>{row.name}</Tag>
           </Flex>
           <Typography.Text strong>{row.therapy_type}</Typography.Text>
-          <Typography.Text type="secondary">
-            {[row.company, row.clinical_department].filter(Boolean).join(' · ')}
-          </Typography.Text>
+          <Flex gap="4px 16px" wrap>
+            <Typography.Text type="secondary">
+              {[row.company, row.clinical_department]
+                .filter(Boolean)
+                .join(' · ')}
+            </Typography.Text>
+            {row.starts_on && (
+              <Typography.Text type="secondary">
+                医嘱有效期 {row.starts_on}
+                {row.ends_on ? ` 至 ${row.ends_on}` : ' 起'}
+              </Typography.Text>
+            )}
+          </Flex>
         </Flex>
       </ProCard>
       <OpsReviewSteps preview={Boolean(preview)} />
@@ -284,23 +311,35 @@ export default function ChangeModal({
                 `执行人员须${row.execution_role_label}`
               }
               rules={[{ required: true }]}
-              params={{ name: row.name }}
+              params={{ name: row.name, teamAttempt }}
               request={async ({ keyWords }) => {
-                const teams = await api<Choice[]>('teams', {
-                  name: row.name,
-                  keyword: keyWords || '',
-                });
-                return teams.map((team) => ({
-                  ...team,
-                  label: team.recommended ? `${team.label} · 推荐` : team.label,
-                }));
+                const id = ++teamLookup.current;
+                setTeamError(undefined);
+                try {
+                  const teams = await api<Choice[]>('teams', {
+                    name: row.name,
+                    keyword: keyWords || '',
+                  });
+                  if (teamLookup.current !== id) return [];
+                  return teams.map((team) => ({
+                    ...team,
+                    label: team.recommended
+                      ? `${team.label} · 推荐`
+                      : team.label,
+                  }));
+                } catch (failure) {
+                  if (teamLookup.current === id)
+                    setTeamError(errorMessage(failure));
+                  return [];
+                }
               }}
               fieldProps={{
                 'aria-label': '治疗组',
                 showSearch: true,
                 filterOption: false,
-                notFoundContent:
-                  '没有匹配的治疗组，请核对机构、科室和治疗组状态。',
+                notFoundContent: teamError
+                  ? '治疗组查询失败'
+                  : '没有匹配的治疗组，请核对机构、科室和治疗组状态。',
               }}
               disabled={working}
             />
@@ -387,6 +426,7 @@ export default function ChangeModal({
               </div>
               {lookupError && (
                 <Alert
+                  className={styles.lookupError}
                   type="warning"
                   showIcon
                   title="无法查询责任治疗师"
@@ -404,6 +444,24 @@ export default function ChangeModal({
               )}
               {candidate && !lookupError && <Availability choice={candidate} />}
             </>
+          )}
+          {teamError && (
+            <Alert
+              className={styles.lookupError}
+              type="warning"
+              showIcon
+              title="无法查询治疗组"
+              description={teamError}
+              action={
+                <Button
+                  size="small"
+                  disabled={working}
+                  onClick={() => setTeamAttempt((attempt) => attempt + 1)}
+                >
+                  重新查询治疗组
+                </Button>
+              }
+            />
           )}
         </OpsSection>
       )}

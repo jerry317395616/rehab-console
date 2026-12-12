@@ -70,7 +70,7 @@ const columns: ProColumns<PersonnelRow>[] = [
     title: '姓名',
     dataIndex: 'display_name',
     search: false,
-    width: 170,
+    width: 138,
     render: (_, row) => (
       <StaffName
         name={row.display_name}
@@ -82,7 +82,7 @@ const columns: ProColumns<PersonnelRow>[] = [
     title: '机构 / 科室',
     dataIndex: 'company',
     search: false,
-    width: 220,
+    width: 158,
     render: (_, row) => (
       <div>
         {row.company || '—'}
@@ -134,6 +134,8 @@ export default function Personnel({
   const [roleUser, setRoleUser] = useState<string>();
   const visible = sources.filter((source) => rights?.[`can_read_${source}`]);
   const canCreate = sources.some((source) => rights?.[`can_create_${source}`]);
+  const actionWidth =
+    80 + (rights?.can_edit_user_roles ? 102 : 0) + (canCreate ? 36 : 0);
 
   if (directory) {
     return (
@@ -169,14 +171,14 @@ export default function Personnel({
     statusColumns.push({
       title: '用户名',
       dataIndex: 'username',
-      width: 150,
+      width: 112,
       ellipsis: true,
       search: false,
     });
     statusColumns.push({
       title: '登录账号',
       dataIndex: 'user',
-      width: 220,
+      width: 185,
       search: false,
       render: (_, row) =>
         row.user ? (
@@ -204,7 +206,7 @@ export default function Personnel({
     statusColumns.push({
       title: '员工状态',
       dataIndex: 'employee_status',
-      width: 105,
+      width: 92,
       search: false,
       render: (_, row) =>
         row.employee ? (
@@ -220,7 +222,7 @@ export default function Personnel({
     statusColumns.push({
       title: '医务身份',
       dataIndex: 'kind',
-      width: 140,
+      width: 105,
       search: false,
       render: (_, row) =>
         row.practitioner ? (
@@ -303,7 +305,7 @@ export default function Personnel({
               <Button
                 key="add"
                 type="primary"
-                icon={<PlusOutlined />}
+                icon={<PlusOutlined aria-hidden />}
                 onClick={() => setDrawer({})}
               >
                 新增人员
@@ -313,6 +315,7 @@ export default function Personnel({
         }
       >
         <Segmented<PersonnelView>
+          size={wide ? 'middle' : 'small'}
           aria-label="人员范围"
           value={view}
           options={(['all', ...visible] as PersonnelView[]).map((value) => ({
@@ -349,10 +352,31 @@ export default function Personnel({
         className={styles.records}
         actionRef={table}
         params={{ view, keyword }}
-        headerTitle="人员清单"
+        headerTitle={wide ? '人员清单' : undefined}
+        options={wide ? undefined : { density: false, setting: false }}
         search={false}
-        pagination={{ defaultPageSize: 20, showSizeChanger: true }}
-        scroll={{ x: 'max-content' }}
+        pagination={{
+          defaultPageSize: 20,
+          showSizeChanger: Boolean(wide),
+          simple: !wide,
+        }}
+        tableLayout={wide ? 'fixed' : 'auto'}
+        scroll={
+          wide
+            ? {
+                x:
+                  columns.reduce(
+                    (sum, column) => sum + Number(column.width),
+                    0,
+                  ) +
+                  actionWidth +
+                  statusColumns.reduce(
+                    (sum, column) => sum + Number(column.width),
+                    0,
+                  ),
+              }
+            : undefined
+        }
         request={async (params) => {
           try {
             const response = await listPeople(params);
@@ -374,7 +398,7 @@ export default function Personnel({
           {
             title: '操作',
             valueType: 'option',
-            width: 168,
+            width: actionWidth,
             fixed: wide ? 'right' : undefined,
             render: (_, row) => {
               const existing = visible.filter((source) => row[source]);
@@ -382,7 +406,7 @@ export default function Personnel({
                 (source) => !row[source] && rights?.[`can_create_${source}`],
               );
               return (
-                <Space size="small">
+                <Space size={4} wrap>
                   {row.user && rights?.can_edit_user_roles && (
                     <Button
                       type="link"

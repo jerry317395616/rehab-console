@@ -1,9 +1,14 @@
 import { EnvironmentOutlined, PlusOutlined } from '@ant-design/icons';
 import type { ActionType, ProColumns } from '@ant-design/pro-components';
-import { Alert, Button, Space, Tabs } from 'antd';
+import { Alert, Button, Space, Spin, Tabs } from 'antd';
 import { useEffect, useRef, useState } from 'react';
 import EquipmentCatalog from '../EquipmentCatalog';
-import { activeFilters, OpsDirectory, OpsFilter } from '../OpsWorkspace';
+import {
+  activeFilters,
+  OpsDirectory,
+  OpsFilter,
+  OpsIdentity,
+} from '../OpsWorkspace';
 import RoomEditor, { type Editor } from './RoomEditor';
 import { api, errorMessage, links, type Options, type Room } from './service';
 
@@ -11,17 +16,19 @@ export default function TreatmentResources() {
   const table = useRef<ActionType>(undefined);
   const [statusFilter, setStatusFilter] = useState('all');
   const [options, setOptions] = useState<Options>();
+  const [attempt, setAttempt] = useState(0);
   const [editor, setEditor] = useState<Editor>();
   const [error, setError] = useState<string>();
   useEffect(() => {
     let active = true;
+    setError(undefined);
     api<Options>('get_options')
       .then((value) => active && setOptions(value))
       .catch((reason) => active && setError(errorMessage(reason)));
     return () => {
       active = false;
     };
-  }, []);
+  }, [attempt]);
   const fields = new Set(options?.read_fields || []);
   const columns: ProColumns<Room>[] = [
     {
@@ -34,7 +41,22 @@ export default function TreatmentResources() {
       title: '场地名称',
       dataIndex: 'resource_name',
       search: false,
-      hideInTable: !fields.has('resource_name'),
+      hideInTable: !fields.has('resource_name') && !fields.has('display_label'),
+      render: (_, room) => (
+        <OpsIdentity
+          name={
+            fields.has('resource_name')
+              ? room.resource_name || room.name
+              : room.display_label || room.name
+          }
+          detail={
+            fields.has('resource_name') && fields.has('display_label')
+              ? room.display_label
+              : undefined
+          }
+          onOpen={() => setEditor({ mode: 'view', name: room.name })}
+        />
+      ),
     },
     ...(['company', 'department'] as const).map((field) => ({
       title: field === 'company' ? '所属机构' : '医疗科室',
@@ -55,6 +77,7 @@ export default function TreatmentResources() {
     {
       title: '状态',
       dataIndex: 'enabled',
+      width: 92,
       valueEnum: {
         0: { text: '停用', status: 'Default' },
         1: { text: '启用', status: 'Success' },
@@ -65,6 +88,7 @@ export default function TreatmentResources() {
     {
       title: '操作',
       valueType: 'option',
+      width: 120,
       render: (_, row) => (
         <Space>
           <Button
@@ -91,7 +115,21 @@ export default function TreatmentResources() {
         {
           key: 'room',
           label: '治疗场地',
-          children: (
+          children: !options ? (
+            error ? (
+              <Alert
+                type="error"
+                showIcon
+                title="无法加载场地目录"
+                description={error}
+                action={
+                  <Button onClick={() => setAttempt((n) => n + 1)}>重试</Button>
+                }
+              />
+            ) : (
+              <Spin aria-label="正在加载场地目录" />
+            )
+          ) : (
             <>
               {error && <Alert type="error" showIcon title={error} />}
               <OpsDirectory<Room>
@@ -118,7 +156,8 @@ export default function TreatmentResources() {
                 rowKey="name"
                 actionRef={table}
                 columns={columns}
-                scroll={{ x: 'max-content' }}
+                tableLayout="fixed"
+                scroll={{ x: 700 }}
                 search={{ labelWidth: 'auto' }}
                 request={async ({
                   current,

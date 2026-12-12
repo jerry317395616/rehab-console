@@ -28,7 +28,7 @@ import {
 } from 'antd';
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { errorMessage } from '../ChargeCatalog/feedback';
-import styles from '../PatientIntake/clinical.module.css';
+import { VisitIdentity } from '../PatientIntake/PatientIdentity';
 import panel from '../QueueWorkspace.module.css';
 import type { ScoreDetails } from '../ScaleBank/service';
 import { ScoreBreakdown } from '../ScaleBank/Trial';
@@ -836,6 +836,7 @@ export default function DoctorWorkstation({
           closable={clinicalActivity !== 'saving'}
           onClose={closeClinicalTool}
         >
+          <VisitIdentity row={context.visit.row} spaced />
           <Suspense fallback={<Spin />}>
             {clinicalTool === 'interruptions' ? (
               <Interruptions
@@ -849,6 +850,7 @@ export default function DoctorWorkstation({
                 key={context.context.key}
                 patient={context.context.patient}
                 encounterKey={context.context.key}
+                encounterName={context.visit.row.name}
                 onActivityChange={setClinicalActivity}
               />
             ) : (
@@ -872,6 +874,7 @@ export default function DoctorWorkstation({
           <Empty description="选择患者后显示" />
         ) : (
           <Space orientation="vertical" size="middle" style={{ width: '100%' }}>
+            <VisitIdentity row={context.visit.row} />
             <ProDescriptions
               column={1}
               size="small"
@@ -1090,10 +1093,7 @@ export default function DoctorWorkstation({
           }
         }}
       >
-        <div className={styles.formContext}>
-          <strong>{context?.visit.row.patient_name}</strong>
-          <span>本次就诊 {context?.visit.row.name}</span>
-        </div>
+        {context && <VisitIdentity row={context.visit.row} spaced />}
         <ProDescriptions
           size="small"
           column={{ xs: 1, sm: 2 }}
@@ -1180,12 +1180,11 @@ export default function DoctorWorkstation({
         {preview && (
           <Space orientation="vertical" size="middle" style={{ width: '100%' }}>
             <Alert type="info" showIcon title={preview.notice} />
+            {context && <VisitIdentity row={context.visit.row} />}
             <ProDescriptions
               size="small"
               column={{ xs: 1, sm: 2 }}
               dataSource={{
-                patient: context?.visit.row.patient_name,
-                key: context?.context.key,
                 action:
                   preview.action === 'submit'
                     ? S.submitLabel(preview.summary.rows)
@@ -1193,8 +1192,6 @@ export default function DoctorWorkstation({
                 reason: preview.summary.reason,
               }}
               columns={[
-                { title: '患者', dataIndex: 'patient' },
-                { title: '本次就诊', dataIndex: 'key' },
                 { title: '办理动作', dataIndex: 'action' },
                 { title: '意见 / 原因', dataIndex: 'reason' },
               ]}

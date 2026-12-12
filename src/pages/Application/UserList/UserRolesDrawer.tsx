@@ -91,6 +91,7 @@ export default function UserRolesDrawer({
         if (!open) close();
       }}
       drawerProps={{
+        rootClassName: styles.editor,
         placement: 'right',
         destroyOnHidden: true,
         closable: !saving,

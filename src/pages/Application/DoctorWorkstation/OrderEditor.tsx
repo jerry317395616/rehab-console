@@ -21,7 +21,6 @@ import {
   Row,
   Select,
   Space,
-  Tag,
   Typography,
 } from 'antd';
 import dayjs from 'dayjs';
@@ -29,6 +28,7 @@ import { useEffect, useState } from 'react';
 import { errorMessage } from '../ChargeCatalog/feedback';
 import { ClinicalFormGroup } from '../PatientIntake/ClinicalSection';
 import styles from '../PatientIntake/clinical.module.css';
+import { VisitIdentity } from '../PatientIntake/PatientIdentity';
 import * as S from './service';
 
 type Risk = { key: string; label: string; result?: string; finding?: string };
@@ -329,13 +329,9 @@ export default function OrderEditor({
         </Space>
       }
     >
-      <section className={styles.formContext} aria-label="本次就诊">
-        <strong>{patient.patient_name}</strong>
-        <Tag>{patient.kind === 'inpatient' ? '住院' : '门诊'}</Tag>
-        <span>患者编号 {patient.patient}</span>
-        <span>本次就诊 {patient.name}</span>
+      <VisitIdentity row={patient} label="本次就诊" spaced>
         <small>医院时间 {timezone}</small>
-      </section>
+      </VisitIdentity>
       <ProForm<Record<string, unknown>>
         form={form}
         name={formId}

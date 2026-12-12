@@ -157,3 +157,54 @@ it('重新加载后权限已撤回时关闭旧的授权目录', async () => {
     .element(page.getByLabelText('搜索业务对象'))
     .not.toBeInTheDocument();
 });
+
+it('窄屏下可核对完整业务对象及高级规则，查看后可安全退出', async () => {
+  await page.viewport(320, 740);
+  const doctype = `Therapy${'Configuration'.repeat(6)}`;
+  const role = 'Role';
+  const row = {
+    doctype,
+    label: `预约${'Permission'.repeat(6)}`,
+    module: 'Rehab',
+    module_label: '康复',
+    app: 'rehab',
+    can_edit: true,
+    source: 'standard',
+    basic_rights: ['read', 'write'],
+    rules: [{ permlevel: 0, if_owner: 0, rights: { read: 1, write: 0 } }],
+  };
+  api.getPermissionCatalog.mockResolvedValue({
+    role,
+    label: `负责人${'Specialist'.repeat(6)}`,
+    editable_role: true,
+    objects: [row],
+  });
+  api.getPermissionContext.mockResolvedValue({
+    ...row,
+    version: 'v1',
+    rights: ['read', 'write'],
+    levels: [{ level: 0, rights: ['read', 'write'], owner_rights: [] }],
+    fields: [],
+  });
+  await render(
+    <App>
+      <RolePermissions role={role} onClose={vi.fn()} />
+    </App>,
+  );
+  const more = page.getByRole('button', { name: '高级设置' });
+  await expect.element(more).toBeVisible();
+  expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(321);
+  expect(more.element().getBoundingClientRect().right).toBeLessThanOrEqual(320);
+  await more.click();
+  const dialog = page.getByRole('dialog');
+  await expect
+    .element(dialog.getByRole('button', { name: '移除规则' }))
+    .toBeVisible();
+  const body = dialog.element().querySelector<HTMLElement>('.ant-drawer-body');
+  if (!body) throw new Error('未找到抽屉内容');
+  expect(body.scrollWidth).toBeLessThanOrEqual(body.clientWidth + 1);
+  await dialog.getByRole('button', { name: /返\s*回/ }).click();
+  await expect
+    .element(page.getByRole('button', { name: '预览并保存' }))
+    .toBeDisabled();
+});

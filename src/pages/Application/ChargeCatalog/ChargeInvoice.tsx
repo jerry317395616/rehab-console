@@ -4,7 +4,6 @@ import {
   ProForm,
   ProFormSelect,
   ProFormText,
-  ProTable,
 } from '@ant-design/pro-components';
 import {
   Alert,
@@ -18,6 +17,8 @@ import {
 } from 'antd';
 import { useEffect, useRef, useState } from 'react';
 import { DataSection, dataStyles } from '../DataWorkspace';
+import { ClinicalRows } from '../PatientIntake/ClinicalRows';
+import { PatientIdentity } from '../PatientIntake/PatientIdentity';
 import ChargeQueue, { type Receipt } from './ChargeQueue';
 import { chargeReadError, chargeRetryNotice } from './chargeRetry';
 import {
@@ -86,24 +87,26 @@ export default function ChargeInvoice({
             size="middle"
             style={{ width: '100%', marginBottom: 20 }}
           >
+            <PatientIdentity name={row.patient_name} session={row.name}>
+              <span>{row.therapy_type}</span>
+            </PatientIdentity>
             <DataSection title="治疗记录" icon={<ProfileOutlined />}>
               <ProDescriptions
                 dataSource={row}
+                size="small"
                 column={{ xs: 1, sm: 2 }}
                 columns={[
-                  { title: '患者', dataIndex: 'patient_name' },
                   { title: '机构', dataIndex: 'company' },
-                  { title: '治疗项目', dataIndex: 'therapy_type' },
                   { title: '执行人', dataIndex: 'practitioner_name' },
                   {
                     title: '实际治疗时间',
-                    render: () => `${row.start_date} ${row.start_time || ''}`,
+                    render: () =>
+                      `${row.start_date} ${row.start_time?.split('.')[0] || ''}`,
                   },
                   {
                     title: '实际时长',
                     render: () => (row.duration ? `${row.duration} 分钟` : '—'),
                   },
-                  { title: '治疗记录', dataIndex: 'name' },
                   { title: '康复医嘱', dataIndex: 'rehab_order' },
                   { title: '收费状态', render: () => chargeProgressText(row) },
                   ...(row.invoice
@@ -130,6 +133,7 @@ export default function ChargeInvoice({
             key={row.invoice}
             name={row.invoice}
             session={row.name}
+            source={row}
             onReview={review}
             onComplete={(message, action) => {
               setReceipt({ message, withdrawn: action === 'withdraw' });
@@ -141,6 +145,7 @@ export default function ChargeInvoice({
           <ChargeInvoiceEditor
             key={row?.name || 'manual'}
             session={row?.name}
+            record={row}
             onReview={review}
             onSaved={(name) => {
               setReceipt({
@@ -158,10 +163,12 @@ export default function ChargeInvoice({
 
 function ChargeInvoiceEditor({
   session,
+  record,
   onReview,
   onSaved,
 }: {
   session?: string;
+  record?: ExecutionChargeRow;
   onReview: (session: string) => void;
   onSaved: (name: string) => void;
 }) {
@@ -283,20 +290,16 @@ function ChargeInvoiceEditor({
       </DataSection>
       {loadingLines && <Spin />}
       {(source || loadedLines) && (
-        <ProTable<BillingLine>
-          rowKey="key"
-          scroll={{ x: 510 }}
-          search={false}
-          options={false}
-          pagination={false}
-          dataSource={lines}
-          headerTitle="本次收费项目"
-          columns={[
-            { title: '收费项目', dataIndex: 'item_code' },
-            { title: '计价单位', dataIndex: 'uom' },
+        <ClinicalRows
+          rowKey={(line) => line.key}
+          rows={lines}
+          title="本次收费项目"
+          fields={[
+            { title: '收费项目', value: (line) => line.item_code },
+            { title: '计价单位', value: (line) => line.uom },
             {
               title: '计费属性',
-              render: (_, row) =>
+              value: (row) =>
                 row.requirement === 'Required' ? (
                   '必选项'
                 ) : (
@@ -319,7 +322,8 @@ function ChargeInvoiceEditor({
             },
             {
               title: '计费数量',
-              render: (_, row) =>
+              numeric: true,
+              value: (row) =>
                 row.quantity_mode === 'Fixed' ? (
                   row.default_qty
                 ) : (
@@ -336,9 +340,8 @@ function ChargeInvoiceEditor({
                 ),
             },
           ]}
-          toolBarRender={() => [
+          action={
             <Button
-              key="preview"
               type="primary"
               loading={busy}
               onClick={async () => {
@@ -371,8 +374,8 @@ function ChargeInvoiceEditor({
               }}
             >
               预览收费
-            </Button>,
-          ]}
+            </Button>
+          }
         />
       )}
       <Modal
@@ -428,6 +431,15 @@ function ChargeInvoiceEditor({
         }}
       >
         {recovery && <Alert type="warning" showIcon title={recovery} />}
+        {source && record && source.session === record.name && (
+          <PatientIdentity
+            name={record.patient_name}
+            session={record.name}
+            spaced
+          >
+            <span>{record.therapy_type}</span>
+          </PatientIdentity>
+        )}
         {source && (
           <DataSection title="草稿计价依据" icon={<AccountBookOutlined />}>
             <ProDescriptions
@@ -441,20 +453,26 @@ function ChargeInvoiceEditor({
             />
           </DataSection>
         )}
-        <ProTable
-          scroll={{ x: 540 }}
-          headerTitle="确认收费明细"
-          rowKey="rehab_charge_line"
-          search={false}
-          options={false}
-          pagination={false}
-          dataSource={preview?.rows || []}
-          columns={[
-            { title: '收费项目', dataIndex: 'item_code' },
-            { title: '数量', dataIndex: 'qty' },
-            { title: '单位', dataIndex: 'uom' },
-            { title: '目录单价', dataIndex: 'rate' },
-            { title: '币种', dataIndex: 'currency' },
+        <ClinicalRows
+          title="确认收费明细"
+          rowKey={(line) => line.rehab_charge_line}
+          rows={preview?.rows || []}
+          fields={[
+            { title: '收费项目', value: (line) => line.item_code },
+            {
+              title: '数量',
+              numeric: true,
+              value: (line) => `${line.qty} ${line.uom}`,
+            },
+            {
+              title: '目录单价',
+              numeric: true,
+              value: (line) => (
+                <strong>
+                  {line.rate} {line.currency}
+                </strong>
+              ),
+            },
           ]}
         />
       </Modal>

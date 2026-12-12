@@ -1,0 +1,51 @@
+.band,
+.identity,
+.extra {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: 6px 12px;
+  flex-wrap: wrap;
+}
+.band {
+  background: #f4f9fa;
+  border: 1px solid #d8e9e9;
+  border-inline-start: 3px solid #08786f;
+  padding: 10px 12px;
+  border-radius: 8px;
+  color: #344a61;
+  font-size: 13px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.band[data-spaced="true"] {
+  margin-block-end: 14px;
+}
+.identity > strong {
+  font-size: 16px;
+  color: #152d43;
+}
+.identity small {
+  font-size: 12px;
+  color: #516980;
+}
+.icon {
+  font-size: 18px;
+  color: #08786f;
+}
+.extra {
+  margin-inline-start: auto;
+}
+@media (max-width: 575px) {
+  .band {
+    padding: 8px 10px;
+  }
+  .identity,
+  .extra {
+    gap: 4px 9px;
+  }
+  .identity > strong {
+    font-size: 15px;
+  }
+}

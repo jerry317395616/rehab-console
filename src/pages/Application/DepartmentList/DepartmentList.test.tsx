@@ -181,3 +181,32 @@ it('keeps a read-only directory usable on a narrow screen', async () => {
     .toBeVisible();
   expect(api.getDepartment).toHaveBeenCalledWith('RM - H');
 });
+
+it('在 320 像素下保留长部门名、编辑与子部门操作', async () => {
+  await page.viewport(320, 740);
+  const department_name = `康复一组${'Unit'.repeat(24)}`;
+  const department = { ...rows[0], department_name };
+  api.getDepartments.mockResolvedValue({
+    data: [department],
+    total: 1,
+    success: true,
+  });
+  await render(
+    <App>
+      <DepartmentList />
+    </App>,
+  );
+  const more = page.getByRole('button', { name: '更多操作 RM - H' });
+  await expect.element(more).toBeVisible();
+  expect(more.element().getBoundingClientRect().right).toBeLessThanOrEqual(320);
+  expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(321);
+  await more.click();
+  await page.getByText('新增下级部门', { exact: true }).click();
+  const drawer = page.getByRole('dialog');
+  await expect
+    .element(drawer.getByText('康复医院', { exact: true }))
+    .toBeVisible();
+  const body = drawer.element().querySelector<HTMLElement>('.ant-drawer-body');
+  if (!body) throw new Error('未找到抽屉内容');
+  expect(body.scrollWidth).toBeLessThanOrEqual(body.clientWidth + 1);
+});

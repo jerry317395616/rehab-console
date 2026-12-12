@@ -39,8 +39,9 @@
   overflow-wrap: anywhere;
   gap: 4px;
   padding: 8px 12px;
-  background: var(--ant-color-primary-bg, #eaf5ff);
-  border: 1px solid var(--ant-color-primary-border, #b5d6ff);
+  background: #f2faf8;
+  border: 1px solid #bedfd9;
+  border-inline-start: 3px solid #08786f;
   border-radius: 8px;
 }
 .notes {

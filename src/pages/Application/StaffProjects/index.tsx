@@ -116,7 +116,7 @@ export default function StaffProjects() {
     {
       title: '人员',
       dataIndex: 'person',
-      width: 210,
+      width: 184,
       search: false,
       render: (_, r) => (
         <OpsIdentity
@@ -136,7 +136,14 @@ export default function StaffProjects() {
       title: '范围方式',
       key: 'mode',
       search: false,
-      render: (_, row) => modes[row.scope_mode],
+      render: (_, row) => (
+        <Tag
+          color={row.scope_mode === 'Exceptions' ? 'warning' : 'cyan'}
+          style={{ whiteSpace: 'normal' }}
+        >
+          {modes[row.scope_mode]}
+        </Tag>
+      ),
     },
     ...(byProject
       ? [
@@ -156,16 +163,28 @@ export default function StaffProjects() {
             title: '可开展治疗项目',
             key: 'projects',
             search: false,
-            width: 320,
+            width: 270,
             render: (_: unknown, row: Row) => (
-              <Space wrap>
+              <Space wrap size={[4, 4]} style={{ maxWidth: '100%' }}>
                 {row.projects?.map((p) => (
-                  <Tag key={p.value}>{p.label}</Tag>
+                  <Tag
+                    key={p.value}
+                    style={{
+                      whiteSpace: 'normal',
+                      overflowWrap: 'anywhere',
+                      maxWidth: '100%',
+                      marginInlineEnd: 0,
+                    }}
+                  >
+                    {p.label}
+                  </Tag>
                 ))}
                 <span>
                   {row.hidden_links
                     ? '部分项目无权查看'
-                    : `${row.project_count || 0} 项已配置`}
+                    : row.project_count == null
+                      ? '项目数量待核对'
+                      : `${row.project_count} 项已配置`}
                 </span>
               </Space>
             ),
@@ -218,8 +237,9 @@ export default function StaffProjects() {
   if (!options)
     return error ? (
       <Result
-        status="403"
-        title={error}
+        status="warning"
+        title="无法加载人员项目范围"
+        subTitle={error}
         extra={
           <Button onClick={() => setAttempt((v) => v + 1)}>重新加载</Button>
         }
@@ -258,7 +278,8 @@ export default function StaffProjects() {
         rowKey="name"
         columns={columns}
         params={{ company, therapy_type: byProject ? project : undefined }}
-        scroll={{ x: 1050 }}
+        tableLayout="fixed"
+        scroll={{ x: 1000 }}
         request={async (params) => {
           const result = await api<{
             data: Row[];

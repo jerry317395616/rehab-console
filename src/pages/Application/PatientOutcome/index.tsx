@@ -18,12 +18,12 @@ import {
   Select,
   Space,
   Spin,
-  Table,
   Tabs,
   Tag,
 } from 'antd';
 import { useEffect, useRef, useState } from 'react';
 import { errorMessage } from '../ChargeCatalog/feedback';
+import { ClinicalRows } from '../PatientIntake/ClinicalRows';
 import { ClinicalSection } from '../PatientIntake/ClinicalSection';
 import styles from '../PatientIntake/clinical.module.css';
 import { compareAssessments } from './comparisons';
@@ -665,76 +665,68 @@ function Work({
           )}
           {tab === 'compare' && (
             <>
-              <Table
-                title={() => <strong>同版本初评与末评</strong>}
-                scroll={{ x: 520 }}
-                size="small"
+              <ClinicalRows
+                title="同版本初评与末评"
                 rowKey={(p) => p.final.name}
-                pagination={false}
-                dataSource={compareAssessments(value.assessments || [])}
-                locale={{ emptyText: '本疗程暂无可对照的同版本初评、末评' }}
-                columns={[
+                rows={compareAssessments(value.assessments || [])}
+                emptyText="本疗程暂无可对照的同版本初评、末评"
+                fields={[
                   {
                     title: '本疗程对照',
-                    render: (_, p) =>
+                    value: (p) =>
                       p.final.template_name_snapshot ||
                       p.final.assessment_template,
                   },
                   {
                     title: '初评（最近一次）',
-                    render: (_, p) =>
+                    value: (p) =>
                       `${p.initial.total_score ?? '—'} 分 · ${p.initial.assessed_at}`,
                   },
                   {
                     title: '末评',
-                    render: (_, p) =>
+                    value: (p) =>
                       `${p.final.total_score ?? '—'} 分 · ${p.final.assessed_at}`,
                   },
                 ]}
               />
-              <Table
-                size="small"
-                rowKey="name"
-                title={() => <strong>本次就诊评估报告</strong>}
-                dataSource={value.assessments || []}
-                pagination={{ pageSize: 8 }}
-                scroll={{ x: 630 }}
-                locale={{
-                  emptyText: value.assessments
+              <ClinicalRows
+                rowKey={(a) => a.name}
+                title="本次就诊评估报告"
+                rows={value.assessments || []}
+                pageSize={8}
+                emptyText={
+                  value.assessments
                     ? '本次就诊尚无可核对的已提交评估'
-                    : '当前账号无权读取评估',
-                }}
-                columns={[
+                    : '当前账号无权读取评估'
+                }
+                fields={[
                   {
                     title: '评估阶段',
-                    dataIndex: 'stage',
-                    render: (v) => stages[v] || v,
+                    value: (a) => stages[a.stage] || a.stage,
                   },
                   {
                     title: '评估量表',
-                    render: (_, a) =>
+                    value: (a) =>
                       a.template_name_snapshot || a.assessment_template,
                   },
-                  { title: '评估时间', dataIndex: 'assessed_at' },
+                  { title: '评估时间', value: (a) => a.assessed_at },
                   {
                     title: '实际得分',
-                    render: (_, a) =>
-                      a.total_score == null ? '—' : a.total_score,
+                    value: (a) => (a.total_score == null ? '—' : a.total_score),
                   },
-                  { title: '评估结论', dataIndex: 'conclusion' },
+                  { title: '评估结论', value: (a) => a.conclusion },
                   {
                     title: '报告状态',
-                    dataIndex: 'validity',
-                    render: (v: S.Assessment['validity']) =>
+                    value: (a) =>
                       ({
                         Current: '现行',
                         Superseded: '历史 · 已替代',
                         Voided: '历史 · 已作废',
-                      })[v],
+                      })[a.validity],
                   },
                   {
                     title: '所属疗程',
-                    render: (_, a) =>
+                    value: (a) =>
                       a.linked ? (
                         '本疗程'
                       ) : value.can_manage && a.validity === 'Current' ? (

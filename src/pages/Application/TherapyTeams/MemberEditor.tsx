@@ -47,7 +47,13 @@ export default function MemberEditor({
           valid_from: dayjs().format('YYYY-MM-DD'),
         }
       }
-      modalProps={{ destroyOnHidden: true }}
+      modalProps={{
+        destroyOnHidden: true,
+        centered: true,
+        styles: {
+          body: { maxHeight: 'calc(100dvh - 158px)', overflowY: 'auto' },
+        },
+      }}
       onOpenChange={(open) => {
         if (!open) onClose();
       }}
@@ -68,7 +74,7 @@ export default function MemberEditor({
       <Alert
         type="info"
         showIcon
-        title="结束日期包含当天；已保存的成员记录保留历史。带教关系只适用于实习成员。"
+        title="结束日期包含当天。已保存的成员记录保留历史，带教关系只适用于实习成员。"
       />
       <OpsSection title="组内职责与有效期" columns={2}>
         <ProFormSelect
@@ -89,6 +95,8 @@ export default function MemberEditor({
           }}
           fieldProps={{
             showSearch: true,
+            placeholder: '搜索人员姓名或账号',
+            notFoundContent: '未找到匹配人员，请核对人员所属机构和科室。',
             filterOption: false,
             options: member
               ? [
@@ -138,7 +146,11 @@ export default function MemberEditor({
           name="mentor"
           label="组内带教老师"
           options={mentors}
-          fieldProps={{ allowClear: true }}
+          fieldProps={{
+            allowClear: true,
+            showSearch: { optionFilterProp: 'label' },
+            notFoundContent: '暂无其他有效的组内带教老师',
+          }}
         />
       </OpsSection>
     </ModalForm>

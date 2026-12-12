@@ -136,6 +136,78 @@ it.each([
     ).toHaveLength(0);
   },
 );
+it.each([1366, 390])(
+  'keeps the plan directory separate from the weekly overview at %ipx',
+  async (width) => {
+    await page.viewport(width, 768);
+    server.get.mockImplementation(async (_module, method) =>
+      method === 'get_options'
+        ? options
+        : {
+            data: Array.from({ length: 10 }, (_, i) => ({
+              name: `PLAN-${i}`,
+              plan_title: `康复治疗计划${i}`,
+              weekly_slots: Array.from({ length: 7 }, (_, day) => ({
+                kind: 'Work',
+                weekday: day,
+                start: '08:15',
+                end: '16:45',
+              })),
+              company: '示例医院',
+              department: '运动康复科',
+              slots_count: 7,
+              enabled: 1,
+              starts_on: '2026-12-01',
+              ends_on: '2026-12-31',
+              people_count: 1,
+              revision: 1,
+            })),
+            total: 31,
+          },
+    );
+    await render(
+      <App
+        style={{
+          paddingTop: 128,
+          marginInlineStart: width > 800 ? 270 : 12,
+          marginInlineEnd: 12,
+        }}
+      >
+        <RosterPlans />
+      </App>,
+    );
+    const last = page.getByRole('button', {
+      name: '康复治疗计划9',
+      exact: true,
+    });
+    await expect.element(last).toBeVisible();
+    const body = last.element().closest('.ant-table-body');
+    const pager = document.querySelector('.ant-pagination');
+    if (!body || !pager)
+      throw new Error('Expected internal scrolling and fixed pagination');
+    expect(body.scrollHeight).toBeGreaterThan(body.clientHeight);
+    expect(body.clientHeight).toBeGreaterThan(300);
+    expect(pager.getBoundingClientRect().bottom).toBeLessThanOrEqual(768);
+    body.scrollTop = body.scrollHeight;
+    await last.click();
+    const summary = page.getByRole('region', { name: '计划排班概览' });
+    await expect
+      .element(summary.getByRole('heading', { name: /康复治疗计划9/ }))
+      .toBeVisible();
+    await expect
+      .element(summary.getByRole('region', { name: '周日班次' }))
+      .toBeVisible();
+    expect(summary.element().getBoundingClientRect().right).toBeLessThanOrEqual(
+      width,
+    );
+    if (width < 500) {
+      await summary.getByRole('button', { name: '计划列表' }).click();
+      await expect.element(last).toHaveFocus();
+    }
+    expect(server.post).not.toHaveBeenCalled();
+  },
+);
+
 it.each([false, true])(
   'loads the dispatch staff selector only with directory access (%s)',
   async (canFilter) => {

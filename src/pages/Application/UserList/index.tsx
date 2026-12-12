@@ -1,13 +1,17 @@
-import { UserOutlined } from '@ant-design/icons';
+import { SortAscendingOutlined, UserOutlined } from '@ant-design/icons';
 import {
   type ActionType,
   type ProColumns,
   ProTable,
 } from '@ant-design/pro-components';
-import { Button, Result } from 'antd';
+import { Button, Dropdown, Grid, Result } from 'antd';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { statusOf } from '@/services/rehab/auth';
-import { DirectoryPane, StaffName } from '../Personnel/DirectoryPane';
+import {
+  DirectoryPane,
+  StaffName,
+  staffColumns,
+} from '../Personnel/DirectoryPane';
 import styles from '../Personnel/DirectoryPane.module.css';
 import CreateUserDrawer from './CreateUserDrawer';
 import {
@@ -19,6 +23,12 @@ import {
 } from './service';
 import UserRolesDrawer from './UserRolesDrawer';
 
+const sortFields = {
+  modified: '更新时间',
+  full_name: '姓名',
+  username: '用户名',
+  email: '邮箱',
+};
 const columns: ProColumns<UserRow>[] = [
   {
     title: '关键词',
@@ -104,6 +114,8 @@ export default function UserList({
   const [roleAccess, setRoleAccess] = useState<RoleAccess>();
   const [roleUser, setRoleUser] = useState<string>();
   const inPersonnel = !!personnelActions;
+  const wide = Grid.useBreakpoint().md;
+  const [mobileSort, setMobileSort] = useState('modified:descend');
   const refreshRoleAccess = useCallback(() => {
     if (inPersonnel) return;
     getRoleAccess()
@@ -153,11 +165,12 @@ export default function UserList({
               ]
         }
       />
-      <ProTable<UserRow, UserSearch>
+      <ProTable<UserRow, UserSearch & { mobileSort?: string }>
         actionRef={actionRef}
         form={{ initialValues: { keyword: initialKeyword } }}
         rowKey="name"
-        columns={
+        className={styles.records}
+        columns={staffColumns<UserRow>(
           personnelActions
             ? personnelActions.onEdit
               ? [
@@ -166,6 +179,8 @@ export default function UserList({
                     title: '操作',
                     valueType: 'option',
                     key: 'personnel-jobs',
+                    width: 140,
+                    fixed: wide ? 'right' : undefined,
                     render: (_, row) =>
                       !['Administrator', 'Guest'].includes(row.name) && (
                         <Button
@@ -186,7 +201,7 @@ export default function UserList({
                     key: 'role_actions',
                     valueType: 'option',
                     width: 140,
-                    fixed: 'right',
+                    fixed: wide ? 'right' : undefined,
                     render: (_, row) =>
                       !roleAccess.is_administrator &&
                       ['Administrator', 'Guest'].includes(row.name) ? null : (
@@ -202,17 +217,63 @@ export default function UserList({
                       ),
                   },
                 ]
-              : columns
+              : columns,
+        )}
+        params={wide ? undefined : { mobileSort }}
+        request={({ mobileSort: selectedSort, ...params }, sort) => {
+          if (!selectedSort) return getUsers(params, sort);
+          const [key, direction] = selectedSort.split(':');
+          return getUsers(params, {
+            [key]: direction === 'descend' ? 'descend' : 'ascend',
+          });
+        }}
+        headerTitle={wide ? '用户列表' : undefined}
+        options={wide ? undefined : { density: false, setting: false }}
+        toolBarRender={
+          wide
+            ? undefined
+            : () => [
+                <Dropdown
+                  key="sort"
+                  trigger={['click']}
+                  menu={{
+                    selectable: true,
+                    selectedKeys: [mobileSort],
+                    items: Object.entries(sortFields).flatMap(([key, text]) => [
+                      { key: `${key}:ascend`, label: `${text}升序` },
+                      { key: `${key}:descend`, label: `${text}降序` },
+                    ]),
+                    onClick: ({ key }) => {
+                      setMobileSort(key);
+                      actionRef.current?.setPageInfo?.({ current: 1 });
+                    },
+                  }}
+                >
+                  <Button
+                    aria-label="账号排序"
+                    size="small"
+                    icon={<SortAscendingOutlined aria-hidden />}
+                  >
+                    排序
+                  </Button>
+                </Dropdown>,
+              ]
         }
-        request={getUsers}
-        headerTitle="用户列表"
         search={{ labelWidth: 'auto', defaultCollapsed: true }}
         pagination={{
           defaultPageSize: 20,
           pageSizeOptions: [10, 20, 50, 100],
-          showSizeChanger: true,
+          showSizeChanger: Boolean(wide),
+          simple: !wide,
         }}
-        scroll={{ x: roleAccess?.can_view ? 1110 : 970 }}
+        scroll={
+          wide
+            ? {
+                x:
+                  roleAccess?.can_view || personnelActions?.onEdit ? 1110 : 970,
+              }
+            : undefined
+        }
         dateFormatter="string"
         onRequestError={(error) => {
           const status = statusOf(error);

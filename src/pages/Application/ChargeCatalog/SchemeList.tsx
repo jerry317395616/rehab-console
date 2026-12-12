@@ -1,8 +1,9 @@
 import { BranchesOutlined, PlusOutlined } from '@ant-design/icons';
-import { type ActionType, ProTable } from '@ant-design/pro-components';
+import type { ActionType } from '@ant-design/pro-components';
 import { Alert, App, Button, Input, Tag } from 'antd';
 import React, { useRef, useState } from 'react';
 import { DataTitle, dataStyles, RecordLabel } from '../DataWorkspace';
+import { OpsDetailTable } from '../OpsWorkspace';
 import { errorMessage } from './feedback';
 import SchemeEditor, { type SchemeEditorState } from './SchemeEditor';
 import {
@@ -35,7 +36,8 @@ export default function SchemeList({
           closable={{ onClose: () => setError(undefined) }}
         />
       )}
-      <ProTable<Scheme>
+      <OpsDetailTable<Scheme>
+        locale={{ emptyText: '暂无匹配的收费方案，请核对医嘱项目。' }}
         actionRef={actionRef}
         rowKey="name"
         className={dataStyles.directory}
@@ -72,7 +74,7 @@ export default function SchemeList({
           {
             title: '方案编号',
             dataIndex: 'name',
-            width: 200,
+            width: 180,
             search: false,
             render: (_, row) => (
               <RecordLabel
@@ -86,11 +88,11 @@ export default function SchemeList({
           {
             title: '医嘱项目',
             dataIndex: 'order_item',
-            width: 150,
+            width: 130,
             hideInTable: Boolean(orderItem),
             search: false,
           },
-          { title: '机构', dataIndex: 'company', width: 180, search: false },
+          { title: '机构', dataIndex: 'company', search: false },
           {
             title: '状态',
             dataIndex: 'docstatus',
@@ -117,7 +119,7 @@ export default function SchemeList({
           {
             title: '有效期',
             dataIndex: 'valid_from',
-            width: 165,
+            width: 134,
             search: false,
             render: (_, row) => (
               <RecordLabel
@@ -130,7 +132,7 @@ export default function SchemeList({
             title: '操作',
             valueType: 'option',
             fixed: 'right',
-            width: 240,
+            width: 204,
             render: (_, row) => [
               <Button
                 key="view"
