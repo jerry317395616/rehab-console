@@ -38,7 +38,12 @@ import * as S from './service';
 
 const PatientCourse = lazy(() => import('../PatientCourse'));
 const PatientOutcome = lazy(() => import('../PatientOutcome'));
-const clinicalTools = { course: '疗程与治疗计划', outcome: '患者病历与结案' };
+const Interruptions = lazy(() => import('./Interruptions'));
+const clinicalTools = {
+  course: '疗程与治疗计划',
+  outcome: '患者病历与结案',
+  interruptions: '中断交接',
+};
 
 type OrderKind = S.OrderItem['kind'];
 type RecordFilter = 'all' | 'mine' | 'review';
@@ -996,7 +1001,14 @@ export default function DoctorWorkstation({
           onClose={closeClinicalTool}
         >
           <Suspense fallback={<Spin />}>
-            {clinicalTool === 'course' ? (
+            {clinicalTool === 'interruptions' ? (
+              <Interruptions
+                key={context.context.key}
+                encounterKey={context.context.key}
+                patient={context.context.patient}
+                onActivityChange={setClinicalActivity}
+              />
+            ) : clinicalTool === 'course' ? (
               <PatientCourse
                 key={context.context.key}
                 patient={context.context.patient}
@@ -1191,7 +1203,7 @@ export default function DoctorWorkstation({
             actionGeneration.current++;
             setAction(undefined);
           },
-          maskClosable: false,
+          mask: { closable: false },
         }}
         submitter={{ searchConfig: { submitText: '预览核对' } }}
         onFinish={async (values) => {
@@ -1286,7 +1298,7 @@ export default function DoctorWorkstation({
         open={Boolean(preview)}
         modalProps={{
           destroyOnHidden: true,
-          maskClosable: false,
+          mask: { closable: false },
           onCancel: () => {
             if (!locked) setPreview(undefined);
           },

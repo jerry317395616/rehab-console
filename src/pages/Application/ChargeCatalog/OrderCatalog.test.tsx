@@ -272,7 +272,7 @@ it('shows only permitted actions on a narrow screen', async () => {
     drawer.getByRole('button', { name: '保存医嘱项目' }).elements(),
   ).toHaveLength(0);
 });
-it('creates a classified order item and opens dictionary maintenance', async () => {
+it('creates a classified order item and closes the saved form', async () => {
   await mount();
   await page.getByRole('button', { name: '新增医嘱项目' }).click();
   await expect
@@ -329,6 +329,11 @@ it('creates a classified order item and opens dictionary maintenance', async () 
       },
     });
 
+  await expect.element(drawer).not.toBeInTheDocument();
+});
+
+it('opens classification maintenance from the category tab', async () => {
+  await mount();
   await page.getByRole('tab', { name: '医嘱分类' }).click();
   await page.getByRole('button', { name: '新增医嘱分类' }).click();
   await expect

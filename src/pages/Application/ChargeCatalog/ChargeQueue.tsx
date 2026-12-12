@@ -24,16 +24,21 @@ import type { Dayjs } from 'dayjs';
 import { useEffect, useRef, useState } from 'react';
 import panel from '../QueueWorkspace.module.css';
 import styles from './ChargeQueue.module.css';
+import { chargeReadError } from './chargeRetry';
 import {
   chargeProgressText,
   chargeStates,
   type ExecutionChargeRow as Row,
   settlementStates,
 } from './executionChargeService';
-import { errorMessage } from './feedback';
 import { get } from './service';
 
-type Receipt = { message: string; draft?: string; withdrawn?: boolean };
+export type Receipt = {
+  message: string;
+  draft?: string;
+  withdrawn?: boolean;
+  reviewSession?: string;
+};
 type Filters = {
   view: 'Pending' | 'Billed';
   keyword: string;
@@ -97,6 +102,7 @@ export default function ChargeQueue({
   const [text, setText] = useState('');
   const [error, setError] = useState<string>();
   const [notice, setNotice] = useState<string>();
+  const [reviewRevision, setReviewRevision] = useState(0);
   const screens = Grid.useBreakpoint();
   const compact = !screens.lg;
   const mobile = !screens.md;
@@ -116,11 +122,12 @@ export default function ChargeQueue({
   useEffect(() => {
     if (!receipt) return;
     setNotice(receipt.message);
-    if (receipt.draft || receipt.withdrawn) {
+    if (receipt.draft || receipt.withdrawn || receipt.reviewSession) {
       latest.current++;
-      const keyword = receipt.draft || '';
+      if (receipt.reviewSession) setReviewRevision((value) => value + 1);
+      const keyword = receipt.draft || receipt.reviewSession || '';
       setText(keyword);
-      setFilters({ view: receipt.draft ? 'Billed' : 'Pending', keyword });
+      setFilters({ view: receipt.withdrawn ? 'Pending' : 'Billed', keyword });
       setError(undefined);
     } else {
       table.current?.reload();
@@ -320,7 +327,7 @@ export default function ChargeQueue({
         </div>
         {notice && (
           <Alert
-            type="success"
+            type={receipt?.reviewSession ? 'warning' : 'success'}
             showIcon
             title={notice}
             closable
@@ -340,7 +347,7 @@ export default function ChargeQueue({
           />
         ) : (
           <ProTable<Row>
-            key={queueKey(filters)}
+            key={`${queueKey(filters)}:${reviewRevision}`}
             actionRef={table}
             rowKey="name"
             columns={columns}
@@ -397,7 +404,7 @@ export default function ChargeQueue({
                 setError(undefined);
                 return response;
               } catch (reason) {
-                if (id === latest.current) setError(errorMessage(reason));
+                if (id === latest.current) setError(chargeReadError(reason));
                 return { data: [], total: 0, success: false };
               }
             }}

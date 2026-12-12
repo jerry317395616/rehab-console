@@ -86,6 +86,28 @@ it('only offers verified starts for the visible therapist, day and minute, and i
     .not.toBeInTheDocument();
 });
 
+it('keeps the exact minute of a fixed slot inside its quarter-hour cell', async () => {
+  const onSelect = vi.fn();
+  const fixed = {
+    ...slot,
+    starts_at: '2026-11-30 09:05:00',
+    ends_at: '2026-11-30 09:35:00',
+  };
+  await render(
+    <TherapistDay
+      {...defaults}
+      day={{ ...day, now: '2026-11-30 09:05:12' }}
+      verified={[fixed]}
+      onSelect={onSelect}
+    />,
+  );
+  const choice = page.getByRole('button', { name: '陈静 09:05–09:35 可约' });
+  await page.getByRole('button', { name: '定位可约时段' }).click();
+  await expect.element(choice).toHaveFocus();
+  await choice.click();
+  expect(onSelect).toHaveBeenCalledWith(fixed);
+});
+
 it('keeps restricted events noninteractive and opens authorized appointments', async () => {
   const onDetail = vi.fn();
   await render(

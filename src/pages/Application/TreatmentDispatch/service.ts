@@ -10,6 +10,7 @@ export type Choice = {
     | 'no_window'
     | 'no_shift'
     | 'occupied'
+    | 'frequency'
     | 'unknown'
     | 'shift_only'
     | 'outside'

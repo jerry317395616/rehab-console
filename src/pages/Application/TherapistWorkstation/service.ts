@@ -69,6 +69,7 @@ export type Risk = {
 export type Check = { name: string };
 export type Run = {
   name: string;
+  actor?: string;
   modified: string;
   status: 'Running' | 'Ended' | 'Interrupted';
   actual_start: string;

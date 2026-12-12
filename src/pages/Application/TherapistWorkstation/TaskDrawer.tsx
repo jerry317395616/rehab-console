@@ -2,6 +2,7 @@ import {
   FieldTimeOutlined,
   FormOutlined,
   MedicineBoxOutlined,
+  ReloadOutlined,
   SolutionOutlined,
 } from '@ant-design/icons';
 import {
@@ -18,7 +19,9 @@ import {
   Alert,
   App,
   Button,
+  Col,
   Drawer,
+  Form,
   Select,
   Space,
   Spin,
@@ -35,7 +38,8 @@ import {
   ClinicalTitle,
 } from '../PatientIntake/ClinicalSection';
 import styles from '../PatientIntake/clinical.module.css';
-import { type Choice, call, command, load, type TaskDetail } from './service';
+import { call, command, load, type TaskDetail } from './service';
+import { useInterruptionReceivers } from './useInterruptionReceivers';
 
 const titles = {
   arrival: '登记到诊',
@@ -109,7 +113,12 @@ export default function TaskDrawer({
     setError(undefined);
     load<TaskDetail>('detail', { name, episode })
       .then((value) => {
-        if (active) setContent(value);
+        if (!active) return;
+        if (value?.task?.name !== name) {
+          setError('返回的任务与所选任务不一致，请刷新任务。');
+          return;
+        }
+        setContent(value);
       })
       .catch((reason) => {
         if (active) setError(errorMessage(reason));
@@ -254,7 +263,12 @@ export default function TaskDrawer({
         case 'interrupt':
           await perform('interrupt_submit', {
             ...base,
-            ...values,
+            receiver: values.receiver,
+            reason: values.reason,
+            handling: values.handling,
+            result: values.result,
+            reaction: values.reaction,
+            unit: values.unit,
             expected_modified: run?.modified,
             amount: String(values.amount),
             time_mode: 'Now',
@@ -564,7 +578,12 @@ export default function TaskDrawer({
             )}
             {mode && (
               <ModeForm
-                key={mode}
+                key={JSON.stringify([
+                  task.name,
+                  run?.name,
+                  run?.modified,
+                  mode,
+                ])}
                 mode={mode}
                 content={content}
                 busy={busy}
@@ -603,6 +622,18 @@ function ModeForm({
   close: () => void;
 }) {
   const entry = useRef<HTMLDivElement>(null);
+  const [form] = Form.useForm<Record<string, unknown>>();
+  const interrupt = mode === 'interrupt';
+  const { result, loading, reload } = useInterruptionReceivers(
+    content,
+    interrupt,
+  );
+  const blocked = interrupt && !result?.receivers.length;
+  function refreshReceivers() {
+    if (busy || loading) return;
+    form.resetFields(['receiver', 'interrupt_confirmed']);
+    reload();
+  }
   useEffect(() => {
     entry.current?.focus({ preventScroll: true });
     entry.current?.scrollIntoView({ block: 'start' });
@@ -621,6 +652,7 @@ function ModeForm({
         <small>任务 {content.task.name}</small>
       </div>
       <ProForm<Record<string, unknown>>
+        form={form}
         name={`therapy-action-${mode}`}
         scrollToFirstError={{ focus: true, block: 'center' }}
         grid
@@ -632,8 +664,28 @@ function ModeForm({
           ...(mode === 'finish' ? content.run.draft?.content : undefined),
           therapy_plan: plans.length === 1 ? plans[0].value : undefined,
         }}
-        onFinish={submit}
-        onValuesChange={onEdited}
+        onFinish={(values) => {
+          if (
+            interrupt &&
+            (blocked ||
+              values.interrupt_confirmed !== true ||
+              !result?.receivers.some(({ value }) => value === values.receiver))
+          ) {
+            form.setFields([
+              {
+                name: 'receiver',
+                errors: ['请重新选择本任务的负责医护并确认交接。'],
+              },
+            ]);
+            return Promise.resolve(false);
+          }
+          return submit(values);
+        }}
+        onValuesChange={(fields) => {
+          if (interrupt && Object.hasOwn(fields, 'receiver'))
+            form.setFieldValue('interrupt_confirmed', false);
+          onEdited();
+        }}
         submitter={{
           searchConfig: {
             submitText:
@@ -641,9 +693,11 @@ function ModeForm({
                 ? '确认提交治疗记录'
                 : mode === 'start'
                   ? '确认开始治疗'
-                  : '确认保存',
+                  : interrupt
+                    ? '确认中断并交接'
+                    : '确认保存',
           },
-          submitButtonProps: { loading: busy },
+          submitButtonProps: { loading: busy, disabled: busy || blocked },
           resetButtonProps: false,
           render: (_, buttons) => (
             <Space wrap>
@@ -758,7 +812,62 @@ function ModeForm({
         {mode === 'observe' && (
           <ProFormTextArea name="content" label="过程观察" rules={required} />
         )}
-        {(mode === 'finish' || mode === 'interrupt') && (
+        {interrupt && (
+          <ClinicalFormGroup title="中断交接">
+            <Col span={24}>
+              <Alert
+                style={{ marginBottom: 14, padding: '10px 12px' }}
+                type={result?.type || 'info'}
+                showIcon
+                title={result?.title || '正在核对执行记录和负责医护…'}
+                description={
+                  <div>
+                    {result?.description}
+                    <div style={{ marginTop: 6 }}>
+                      <Button
+                        size="small"
+                        icon={<ReloadOutlined />}
+                        aria-label="重新加载接收人"
+                        loading={loading}
+                        disabled={busy}
+                        onClick={refreshReceivers}
+                      >
+                        重新加载
+                      </Button>
+                    </div>
+                  </div>
+                }
+              />
+            </Col>
+            <ProFormSelect
+              name="receiver"
+              label="负责医护接收人"
+              disabled={blocked || busy}
+              rules={required}
+              placeholder={
+                blocked ? '请先核对上方提示' : '请选择本次交接的负责医护'
+              }
+              options={result?.receivers || []}
+              fieldProps={{
+                loading,
+                showSearch: { optionFilterProp: 'label' },
+              }}
+            />
+            <ProFormTextArea
+              name="reason"
+              label="中断原因"
+              rules={required}
+              colProps={{ xs: 24, md: 12 }}
+            />
+            <ProFormTextArea
+              name="handling"
+              label="现场处理及待交接事项"
+              rules={required}
+              colProps={{ xs: 24, md: 12 }}
+            />
+          </ClinicalFormGroup>
+        )}
+        {(mode === 'finish' || interrupt) && (
           <ClinicalFormGroup title="治疗执行记录">
             <ProFormDigit
               colProps={{ xs: 24, md: 12 }}
@@ -786,31 +895,14 @@ function ModeForm({
             />
           </ClinicalFormGroup>
         )}
-        {mode === 'interrupt' && (
-          <>
-            <ProFormSelect
-              colProps={{ xs: 24, md: 12 }}
-              name="receiver"
-              label="负责医护接收人"
-              rules={required}
-              showSearch
-              request={async ({ keyWords }) => {
-                const people = await call<Choice[]>(
-                  'treatment_v9_api',
-                  'directory',
-                  { company: content.task.company, search: keyWords || '' },
-                );
-                return people;
-              }}
-              fieldProps={{ filterOption: false }}
-            />
-            <ProFormTextArea name="reason" label="中断原因" rules={required} />
-            <ProFormTextArea
-              name="handling"
-              label="现场处理及待交接事项"
-              rules={required}
-            />
-          </>
+        {interrupt && (
+          <ProFormCheckbox
+            name="interrupt_confirmed"
+            rules={acknowledged}
+            disabled={busy || blocked}
+          >
+            已核对本次执行记录和负责医护接收人，确认中断并交接
+          </ProFormCheckbox>
         )}
         {mode === 'unfinished' && (
           <ProFormTextArea name="reason" label="未完成原因" rules={required} />

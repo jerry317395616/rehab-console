@@ -17,6 +17,7 @@ export type Task = {
   patient: string;
   patient_name: string;
   assessment_template: string;
+  department?: string;
   stage: string;
   status: string;
   due_date: string;
@@ -73,11 +74,39 @@ export type QueueFilters = {
   search: string;
   scope: string;
   view: string;
+  stage?: string;
   page: number;
 };
+export type QueuePage = { tasks: Task[]; has_more: boolean; page?: number };
+
+export function validPage(value: QueuePage, page: number) {
+  return (
+    Array.isArray(value?.tasks) &&
+    typeof value.has_more === 'boolean' &&
+    (value.page == null || value.page === page) &&
+    value.tasks.every(
+      (task) =>
+        [
+          task?.name,
+          task?.patient,
+          task?.assessment_template,
+          task?.stage,
+          task?.status,
+        ].every((item) => typeof item === 'string' && item.trim()) &&
+        [
+          task.patient_name,
+          task.due_date,
+          task.assigned_to,
+          task.department,
+        ].every((item) => item == null || typeof item === 'string'),
+    ) &&
+    new Set(value.tasks.map((task) => task.name)).size === value.tasks.length
+  );
+}
+
 const workbench = 'assessment_workbench_api';
 export const listTasks = (filters: QueueFilters) =>
-  get<{ tasks: Task[]; has_more: boolean }>(workbench, 'get_tasks', {
+  get<QueuePage>(workbench, 'get_tasks', {
     ...filters,
     patient: '',
   });

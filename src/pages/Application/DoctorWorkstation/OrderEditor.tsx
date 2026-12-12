@@ -52,6 +52,11 @@ const roles: Record<string, string> = {
   'Rehab Therapist': '康复治疗师',
   'Rehab Nurse': '康复护士',
 };
+type Assessor = S.Choice & { unverified?: boolean };
+const assessorRoles = (person?: S.Choice) =>
+  Object.entries(roles)
+    .filter(([value]) => person?.roles?.includes(value))
+    .map(([value, label]) => ({ value, label }));
 const results = {
   Clear: '已核对，可按要求治疗',
   Precaution: '需注意',
@@ -101,7 +106,7 @@ export default function OrderEditor({
       { key: 'clinical_check', label: '适应证、禁忌及注意事项' },
     ],
   );
-  const [assessors, setAssessors] = useState<S.Choice[]>([]);
+  const [assessor, setAssessor] = useState<Assessor>();
   const [linkedItems, setLinkedItems] = useState<LinkedItems>();
   const [linkAttempt, setLinkAttempt] = useState(0);
   const [expanded, setExpanded] = useState<string[]>([]);
@@ -119,7 +124,18 @@ export default function OrderEditor({
   });
   const [durationError, setDurationError] = useState<string>();
   const [adjustDuration, setAdjustDuration] = useState(false);
-  const assignee = Form.useWatch('assignee', form);
+  const assignee: string | undefined = Form.useWatch('assignee', form);
+  const role: string | undefined = Form.useWatch('role', form);
+  const selectedAssessor = assessor?.value === assignee ? assessor : undefined;
+  const roleOptions = assessorRoles(selectedAssessor);
+  const obsoleteRole = role && !roleOptions.some((r) => r.value === role);
+  const roleNotice = selectedAssessor?.unverified
+    ? '暂时无法核对原岗位，请清空执行人后重新选择。'
+    : selectedAssessor && !roleOptions.length
+      ? '原执行人暂无可用评估岗位，请重新选择执行人。'
+      : selectedAssessor && obsoleteRole
+        ? '原岗位已不可用，请重新选择本次评估岗位。'
+        : undefined;
   const treatment = kind === 'Treatment';
   const visit = context.context;
   const patient = context.visit.row;
@@ -196,6 +212,33 @@ export default function OrderEditor({
       message.error(errorMessage(e));
       return [];
     }
+  };
+  const loadAssessors = async (keyword = '') => {
+    const rows = await lookup('assessor', keyword);
+    const eligible = rows.filter((row) => assessorRoles(row).length);
+    // Only recover the saved person on first load. Search results never own the selection.
+    const saved = initial?.assignee;
+    if (
+      !keyword &&
+      saved &&
+      !assessor &&
+      form.getFieldValue('assignee') === saved
+    ) {
+      let match: Assessor | undefined = rows.find((row) => row.value === saved);
+      if (!match) {
+        try {
+          const matches = await S.references(visit.key, 'assessor', saved);
+          match = matches.find((row) => row.value === saved);
+          if (match && assessorRoles(match).length) eligible.push(match);
+        } catch {
+          match = { value: saved, label: saved, unverified: true };
+        }
+      }
+      setAssessor(
+        (current) => current ?? match ?? { value: saved, label: saved },
+      );
+    }
+    return eligible;
   };
   useEffect(() => {
     if (!treatment || !selectedTherapy) return;
@@ -276,6 +319,8 @@ export default function OrderEditor({
             disabled={
               disabled ||
               !currentRule?.rule ||
+              (!treatment &&
+                Boolean(assignee && (!selectedAssessor || roleNotice))) ||
               (treatment && (!validOrderItem || !durationDefaults))
             }
           >
@@ -328,6 +373,14 @@ export default function OrderEditor({
               : v.template !== project)
           ) {
             message.warning('请先取得当前项目的院内复核要求。');
+            return false;
+          }
+          if (
+            !treatment &&
+            (selectedAssessor?.value !== v.assignee ||
+              !roleOptions.some((option) => option.value === v.role))
+          ) {
+            message.warning(roleNotice || '请核对评估执行人和执行岗位。');
             return false;
           }
           if (
@@ -878,35 +931,58 @@ export default function OrderEditor({
               label="要求完成日期"
               rules={[{ required: true }]}
             />
-            <ProFormSelect
+            <ProFormSelect<string, S.Choice>
               name="assignee"
               label="评估执行人"
-              colProps={{ span: 24 }}
+              placeholder="搜索姓名或账号"
               showSearch
-              request={async ({ keyWords }) => {
-                const rows = await lookup('assessor', keyWords);
-                setAssessors(rows);
-                return rows;
-              }}
+              request={({ keyWords }) => loadAssessors(keyWords)}
               fieldProps={{
+                filterOption: false,
                 notFoundContent:
-                  '未找到可选评估人。请核对其评估岗位，以及该人员对本患者和本次就诊的读取权限。',
-                onChange: () => form.setFieldValue('role', undefined),
+                  '未找到可选执行人。请核对姓名、账号、评估岗位及患者和机构的授权范围。',
+                onChange: (value, option) => {
+                  const person =
+                    value && !Array.isArray(option) ? option : undefined;
+                  const choices = assessorRoles(person);
+                  setAssessor(person);
+                  form.setFieldValue(
+                    'role',
+                    choices.length === 1 ? choices[0].value : undefined,
+                  );
+                },
               }}
-              rules={[{ required: true }]}
+              rules={[{ required: true, message: '请选择评估执行人。' }]}
             />
             <ProFormSelect
               name="role"
               label="评估执行岗位"
-              options={(
-                assessors.find((r) => r.value === assignee)?.roles ||
-                (initial?.role && assignee === initial.assignee
-                  ? [initial.role]
-                  : [])
-              )
-                .filter((r) => roles[r])
-                .map((value) => ({ value, label: roles[value] }))}
-              rules={[{ required: true }]}
+              placeholder={
+                assignee ? '请选择本次评估岗位' : '请先选择评估执行人'
+              }
+              disabled={
+                disabled ||
+                !roleOptions.length ||
+                (roleOptions.length === 1 && role === roleOptions[0].value)
+              }
+              options={
+                role && obsoleteRole
+                  ? [
+                      {
+                        value: role,
+                        label: roles[role] || role,
+                        disabled: true,
+                      },
+                      ...roleOptions,
+                    ]
+                  : roleOptions
+              }
+              extra={
+                roleNotice && (
+                  <Typography.Text type="warning">{roleNotice}</Typography.Text>
+                )
+              }
+              rules={[{ required: true, message: '请选择本次评估岗位。' }]}
             />
             <ProFormCheckbox name="reuse_assessment" colProps={{ span: 24 }}>
               同次就诊、同阶段、同量表已有有效待办时，明确引用已有任务

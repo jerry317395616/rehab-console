@@ -11,9 +11,10 @@ import {
   ProTable,
   StatisticCard,
 } from '@ant-design/pro-components';
-import { Alert, Button, Space, Spin, Typography } from 'antd';
+import { Alert, Button, ConfigProvider, Space, Spin, Typography } from 'antd';
 import { useEffect, useRef, useState } from 'react';
 import { DataSection, dataStyles } from '../DataWorkspace';
+import { chargeReadError, chargeRetryNotice } from './chargeRetry';
 import { errorMessage } from './feedback';
 import { get, post } from './service';
 
@@ -109,10 +110,12 @@ export default function SettlementPanel({
   name,
   session,
   onComplete,
+  onReview,
 }: {
   name: string;
   session: string;
   onComplete: (message: string, action: SettlementAction) => void;
+  onReview?: (session: string) => void;
 }) {
   const [detail, setDetail] = useState<SettlementDetail>();
   const [error, setError] = useState<string>();
@@ -120,11 +123,19 @@ export default function SettlementPanel({
   const [creditPreview, setCreditPreview] = useState<CreditPreview>();
   const [operationError, setOperationError] = useState<string>();
   const [revision, setRevision] = useState(0);
-  const retry = useRef<{ input: string; id: string }>(undefined);
+  const retry = useRef<Record<string, unknown>>(undefined);
+  const [recovery, setRecovery] = useState<string>();
+  const [posting, setPosting] = useState(false);
+  const warning = useRef<HTMLDivElement>(null);
   const sending = useRef(false);
   const previewRevision = useRef(0);
   const pendingPreview = useRef<number | undefined>(undefined);
   const [previewLoading, setPreviewLoading] = useState(false);
+
+  useEffect(() => {
+    if (recovery && !posting)
+      warning.current?.scrollIntoView({ block: 'nearest' });
+  }, [recovery, posting]);
 
   function resetPreview() {
     previewRevision.current += 1;
@@ -139,12 +150,14 @@ export default function SettlementPanel({
     setDetail(undefined);
     setError(undefined);
     setSelected(undefined);
+    setRecovery(undefined);
+    retry.current = undefined;
     get<SettlementDetail>('execution_settlement', 'detail', { name, session })
       .then((value) => {
         if (active) setDetail(value);
       })
       .catch((failure) => {
-        if (active) setError(errorMessage(failure));
+        if (active) setError(chargeReadError(failure));
       });
     return () => {
       active = false;
@@ -170,6 +183,11 @@ export default function SettlementPanel({
 
   const { invoice } = detail;
   const payment = selected === 'receive' || selected === 'refund';
+  const submitLabel = recovery
+    ? '按原请求重试'
+    : selected === 'credit' && !creditPreview
+      ? '预览退费'
+      : selected && actionText[selected];
   const amount =
     selected === 'refund' ? invoice.refundable : invoice.outstanding;
   const refundSource = detail.refund_sources[0];
@@ -380,6 +398,10 @@ export default function SettlementPanel({
           modalProps={{ destroyOnHidden: true, mask: { closable: false } }}
           onOpenChange={(open) => {
             if (!open && !sending.current) {
+              if (recovery && retry.current) {
+                if (onReview) onReview(session);
+                else setRevision((value) => value + 1);
+              }
               resetPreview();
               setSelected(undefined);
             }
@@ -389,16 +411,12 @@ export default function SettlementPanel({
           }}
           submitter={{
             searchConfig: {
-              submitText:
-                selected === 'credit' && !creditPreview
-                  ? '预览退费'
-                  : actionText[selected],
+              submitText: submitLabel,
+              ...(recovery ? { resetText: '核对收费记录' } : {}),
             },
+            resetButtonProps: { disabled: posting },
             submitButtonProps: {
-              'aria-label':
-                selected === 'credit' && !creditPreview
-                  ? '预览退费'
-                  : actionText[selected],
+              'aria-label': submitLabel,
               ...(selected === 'credit' && !creditPreview
                 ? { loading: previewLoading }
                 : {}),
@@ -443,7 +461,7 @@ export default function SettlementPanel({
                 })
                 .catch((failure) => {
                   if (revision === previewRevision.current)
-                    setOperationError(errorMessage(failure));
+                    setOperationError(chargeReadError(failure));
                 })
                 .finally(() => {
                   if (pendingPreview.current === revision) {
@@ -463,29 +481,39 @@ export default function SettlementPanel({
               confirmation: creditPreview?.confirmation,
             };
             sending.current = true;
+            setPosting(true);
             try {
-              const input = JSON.stringify(data);
-              if (retry.current?.input !== input)
-                retry.current = { input, id: crypto.randomUUID() };
+              retry.current ??= { ...data, request_id: crypto.randomUUID() };
               const result = await post<{ document: string }>(
                 'execution_settlement',
                 'command',
-                {
-                  ...data,
-                  request_id: retry.current.id,
-                },
+                retry.current,
               );
+              if (
+                typeof result?.document !== 'string' ||
+                !result.document.trim()
+              )
+                throw new Error('Incomplete settlement receipt');
               retry.current = undefined;
+              setRecovery(undefined);
               onComplete(
                 `${actionText[selected]}成功 ${result.document}`,
                 selected,
               );
               return true;
             } catch (failure) {
+              const notice = chargeRetryNotice(failure);
+              if (notice && retry.current) {
+                setRecovery(notice);
+                return false;
+              }
+              retry.current = undefined;
+              setRecovery(undefined);
               setOperationError(errorMessage(failure));
               return false;
             } finally {
               sending.current = false;
+              setPosting(false);
             }
           }}
         >
@@ -514,6 +542,11 @@ export default function SettlementPanel({
           {operationError && (
             <Alert type="error" showIcon title={operationError} />
           )}
+          {recovery && (
+            <div ref={warning}>
+              <Alert type="warning" showIcon title={recovery} />
+            </div>
+          )}
           {creditPreview && (
             <Alert
               type="info"
@@ -521,133 +554,137 @@ export default function SettlementPanel({
               title={`预计冲减 ${creditPreview.amount} ${creditPreview.currency}`}
             />
           )}
-          <DataSection
-            title={
-              payment
-                ? '收付款资料'
-                : selected === 'credit'
-                  ? '退费明细与原因'
-                  : '办理资料'
-            }
-            icon={<WalletOutlined />}
-          >
-            {(selected === 'refund' || selected === 'offset') && (
-              <ProFormSelect
-                name="credit_note"
-                fieldProps={{ 'aria-label': '退款或核销凭证' }}
-                label="退款或核销凭证"
-                options={noteOptions}
-                rules={[{ required: true }]}
-              />
-            )}
-            {payment && (
-              <>
-                {!detail.modes.length && (
-                  <Alert
-                    type="warning"
-                    showIcon
-                    title="本机构暂无可用的同币种收付款方式。"
-                  />
-                )}
-                <div className={dataStyles.fields}>
-                  <ProFormSelect
-                    name="mode"
-                    fieldProps={{ 'aria-label': '收付款方式' }}
-                    label="收付款方式"
-                    options={detail.modes}
-                    rules={[{ required: true }]}
-                  />
-                  <ProFormDependency name={['credit_note']}>
-                    {({ credit_note }) => {
-                      const maximum =
-                        selected === 'refund'
-                          ? Math.min(
-                              Number(amount),
-                              Number(
-                                detail.refund_sources.find(
-                                  (note) => note.value === credit_note,
-                                )?.maximum ?? 0,
-                              ),
-                            )
-                          : Number(amount);
-                      return (
-                        <ProFormDigit
-                          name="amount"
-                          fieldProps={{
-                            'aria-label': `金额（${invoice.balance_currency}）`,
-                          }}
-                          label={`金额（${invoice.balance_currency}）`}
-                          min={0}
-                          max={maximum}
-                          dependencies={['credit_note']}
-                          extra={`本次最多 ${maximum} ${invoice.balance_currency}`}
+          <ConfigProvider componentDisabled={posting || Boolean(recovery)}>
+            <DataSection
+              title={
+                payment
+                  ? '收付款资料'
+                  : selected === 'credit'
+                    ? '退费明细与原因'
+                    : '办理资料'
+              }
+              icon={<WalletOutlined />}
+            >
+              {(selected === 'refund' || selected === 'offset') && (
+                <ProFormSelect
+                  name="credit_note"
+                  fieldProps={{ 'aria-label': '退款或核销凭证' }}
+                  label="退款或核销凭证"
+                  options={noteOptions}
+                  rules={[{ required: true }]}
+                />
+              )}
+              {payment && (
+                <>
+                  {!detail.modes.length && (
+                    <Alert
+                      type="warning"
+                      showIcon
+                      title="本机构暂无可用的同币种收付款方式。"
+                    />
+                  )}
+                  <div className={dataStyles.fields}>
+                    <ProFormSelect
+                      name="mode"
+                      fieldProps={{ 'aria-label': '收付款方式' }}
+                      label="收付款方式"
+                      options={detail.modes}
+                      rules={[{ required: true }]}
+                    />
+                    <ProFormDependency name={['credit_note']}>
+                      {({ credit_note }) => {
+                        const maximum =
+                          selected === 'refund'
+                            ? Math.min(
+                                Number(amount),
+                                Number(
+                                  detail.refund_sources.find(
+                                    (note) => note.value === credit_note,
+                                  )?.maximum ?? 0,
+                                ),
+                              )
+                            : Number(amount);
+                        return (
+                          <ProFormDigit
+                            name="amount"
+                            fieldProps={{
+                              'aria-label': `金额（${invoice.balance_currency}）`,
+                            }}
+                            label={`金额（${invoice.balance_currency}）`}
+                            min={0}
+                            max={maximum}
+                            dependencies={['credit_note']}
+                            extra={`本次最多 ${maximum} ${invoice.balance_currency}`}
+                            rules={[
+                              {
+                                required: true,
+                                type: 'number',
+                                min: 0.00000001,
+                                max: maximum,
+                                message:
+                                  '请输入大于零且不超过本次可办理余额的金额',
+                              },
+                            ]}
+                          />
+                        );
+                      }}
+                    </ProFormDependency>
+                    <ProFormDatePicker
+                      name="payment_date"
+                      label="实际收付款日"
+                      rules={[{ required: true }]}
+                    />
+                    <ProFormDependency name={['mode']}>
+                      {({ mode }) => (
+                        <ProFormText
+                          name="reference"
+                          label="流水号（银行必填）"
                           rules={[
                             {
-                              required: true,
-                              type: 'number',
-                              min: 0.00000001,
-                              max: maximum,
-                              message:
-                                '请输入大于零且不超过本次可办理余额的金额',
+                              required: !!detail.modes.find(
+                                (entry) => entry.value === mode,
+                              )?.needs_reference,
+                              whitespace: true,
+                              message: '请填写该收付款方式的流水号',
                             },
                           ]}
+                          fieldProps={{
+                            maxLength: 140,
+                            'aria-label': '流水号（银行必填）',
+                          }}
                         />
-                      );
-                    }}
-                  </ProFormDependency>
-                  <ProFormDatePicker
-                    name="payment_date"
-                    label="实际收付款日"
-                    rules={[{ required: true }]}
-                  />
-                  <ProFormDependency name={['mode']}>
-                    {({ mode }) => (
-                      <ProFormText
-                        name="reference"
-                        label="流水号（银行必填）"
-                        rules={[
-                          {
-                            required: !!detail.modes.find(
-                              (entry) => entry.value === mode,
-                            )?.needs_reference,
-                            whitespace: true,
-                            message: '请填写该收付款方式的流水号',
-                          },
-                        ]}
-                        fieldProps={{
-                          maxLength: 140,
-                          'aria-label': '流水号（银行必填）',
-                        }}
-                      />
-                    )}
-                  </ProFormDependency>
-                </div>
-              </>
-            )}
-            {selected === 'credit' &&
-              detail.items
-                .filter((line) => Number(line.available_return_qty) > 0)
-                .map((line) => (
-                  <ProFormDigit
-                    key={line.name}
-                    name={['quantities', line.name]}
-                    label={`${line.item_name || line.item_code}（可退 ${line.available_return_qty} ${line.uom}）`}
-                    extra={`原单价 ${line.rate} ${invoice.currency}`}
-                    min={0}
-                    max={Number(line.available_return_qty)}
-                  />
-                ))}
-            <ProFormTextArea
-              name="reason"
-              label="办理原因"
-              fieldProps={{ maxLength: 300, 'aria-label': '办理原因' }}
-              rules={[
-                {
-                  required: ['withdraw', 'credit', 'refund'].includes(selected),
-                },
-              ]}
-            />
-          </DataSection>
+                      )}
+                    </ProFormDependency>
+                  </div>
+                </>
+              )}
+              {selected === 'credit' &&
+                detail.items
+                  .filter((line) => Number(line.available_return_qty) > 0)
+                  .map((line) => (
+                    <ProFormDigit
+                      key={line.name}
+                      name={['quantities', line.name]}
+                      label={`${line.item_name || line.item_code}（可退 ${line.available_return_qty} ${line.uom}）`}
+                      extra={`原单价 ${line.rate} ${invoice.currency}`}
+                      min={0}
+                      max={Number(line.available_return_qty)}
+                    />
+                  ))}
+              <ProFormTextArea
+                name="reason"
+                label="办理原因"
+                fieldProps={{ maxLength: 300, 'aria-label': '办理原因' }}
+                rules={[
+                  {
+                    required: ['withdraw', 'credit', 'refund'].includes(
+                      selected,
+                    ),
+                  },
+                ]}
+              />
+            </DataSection>
+          </ConfigProvider>
         </ModalForm>
       )}
     </Space>

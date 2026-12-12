@@ -29,12 +29,26 @@ import {
 import styles from '../PatientIntake/clinical.module.css';
 import * as S from './service';
 
+function matchesTask(result: S.TaskResult, name: string, patient: string) {
+  return (
+    result?.task?.name === name &&
+    Boolean(patient) &&
+    result.task.patient === patient &&
+    Boolean(result.task.modified) &&
+    Array.isArray(result.task.responses) &&
+    typeof result.capabilities?.can_edit === 'boolean' &&
+    typeof result.capabilities.can_submit === 'boolean'
+  );
+}
+
 export default function TaskDrawer({
   name,
+  patient,
   close,
   saved,
 }: {
   name: string;
+  patient: string;
   close: () => void;
   saved: () => void;
 }) {
@@ -53,6 +67,13 @@ export default function TaskDrawer({
     S.workspace(name)
       .then((value) => {
         if (!current) return;
+        if (
+          !matchesTask(value, name, patient) ||
+          value.identity?.name !== patient
+        ) {
+          setError('无法核对评估任务、患者或操作权限，请重新载入。');
+          return;
+        }
         try {
           value.task.responses.forEach(S.scoreOptions);
           setData(value);
@@ -66,7 +87,7 @@ export default function TaskDrawer({
     return () => {
       current = false;
     };
-  }, [name, revision]);
+  }, [name, patient, revision]);
   useEffect(() => {
     if (!dirty) return;
     const warn = (event: BeforeUnloadEvent) => {
@@ -261,6 +282,12 @@ function AssessmentForm({
         conclusion: conclusion.trim(),
         recommendations: recommendations.trim(),
       });
+      if (!matchesTask(result, task.name, identity.name)) {
+        setError(
+          '无法核对保存结果，已保留本次填写内容。请重新载入并核实最新状态。',
+        );
+        return;
+      }
       completed(result);
     } catch (reason) {
       setError(errorMessage(reason));

@@ -46,6 +46,44 @@ beforeEach(() => {
   api.mockReset();
 });
 
+it('rejects a mismatched patient or missing authorization on load and keeps unsaved answers after a malformed receipt', async () => {
+  api
+    .mockResolvedValueOnce({ message: { tasks: [task], has_more: false } })
+    .mockResolvedValueOnce({
+      message: {
+        ...workspace,
+        task: { ...task, patient: 'P-02' },
+        identity: { ...workspace.identity, name: 'P-02' },
+      },
+    })
+    .mockResolvedValueOnce({ message: { ...workspace, capabilities: {} } })
+    .mockResolvedValueOnce({ message: workspace })
+    .mockResolvedValueOnce({
+      message: { ...workspace, task: { ...task, name: 'A-02' } },
+    });
+  await render(<AssessmentWorkstation />);
+  await page.getByRole('button', { name: '打开评估' }).click();
+  const error = page.getByText(
+    '无法核对评估任务、患者或操作权限，请重新载入。',
+  );
+  const reload = page.getByRole('button', { name: '重新载入' });
+  const score = page.getByLabelText('1. 活动评分');
+  await expect.element(error).toBeVisible();
+  await expect.element(score).not.toBeInTheDocument();
+  await reload.click();
+  await expect.poll(() => api.mock.calls.length).toBe(3);
+  await expect.element(error).toBeVisible();
+  await expect.element(score).not.toBeInTheDocument();
+  await reload.click();
+  await score.fill('3');
+  await page.getByRole('button', { name: '保存草稿' }).click();
+  await expect.element(page.getByText(/无法核对保存结果/)).toBeVisible();
+  await expect.element(score).toHaveValue('3');
+  await expect
+    .element(page.getByText('评估草稿已保存'))
+    .not.toBeInTheDocument();
+});
+
 it('opens a visible task as read-only when the current user cannot assess it', async () => {
   api.mockImplementation(async (url, options) => {
     expect(options.method).toBe('GET');

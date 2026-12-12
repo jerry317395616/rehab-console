@@ -18,7 +18,8 @@ import {
 } from 'antd';
 import { useEffect, useRef, useState } from 'react';
 import { DataSection, dataStyles } from '../DataWorkspace';
-import ChargeQueue from './ChargeQueue';
+import ChargeQueue, { type Receipt } from './ChargeQueue';
+import { chargeReadError, chargeRetryNotice } from './chargeRetry';
 import {
   chargeProgressText,
   type ExecutionChargeRow,
@@ -55,11 +56,15 @@ export default function ChargeInvoice({
   initialSettlement?: ExecutionChargeRow['settlement'];
 } = {}) {
   const [target, setTarget] = useState<ExecutionChargeRow | 'manual'>();
-  const [receipt, setReceipt] = useState<{
-    message: string;
-    draft?: string;
-    withdrawn?: boolean;
-  }>();
+  const [receipt, setReceipt] = useState<Receipt>();
+  const review = (session: string) => {
+    setTarget(undefined);
+    setReceipt({
+      reviewSession: session,
+      message:
+        '上次办理结果待核对。请按治疗记录核实收费单和关联凭证，未确认前请勿重复办理。',
+    });
+  };
   const row = target === 'manual' ? undefined : target;
   return (
     <>
@@ -125,6 +130,7 @@ export default function ChargeInvoice({
             key={row.invoice}
             name={row.invoice}
             session={row.name}
+            onReview={review}
             onComplete={(message, action) => {
               setReceipt({ message, withdrawn: action === 'withdraw' });
               setTarget(undefined);
@@ -135,6 +141,7 @@ export default function ChargeInvoice({
           <ChargeInvoiceEditor
             key={row?.name || 'manual'}
             session={row?.name}
+            onReview={review}
             onSaved={(name) => {
               setReceipt({
                 message: `已生成收费草稿 ${name}，请在详情中核对单据。`,
@@ -151,9 +158,11 @@ export default function ChargeInvoice({
 
 function ChargeInvoiceEditor({
   session,
+  onReview,
   onSaved,
 }: {
   session?: string;
+  onReview: (session: string) => void;
   onSaved: (name: string) => void;
 }) {
   const [form] = ProForm.useForm<Selection>();
@@ -163,13 +172,17 @@ function ChargeInvoiceEditor({
   const [preview, setPreview] = useState<Preview>();
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
+  const [recovery, setRecovery] = useState<string>();
+  const [revision, setRevision] = useState(0);
   const [loadingLines, setLoadingLines] = useState(Boolean(session));
   const [loadedLines, setLoadedLines] = useState(false);
   const creating = useRef(false);
-  const draftRequest = useRef<{ confirmation: string; id: string }>(undefined);
+  const draftRequest = useRef<Record<string, unknown>>(undefined);
   useEffect(() => {
     if (!session) return;
     let active = true;
+    setError(undefined);
+    setLoadingLines(true);
     get<{ lines: BillingLine[] }>('charge_billing', 'get_session_lines', {
       session,
     })
@@ -179,7 +192,7 @@ function ChargeInvoiceEditor({
         setLoadedLines(true);
       })
       .catch((reason) => {
-        if (active) setError(errorMessage(reason));
+        if (active) setError(chargeReadError(reason));
       })
       .finally(() => {
         if (active) setLoadingLines(false);
@@ -187,7 +200,7 @@ function ChargeInvoiceEditor({
     return () => {
       active = false;
     };
-  }, [session]);
+  }, [session, revision]);
   const update = (key: string, quantity: number | null | undefined) => {
     setChosen((old) => {
       const next = { ...old };
@@ -198,7 +211,23 @@ function ChargeInvoiceEditor({
   };
   return (
     <Space orientation="vertical" size="large" style={{ width: '100%' }}>
-      {error && <Alert type="error" showIcon title={error} />}
+      {error && (
+        <Alert
+          type="error"
+          showIcon
+          title={error}
+          action={
+            session && !loadedLines ? (
+              <Button
+                size="small"
+                onClick={() => setRevision((value) => value + 1)}
+              >
+                重新查询
+              </Button>
+            ) : undefined
+          }
+        />
+      )}
       <DataSection title="计价依据" icon={<AccountBookOutlined />}>
         <ProForm<Selection>
           form={form}
@@ -217,7 +246,7 @@ function ChargeInvoiceEditor({
               setChosen({});
               return true;
             } catch (reason) {
-              setError(errorMessage(reason));
+              setError(chargeReadError(reason));
               return false;
             }
           }}
@@ -246,7 +275,7 @@ function ChargeInvoiceEditor({
               request={({ keyWords }) =>
                 searchPriceOptions('price_list', keyWords || '')
               }
-              fieldProps={{ filterOption: false }}
+              fieldProps={{ filterOption: false, 'aria-label': '销售价目表' }}
               rules={[{ required: true }]}
             />
           </div>
@@ -335,7 +364,7 @@ function ChargeInvoiceEditor({
                   );
                   setSource(selection);
                 } catch (reason) {
-                  setError(errorMessage(reason));
+                  setError(chargeReadError(reason));
                 } finally {
                   setBusy(false);
                 }
@@ -352,37 +381,44 @@ function ChargeInvoiceEditor({
         width="min(800px, 100vw)"
         confirmLoading={busy}
         onCancel={() => {
-          if (!busy) setPreview(undefined);
+          if (busy || creating.current) return;
+          if (recovery && source) onReview(source.session);
+          else setPreview(undefined);
         }}
-        okText="生成收费草稿"
-        cancelText="返回"
+        okText={recovery ? '按原请求重试' : '生成收费草稿'}
+        cancelText={recovery ? '核对收费记录' : '返回'}
         onOk={async () => {
           if (!source || !preview || busy || creating.current) return;
           creating.current = true;
           setBusy(true);
           setError(undefined);
           try {
-            if (draftRequest.current?.confirmation !== preview.confirmation) {
-              draftRequest.current = {
-                confirmation: preview.confirmation,
-                id: crypto.randomUUID(),
-              };
-            }
-            const result = await post(
+            draftRequest.current ??= {
+              ...source,
+              ...(session ? { execution_queue: true } : {}),
+              selections: chosen,
+              confirmation: preview.confirmation,
+              request_id: crypto.randomUUID(),
+            };
+            const result = await post<{ name: string }>(
               'charge_billing',
               'create_session_invoice',
-              {
-                ...source,
-                ...(session ? { execution_queue: true } : {}),
-                selections: chosen,
-                confirmation: preview.confirmation,
-                request_id: draftRequest.current.id,
-              },
+              draftRequest.current,
             );
+            if (typeof result?.name !== 'string' || !result.name.trim())
+              throw new Error('Incomplete invoice receipt');
+            draftRequest.current = undefined;
             setSource(undefined);
             setPreview(undefined);
             onSaved(result.name);
           } catch (reason) {
+            const notice = chargeRetryNotice(reason);
+            if (notice && draftRequest.current) {
+              setRecovery(notice);
+              return;
+            }
+            draftRequest.current = undefined;
+            setRecovery(undefined);
             setError(errorMessage(reason));
             setPreview(undefined);
           } finally {
@@ -391,6 +427,7 @@ function ChargeInvoiceEditor({
           }
         }}
       >
+        {recovery && <Alert type="warning" showIcon title={recovery} />}
         {source && (
           <DataSection title="草稿计价依据" icon={<AccountBookOutlined />}>
             <ProDescriptions

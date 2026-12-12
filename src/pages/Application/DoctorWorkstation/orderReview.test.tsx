@@ -39,13 +39,16 @@ const choices = {
   ],
   assessment_reviewer: [{ value: 'other', label: '复核人' }],
 };
-const renderEditor = async (onAdd = vi.fn()) => {
+const renderEditor = async (
+  onAdd = vi.fn(),
+  initial: S.OrderItem | null = assessment,
+) => {
   await render(
     <App>
       <OrderEditor
         context={context}
         kind="Assessment"
-        initial={assessment}
+        initial={initial ?? undefined}
         timezone="Asia/Shanghai"
         disabled={false}
         onClose={vi.fn()}
@@ -56,6 +59,172 @@ const renderEditor = async (onAdd = vi.fn()) => {
   );
   return onAdd;
 };
+
+const single = {
+  value: 'one',
+  label: '单岗治疗师',
+  roles: ['Rehab Therapist', 'Rehab Manager', 'Rehab Therapist'],
+};
+const multiple = {
+  value: 'two',
+  label: '多岗执行人',
+  roles: ['Rehab Therapist', 'Rehab Physician'],
+};
+const mockAssessors = (
+  query: (keyword: string) => S.Choice[] | Promise<S.Choice[]>,
+) => {
+  request.mockImplementation(async (url: string, { params }) => {
+    if (url.endsWith('.get_review_requirement'))
+      return { message: { required: false, reason: '' } };
+    if (params.kind === 'assessor')
+      return { message: await query(params.keyword) };
+    return { message: choices[params.kind as keyof typeof choices] || [] };
+  });
+};
+
+it('fills the only assessment role and clears it when switching to a person with several eligible roles', async () => {
+  mockAssessors(() => [single, multiple]);
+  await renderEditor(vi.fn(), null);
+  const person = page.getByLabelText('评估执行人');
+  const role = page.getByLabelText('评估执行岗位');
+  await expect.element(role).toBeDisabled();
+  await person.click();
+  await page.getByTitle(single.label, { exact: true }).click();
+  await expect
+    .element(page.getByTitle('康复治疗师', { exact: true }))
+    .toBeVisible();
+  await expect.element(role).toBeDisabled();
+  await person.click();
+  await page.getByTitle(multiple.label, { exact: true }).click();
+  await expect.element(role).toBeEnabled();
+  await expect
+    .element(page.getByText('请选择本次评估岗位', { exact: true }))
+    .toBeVisible();
+  await role.click();
+  await page.getByTitle('康复医师', { exact: true }).click();
+  await person.click();
+  await page.getByTitle(single.label, { exact: true }).click();
+  await expect.element(role).toBeDisabled();
+  await expect
+    .element(page.getByTitle('康复治疗师', { exact: true }).first())
+    .toBeVisible();
+});
+
+it('submits the only eligible role and rejects an unconfirmed choice of multiple roles', async () => {
+  mockAssessors(() => [single, multiple]);
+  const add = await renderEditor(vi.fn(), {
+    ...assessment,
+    assignee: single.value,
+  });
+  const person = page.getByLabelText('评估执行人');
+  const submit = page.getByRole('button', { name: '更新待开项目' });
+  await person.click();
+  await page.getByTitle(multiple.label, { exact: true }).click();
+  await submit.click();
+  await expect
+    .element(page.getByText('请选择本次评估岗位。', { exact: true }))
+    .toBeVisible();
+  expect(add).not.toHaveBeenCalled();
+  await person.click();
+  await page.getByTitle(single.label, { exact: true }).click();
+  await submit.click();
+  await vi.waitFor(() => expect(add).toHaveBeenCalledOnce());
+  expect(add.mock.calls[0][0]).toMatchObject({
+    assignee: single.value,
+    role: 'Rehab Therapist',
+  });
+});
+
+it('keeps the chosen person and role after a late search response and subsequent unrelated results', async () => {
+  let resolveOlder!: (rows: S.Choice[]) => void;
+  mockAssessors((keyword) => {
+    if (keyword === '旧')
+      return new Promise((resolve) => {
+        resolveOlder = resolve;
+      });
+    if (keyword === '新') return [multiple];
+    return [single];
+  });
+  const add = await renderEditor(vi.fn(), {
+    ...assessment,
+    assignee: undefined,
+    role: undefined,
+  });
+  const person = page.getByLabelText('评估执行人');
+  await person.click();
+  await person.fill('旧');
+  await vi.waitFor(() => expect(resolveOlder).toBeTypeOf('function'));
+  await person.fill('新');
+  await page.getByTitle(multiple.label, { exact: true }).click();
+  resolveOlder([single]);
+  await page.getByLabelText('评估执行岗位').click();
+  await page.getByTitle('康复医师', { exact: true }).click();
+  await page.getByRole('button', { name: '更新待开项目' }).click();
+  await vi.waitFor(() => expect(add).toHaveBeenCalledOnce());
+  expect(add.mock.calls[0][0]).toMatchObject({
+    assignee: multiple.value,
+    role: 'Rehab Physician',
+  });
+});
+
+it('checks the original draft outside the first page and requires explicit replacement for a revoked role', async () => {
+  const changed = { ...single, value: 'therapist', roles: ['Rehab Physician'] };
+  mockAssessors((keyword) =>
+    keyword === 'therapist' ? [changed] : [multiple],
+  );
+  const add = await renderEditor();
+  await expect
+    .element(page.getByText('原岗位已不可用，请重新选择本次评估岗位。'))
+    .toBeVisible();
+  await expect
+    .element(page.getByTitle('康复治疗师', { exact: true }))
+    .toBeVisible();
+  const submit = page.getByRole('button', { name: '更新待开项目' });
+  await expect.element(submit).toBeDisabled();
+  await page.getByLabelText('评估执行岗位').click();
+  await page.getByTitle('康复医师', { exact: true }).click();
+  await submit.click();
+  await vi.waitFor(() => expect(add).toHaveBeenCalledOnce());
+  expect(add.mock.calls[0][0]).toMatchObject({
+    assignee: 'therapist',
+    role: 'Rehab Physician',
+  });
+});
+
+it('keeps a draft when the original role lookup fails and recovers on explicit reassignment', async () => {
+  mockAssessors((keyword) => {
+    if (keyword === 'therapist') throw Error('timeout');
+    return [single];
+  });
+  const add = await renderEditor();
+  await expect
+    .element(page.getByText('暂时无法核对原岗位，请清空执行人后重新选择。'))
+    .toBeVisible();
+  const submit = page.getByRole('button', { name: '更新待开项目' });
+  await expect.element(submit).toBeDisabled();
+  await page.getByLabelText('评估执行人').click();
+  await page.getByTitle(single.label, { exact: true }).click();
+  await submit.click();
+  await vi.waitFor(() => expect(add).toHaveBeenCalledOnce());
+  expect(add.mock.calls[0][0]).toMatchObject({
+    assignee: single.value,
+    role: 'Rehab Therapist',
+  });
+});
+
+it('explains when no candidate has an eligible assessment role', async () => {
+  mockAssessors(() => [{ ...single, roles: ['Rehab Manager'] }]);
+  await renderEditor(vi.fn(), null);
+  await page.getByLabelText('评估执行人').click();
+  await expect
+    .element(
+      page.getByText(
+        '未找到可选执行人。请核对姓名、账号、评估岗位及患者和机构的授权范围。',
+      ),
+    )
+    .toBeVisible();
+  await expect.element(page.getByLabelText('评估执行岗位')).toBeDisabled();
+});
 
 it('opens a saved assessment draft, retries a failed rule check and drops the old reviewer for direct issue', async () => {
   let checked = false;
@@ -90,6 +259,8 @@ it('opens a saved assessment draft, retries a failed rule check and drops the ol
   await vi.waitFor(() => expect(add).toHaveBeenCalledOnce());
   const item = add.mock.calls[0][0] as S.OrderItem;
   expect(item.template).toBe('量表甲');
+  expect(item.assignee).toBe(assessment.assignee);
+  expect(item.role).toBe(assessment.role);
   expect(item.clinical_reviewer).toBeUndefined();
 });
 

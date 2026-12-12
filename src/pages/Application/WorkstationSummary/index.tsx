@@ -2,6 +2,7 @@ import {
   AccountBookOutlined,
   ArrowRightOutlined,
   AuditOutlined,
+  BarChartOutlined,
   CalendarOutlined,
   CheckCircleFilled,
   ClockCircleOutlined,
@@ -9,6 +10,7 @@ import {
   ExclamationCircleFilled,
   FileDoneOutlined,
   FileTextOutlined,
+  InboxOutlined,
   MedicineBoxOutlined,
   ReloadOutlined,
   RollbackOutlined,
@@ -19,9 +21,10 @@ import {
 } from '@ant-design/icons';
 import { ProCard } from '@ant-design/pro-components';
 import { request } from '@umijs/max';
-import { Alert, Button, Empty, Skeleton, Tag } from 'antd';
+import { Alert, Button, Empty, Segmented, Skeleton, Tag } from 'antd';
 import { useEffect, useState } from 'react';
 import { statusOf } from '@/services/rehab/auth';
+import Operations from './Operations';
 import styles from './summary.module.css';
 
 type Props = {
@@ -35,6 +38,7 @@ type Card = {
   state: 'ok' | 'restricted' | 'unavailable';
 };
 type Summary = {
+  can_view_operations?: boolean;
   jobs: string[];
   as_of: string;
   timezone: string;
@@ -100,6 +104,7 @@ type Load = Summary | 'loading' | 'denied' | 'failed' | 'expired';
 
 export default function WorkstationSummary({ variant, onOpen }: Props) {
   const [result, setResult] = useState<Load>('loading');
+  const [view, setView] = useState<'work' | 'operations'>('work');
   const [revision, setRevision] = useState(0);
   useEffect(() => {
     const controller = new AbortController();
@@ -148,6 +153,8 @@ export default function WorkstationSummary({ variant, onOpen }: Props) {
   if (result === 'expired' || (result === 'denied' && variant === 'home'))
     return null;
   const summary = typeof result === 'object' ? result : undefined;
+  const enabled = summary?.can_view_operations === true;
+  const operations = enabled && view === 'operations';
   const cards =
     summary?.cards.filter((card) => Object.hasOwn(entries, card.key)) ?? [];
   const ready = summary?.checks.filter((c) => c.ready) ?? [];
@@ -160,7 +167,11 @@ export default function WorkstationSummary({ variant, onOpen }: Props) {
       aria-label="岗位概览"
       aria-busy={loading}
     >
-      <ProCard className={styles.panel} styles={{ body: { padding: 0 } }}>
+      <ProCard
+        variant={variant === 'drawer' ? 'borderless' : 'outlined'}
+        className={styles.panel}
+        styles={{ body: { padding: 0 } }}
+      >
         <div className={styles.header}>
           <div className={styles.title}>
             {variant === 'home' && <h2>岗位概览</h2>}
@@ -170,17 +181,34 @@ export default function WorkstationSummary({ variant, onOpen }: Props) {
               </Tag>
             ))}
           </div>
-          <Button
-            aria-label={failed ? '重试岗位概览' : '刷新岗位概览'}
-            icon={<ReloadOutlined />}
-            loading={loading}
-            onClick={() => {
-              setResult('loading');
-              setRevision((prev) => prev + 1);
-            }}
-          >
-            {failed ? '重试' : '刷新'}
-          </Button>
+          {enabled && (
+            <Segmented<'work' | 'operations'>
+              className={styles.views}
+              value={view}
+              onChange={setView}
+              options={[
+                { value: 'work', label: '岗位待办', icon: <InboxOutlined /> },
+                {
+                  value: 'operations',
+                  label: '运营看板',
+                  icon: <BarChartOutlined />,
+                },
+              ]}
+            />
+          )}
+          {!operations && (
+            <Button
+              aria-label={failed ? '重试岗位概览' : '刷新岗位概览'}
+              icon={<ReloadOutlined />}
+              loading={loading}
+              onClick={() => {
+                setResult('loading');
+                setRevision((prev) => prev + 1);
+              }}
+            >
+              {failed ? '重试' : '刷新'}
+            </Button>
+          )}
         </div>
         {loading && <Skeleton active title={false} paragraph={{ rows: 2 }} />}
         {failed && (
@@ -199,47 +227,51 @@ export default function WorkstationSummary({ variant, onOpen }: Props) {
             }
           />
         )}
-        {summary && (
-          <>
-            <div className={styles.meta} aria-live="polite">
-              <ClockCircleOutlined aria-hidden="true" />
-              <span>{summary.as_of}</span>
-              <span>{summary.timezone}</span>
-              <span>仅统计当前账号可见记录</span>
-            </div>
-            {cards.length ? (
-              <div className={styles.grid}>
-                {cards.map((card) => (
-                  <CardEntry key={card.key} card={card} onOpen={onOpen} />
-                ))}
+        {operations ? (
+          <Operations />
+        ) : (
+          summary && (
+            <>
+              <div className={styles.meta} aria-live="polite">
+                <ClockCircleOutlined aria-hidden="true" />
+                <span>{summary.as_of}</span>
+                <span>{summary.timezone}</span>
+                <span>仅统计当前账号可见记录</span>
               </div>
-            ) : (
-              <Empty
-                image={Empty.PRESENTED_IMAGE_SIMPLE}
-                description="当前岗位暂无可用工作入口"
-              />
-            )}
-            {summary.checks.length > 0 && (
-              <section className={styles.checks} aria-label="配置检查">
-                <strong>配置检查</strong>
-                {issues.map((check) => (
-                  <div key={check.name} className={styles.issue}>
-                    <ExclamationCircleFilled aria-hidden="true" />
-                    <div>
-                      <b>{check.name}待核对</b>
-                      <div>{check.action}</div>
+              {cards.length ? (
+                <div className={styles.grid}>
+                  {cards.map((card) => (
+                    <CardEntry key={card.key} card={card} onOpen={onOpen} />
+                  ))}
+                </div>
+              ) : (
+                <Empty
+                  image={Empty.PRESENTED_IMAGE_SIMPLE}
+                  description="当前岗位暂无可用工作入口"
+                />
+              )}
+              {summary.checks.length > 0 && (
+                <section className={styles.checks} aria-label="配置检查">
+                  <strong>配置检查</strong>
+                  {issues.map((check) => (
+                    <div key={check.name} className={styles.issue}>
+                      <ExclamationCircleFilled aria-hidden="true" />
+                      <div>
+                        <b>{check.name}待核对</b>
+                        <div>{check.action}</div>
+                      </div>
                     </div>
-                  </div>
-                ))}
-                {ready.length > 0 && (
-                  <span className={styles.ready}>
-                    <CheckCircleFilled aria-hidden="true" />
-                    已就绪 · {ready.map((check) => check.name).join('、')}
-                  </span>
-                )}
-              </section>
-            )}
-          </>
+                  ))}
+                  {ready.length > 0 && (
+                    <span className={styles.ready}>
+                      <CheckCircleFilled aria-hidden="true" />
+                      已就绪 · {ready.map((check) => check.name).join('、')}
+                    </span>
+                  )}
+                </section>
+              )}
+            </>
+          )
         )}
       </ProCard>
     </section>

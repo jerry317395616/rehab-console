@@ -30,9 +30,11 @@ function availabilityLabel(choice: Choice) {
     case 'no_shift':
       return '未查到该项目的已核验班次';
     case 'no_window':
-      return '班次未覆盖完整治疗时段';
+      return '班次与医嘱或项目时段不匹配';
     case 'occupied':
-      return '可见时段已被预约占用';
+      return '患者或治疗师时段不可用';
+    case 'frequency':
+      return '请核对医嘱次数、频次和治疗间隔';
     case 'shift_only':
       return '班次匹配，预约占用待核实';
     case 'no_staff':
@@ -327,7 +329,7 @@ export default function ChangeModal({
                   extra={
                     !team || !at
                       ? '选择治疗组和生效时间后查询候选人。'
-                      : '从分派生效日起在医嘱有效期内查看最多 7 天，优先展示较早的可见空档。'
+                      : '从生效日起在医嘱有效期内估算最多 7 天，优先展示较早的空档。场地、设备和频次等以预约时核验为准。'
                   }
                   request={async ({ keyWords }) => {
                     if (!team || !at) return [];

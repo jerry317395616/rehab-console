@@ -342,7 +342,7 @@ it('compares staff before selection without booking or preselecting a person', a
   await page.getByText('上肢治疗组').click();
   await form.getByRole('combobox', { name: '责任治疗师' }).click();
   await expect.element(page.getByText('预计空档 12-02 10:30')).toBeVisible();
-  await expect.element(page.getByText('可见时段已被预约占用')).toBeVisible();
+  await expect.element(page.getByText('患者或治疗师时段不可用')).toBeVisible();
   await expect.element(page.getByText('当前未能核实班次和占用')).toBeVisible();
   await page.getByText('王治疗师').click();
   await expect.element(form.getByText('单次 30 分钟')).toBeVisible();
