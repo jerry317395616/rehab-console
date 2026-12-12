@@ -90,6 +90,12 @@ export type OrderRow = {
   reviewer: string;
   reviewer_name?: string;
   order_items?: OrderSummary[];
+  progress?: {
+    planned: number;
+    completed: number;
+    reserved: number;
+    remaining: number;
+  } | null;
   can_edit: boolean;
   can_review: boolean;
   can_cancel: boolean;

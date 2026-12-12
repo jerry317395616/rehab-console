@@ -30,14 +30,16 @@ export default function CalendarToolbar({
       gap={12}
       wrap
     >
-      <Flex align="center" gap={10}>
-        <span className="rehab-calendar-icon">
-          <CalendarOutlined />
-        </span>
-        <Typography.Title level={5} style={{ margin: 0 }}>
-          {records ? '预约记录' : '治疗师日程'}
-        </Typography.Title>
-      </Flex>
+      {!records && (
+        <Flex align="center" gap={10}>
+          <span className="rehab-calendar-icon">
+            <CalendarOutlined />
+          </span>
+          <Typography.Title level={5} style={{ margin: 0 }}>
+            治疗师日程
+          </Typography.Title>
+        </Flex>
+      )}
       <Flex align="center" gap={8} wrap>
         <Space.Compact>
           <Button

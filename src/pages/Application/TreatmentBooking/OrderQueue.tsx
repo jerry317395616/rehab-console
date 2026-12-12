@@ -134,6 +134,7 @@ export default function OrderQueue({
   const reload = () => setRefresh((previous) => previous + 1);
   return (
     <ProCard
+      className="rehab-booking-queue"
       variant="outlined"
       size="small"
       title={
@@ -159,7 +160,7 @@ export default function OrderQueue({
       }
       styles={{ body: { padding: 12 } }}
     >
-      <Flex vertical gap={12}>
+      <Flex vertical gap={8}>
         <Input.Search
           ref={search}
           aria-label="搜索待预约医嘱"
@@ -224,11 +225,7 @@ export default function OrderQueue({
             vertical
             gap={8}
             aria-label="待预约医嘱列表"
-            style={{
-              maxHeight: 'min(61vh, 760px)',
-              overflowY: 'auto',
-              padding: 2,
-            }}
+            className="rehab-booking-orders"
           >
             {result.data.map((order) => {
               const selected = selectedOrder === order.name;

@@ -1,7 +1,7 @@
+import { PlusOutlined, ReloadOutlined, SwapOutlined } from '@ant-design/icons';
 import {
   ModalForm,
   ProCard,
-  type ProColumns,
   ProDescriptions,
   ProFormDateTimePicker,
   ProFormSelect,
@@ -16,10 +16,9 @@ import {
   Checkbox,
   Drawer,
   Empty,
-  Flex,
   Grid,
-  Popconfirm,
   Result,
+  Segmented,
   Space,
   Spin,
   Table,
@@ -30,11 +29,20 @@ import {
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { errorMessage } from '../ChargeCatalog/feedback';
 import styles from '../PatientIntake/clinical.module.css';
+import panel from '../QueueWorkspace.module.css';
 import type { ScoreDetails } from '../ScaleBank/service';
 import { ScoreBreakdown } from '../ScaleBank/Trial';
 import OrderEditor from './OrderEditor';
+import {
+  type ListedOrder,
+  OrderTable,
+  type PendingItem,
+  PendingOrders,
+  stageNames,
+} from './OrderTables';
 import PatientPicker from './PatientPicker';
 import * as S from './service';
+import layout from './Workstation.module.css';
 
 const PatientCourse = lazy(() => import('../PatientCourse'));
 const PatientOutcome = lazy(() => import('../PatientOutcome'));
@@ -47,10 +55,6 @@ const clinicalTools = {
 
 type OrderKind = S.OrderItem['kind'];
 type RecordFilter = 'all' | 'mine' | 'review';
-type ListedOrder = S.OrderRow & {
-  items: S.OrderSummary[];
-  summary?: S.OrderSummary;
-};
 
 const recordFilters = [
   { value: 'all', label: '全部' },
@@ -58,17 +62,6 @@ const recordFilters = [
   { value: 'review', label: '待本人复核' },
 ];
 
-const orderTitle = (item: S.OrderSummary) =>
-  item.order_item || item.therapy_type || item.template || '—';
-
-const validity = (item?: S.OrderSummary) => {
-  if (!item?.start_date) return '—';
-  return item.end_date && item.end_date !== item.start_date
-    ? `${item.start_date} 至 ${item.end_date}`
-    : item.start_date;
-};
-
-type PendingItem = { id: string; item: S.OrderItem };
 type Operation = {
   id: string;
   execute: () => Promise<unknown>;
@@ -93,11 +86,13 @@ const text = (value: unknown) =>
     : typeof value === 'object'
       ? JSON.stringify(value, null, 2)
       : String(value);
-const stageNames: Record<string, string> = {
-  Initial: '初期',
-  Interim: '中期',
-  Final: '出院 / 终期',
-};
+function matchesVisit(value: S.Context, key: string) {
+  return (
+    value.context.key === key &&
+    value.visit.row.key === key &&
+    value.context.patient === value.visit.row.patient
+  );
+}
 
 export default function DoctorWorkstation({
   initialEncounter,
@@ -169,10 +164,7 @@ export default function DoctorWorkstation({
           try {
             const visit = await S.context(initialEncounter);
             if (!active) return;
-            if (
-              visit.context.key !== initialEncounter ||
-              visit.visit.row.key !== initialEncounter
-            )
+            if (!matchesVisit(visit, initialEncounter))
               throw new Error('返回的就诊与本次登记不一致。');
             setContext(visit);
             setSelectedKey(initialEncounter);
@@ -308,6 +300,10 @@ export default function DoctorWorkstation({
       const current = generation.current;
       const value = await S.context(key);
       if (current !== generation.current) return;
+      if (!matchesVisit(value, key)) {
+        message.error('返回的患者或就诊不匹配，请重新选择。');
+        return;
+      }
       generation.current++;
       detailGeneration.current++;
       actionGeneration.current++;
@@ -329,6 +325,7 @@ export default function DoctorWorkstation({
       setDetailLoading(false);
       setAssessment(undefined);
       setOrderKind('Treatment');
+      setRecordFiltersByKind({ Treatment: 'all', Assessment: 'all' });
     } catch (e) {
       fail(e);
     } finally {
@@ -340,7 +337,15 @@ export default function DoctorWorkstation({
       key = selectedKey;
     if (!key) return;
     const value = await S.context(key);
-    if (current === generation.current) setContext(value);
+    if (current !== generation.current) return;
+    if (
+      !matchesVisit(value, key) ||
+      value.context.patient !== context?.context.patient
+    ) {
+      message.error('返回的患者或就诊不匹配，请重新选择。');
+      return;
+    }
+    setContext(value);
   };
   const closeClinicalTool = () => {
     if (clinicalActivity === 'saving') return;
@@ -497,6 +502,7 @@ export default function DoctorWorkstation({
     }
   };
   const editItem = (item?: PendingItem) => {
+    if (item) setOrderKind(item.item.kind);
     setEditingItem(item);
     setEditorDirty(false);
     setEditorOpen(true);
@@ -591,142 +597,6 @@ export default function DoctorWorkstation({
     setChanged(true);
     resetEditor();
   };
-  const recordColumns: ProColumns<ListedOrder>[] = [
-    {
-      title: orderKind === 'Treatment' ? '医嘱项目' : '评估量表',
-      dataIndex: 'title',
-      render: (_, row) => (
-        <Button type="link" onClick={() => openOrder(row)}>
-          {row.items.length
-            ? `${orderTitle(row.items[0])}${row.items.length > 1 ? ` 等 ${row.items.length} 项` : ''}`
-            : row.title}
-        </Button>
-      ),
-    },
-    ...(orderKind === 'Treatment'
-      ? [
-          {
-            title: '执行治疗项目',
-            render: (_: unknown, row: ListedOrder) =>
-              row.summary?.therapy_type || '—',
-          },
-          {
-            title: '有效期',
-            render: (_: unknown, row: ListedOrder) => validity(row.summary),
-          },
-          {
-            title: '计划次数',
-            render: (_: unknown, row: ListedOrder) =>
-              row.summary?.sessions ?? '—',
-          },
-        ]
-      : [
-          {
-            title: '评估阶段',
-            render: (_: unknown, row: ListedOrder) =>
-              stageNames[row.summary?.stage || ''] || '—',
-          },
-          {
-            title: '要求完成日期',
-            render: (_: unknown, row: ListedOrder) =>
-              row.summary?.due_date || '—',
-          },
-          {
-            title: '下达或复核医师',
-            render: (_: unknown, row: ListedOrder) =>
-              row.reviewer_name || row.reviewer || '—',
-          },
-        ]),
-
-    {
-      title: '状态',
-      dataIndex: 'status',
-      render: (_, row) => <Tag>{S.states[row.status] || row.status}</Tag>,
-    },
-    {
-      title: '操作',
-      valueType: 'option',
-      render: (_, row) => [
-        row.can_edit ? (
-          <Button
-            key="edit"
-            type="link"
-            disabled={locked}
-            onClick={() => loadDraft(row)}
-          >
-            {row.items.length > 1 ? '载入草稿' : '编辑'}
-          </Button>
-        ) : null,
-        row.can_review ? (
-          <Button
-            key="review"
-            type="link"
-            disabled={locked}
-            onClick={() => setAction({ row, action: 'review' })}
-          >
-            复核 / 退回
-          </Button>
-        ) : null,
-        row.can_cancel ? (
-          <Button
-            key="cancel"
-            type="link"
-            disabled={locked}
-            onClick={() => setAction({ row, action: 'cancel' })}
-          >
-            撤销
-          </Button>
-        ) : null,
-        row.can_stop ? (
-          <Button
-            key="stop"
-            type="link"
-            disabled={locked}
-            onClick={() => setAction({ row, action: 'stop' })}
-          >
-            停止
-          </Button>
-        ) : null,
-      ],
-    },
-  ];
-  const pendingColumns: ProColumns<PendingItem>[] = [
-    { title: '项目', render: (_, r) => r.item.order_item || r.item.template },
-    {
-      title: '计划量 / 阶段',
-      render: (_, r) =>
-        r.item.kind === 'Treatment'
-          ? `${r.item.sessions} 次`
-          : stageNames[r.item.stage || ''],
-    },
-    {
-      title: '操作',
-      valueType: 'option',
-      render: (_, r) => [
-        <Button
-          key="edit"
-          type="link"
-          disabled={locked}
-          onClick={() => editItem(r)}
-        >
-          编辑
-        </Button>,
-        <Popconfirm
-          key="delete"
-          title="从本次待开清单移除？"
-          onConfirm={() => {
-            setPending((rows) => rows.filter((item) => item.id !== r.id));
-            setChanged(true);
-            if (editingItem?.id === r.id) resetEditor();
-          }}
-        >
-          <Button type="link" danger disabled={locked}>
-            移除
-          </Button>
-        </Popconfirm>,
-      ],
-    },
-  ];
   if (error)
     return (
       <Result
@@ -767,8 +637,40 @@ export default function DoctorWorkstation({
         : [];
     },
   );
+  const patient = context?.visit.row;
   return (
-    <Space orientation="vertical" size="middle" style={{ width: '100%' }}>
+    <section className={layout.workspace} aria-label="医生工作站">
+      <div className={layout.heading}>
+        <h1>医生工作站</h1>
+        {context && (
+          <div className={layout.tools}>
+            {(
+              Object.keys(clinicalTools) as Array<keyof typeof clinicalTools>
+            ).map((tool) => (
+              <Button
+                key={tool}
+                type="text"
+                disabled={locked || contextLoading}
+                onClick={() => setClinicalTool(tool)}
+              >
+                {clinicalTools[tool]}
+              </Button>
+            ))}
+            <Button type="text" onClick={() => setReferenceOpen(true)}>
+              诊疗参考
+            </Button>
+          </div>
+        )}
+        <Button
+          type={patient ? 'default' : 'primary'}
+          icon={patient ? <SwapOutlined aria-hidden="true" /> : undefined}
+          loading={contextLoading}
+          disabled={locked || !patientSources.length}
+          onClick={() => setPatientPicker(true)}
+        >
+          {patient ? '切换患者' : '选择患者'}
+        </Button>
+      </div>
       {options.notice && <Alert showIcon type="info" title={options.notice} />}
       {!patientSources.length && (
         <Alert
@@ -803,180 +705,114 @@ export default function DoctorWorkstation({
           }
         />
       )}
-      <ProCard>
-        <Flex justify="space-between" align="center" gap={12} wrap>
-          {context ? (
-            <Space size="middle" wrap>
-              <Typography.Text strong>
-                {context.visit.row.patient_name}
-              </Typography.Text>
-              <Typography.Text>
-                {context.visit.row.sex || '—'} · {context.visit.row.age ?? '—'}{' '}
-                岁
-              </Typography.Text>
-              <Tag color="blue">
-                {context.visit.row.kind === 'inpatient' ? '住院' : '门诊'}
-              </Tag>
-              <Typography.Text type="secondary">
-                {context.visit.row.patient}
-              </Typography.Text>
-              <Typography.Text type="secondary">
-                {context.visit.row.department}
-              </Typography.Text>
-              <Typography.Text type="secondary">
-                本次就诊 {context.visit.row.name}
-              </Typography.Text>
-            </Space>
-          ) : (
-            <Typography.Text>当前患者</Typography.Text>
-          )}
-          <Space wrap>
-            {context &&
-              (
-                Object.keys(clinicalTools) as Array<keyof typeof clinicalTools>
-              ).map((tool) => (
-                <Button
-                  key={tool}
-                  disabled={locked || contextLoading}
-                  onClick={() => setClinicalTool(tool)}
-                >
-                  {clinicalTools[tool]}
-                </Button>
-              ))}
-            {context && (
-              <Button onClick={() => setReferenceOpen(true)}>诊疗参考</Button>
-            )}
-            <Button
-              type={context ? 'default' : 'primary'}
-              loading={contextLoading}
-              disabled={locked || !patientSources.length}
-              onClick={() => setPatientPicker(true)}
-            >
-              {context ? '切换患者' : '选择患者'}
-            </Button>
-          </Space>
-        </Flex>
-        {context?.visit.row.completion_blocker && (
-          <Alert
-            type="info"
-            showIcon
-            title={context.visit.row.completion_blocker}
-          />
-        )}
-      </ProCard>
       {contextLoading ? (
         <Spin />
-      ) : context ? (
-        <ProCard>
-          <Tabs
-            activeKey={orderKind}
-            onChange={(value) => setOrderKind(value as OrderKind)}
-            items={[
-              { key: 'Treatment', label: '康复医嘱', disabled: locked },
-              { key: 'Assessment', label: '评估医嘱', disabled: locked },
-            ]}
-          />
-          <ProTable<ListedOrder>
-            key={orderKind}
-            cardProps={false}
-            rowKey="name"
-            columns={recordColumns}
-            dataSource={listedOrders}
-            search={false}
-            options={false}
-            pagination={{ defaultPageSize: 10, showSizeChanger: false }}
-            size="small"
-            scroll={{ x: 760 }}
-            toolbar={{
-              menu: {
-                type: 'inline',
-                activeKey: recordView,
-                items: recordFilters.map((item) => ({
-                  key: item.value,
-                  label: item.label,
-                })),
-                onChange: (value) =>
+      ) : context && patient ? (
+        <>
+          <ProCard
+            className={layout.patient}
+            variant="outlined"
+            styles={{ body: { padding: 0 } }}
+          >
+            <div className={layout.patientSummary}>
+              <div className={layout.identity}>
+                <strong>{patient.patient_name}</strong>
+                <span>
+                  {patient.sex || '—'} · {patient.age ?? '—'} 岁
+                </span>
+                <Tag color="blue">
+                  {patient.kind === 'inpatient' ? '住院' : '门诊'}
+                </Tag>
+              </div>
+              <div className={layout.metadata}>
+                <span>患者编号 {patient.patient}</span>
+                <span>本次就诊 {patient.name}</span>
+                {patient.company && <span>{patient.company}</span>}
+                {patient.department && <span>{patient.department}</span>}
+              </div>
+            </div>
+            {patient.completion_blocker && (
+              <Alert type="info" showIcon title={patient.completion_blocker} />
+            )}
+          </ProCard>
+          <ProCard
+            className={panel.workspacePanel}
+            variant="outlined"
+            styles={{ body: { padding: 0 } }}
+          >
+            <div className={layout.toolbar}>
+              <Tabs
+                size="small"
+                activeKey={orderKind}
+                tabBarGutter={screens.sm ? 24 : 14}
+                onChange={(value) => setOrderKind(value as OrderKind)}
+                items={[
+                  { key: 'Treatment', label: '康复医嘱', disabled: locked },
+                  { key: 'Assessment', label: '评估医嘱', disabled: locked },
+                ]}
+              />
+              <Segmented
+                aria-label="医嘱范围"
+                options={recordFilters}
+                value={recordView}
+                onChange={(value) =>
                   setRecordFiltersByKind((current) => ({
                     ...current,
                     [orderKind]: value as RecordFilter,
-                  })),
-              },
-              actions: [
+                  }))
+                }
+              />
+              <div className={layout.actions}>
                 <Button
-                  key="refresh"
+                  aria-label="刷新医嘱"
+                  title="刷新医嘱"
+                  icon={<ReloadOutlined />}
                   disabled={locked}
                   onClick={() => refreshContext().catch(fail)}
-                >
-                  刷新
-                </Button>,
-                context.can_open && (
+                />
+                {context.can_open && (
                   <Button
-                    key="new"
+                    icon={
+                      screens.sm ? (
+                        <PlusOutlined aria-hidden="true" />
+                      ) : undefined
+                    }
                     type="primary"
                     disabled={locked}
                     onClick={() => editItem()}
                   >
                     新建{S.kindName(orderKind)}
                   </Button>
-                ),
-              ],
-            }}
-          />
+                )}
+              </div>
+            </div>
+            <OrderTable
+              key={`${selectedKey}:${orderKind}:${recordView}`}
+              kind={orderKind}
+              rows={listedOrders}
+              locked={locked}
+              onOpen={openOrder}
+              onEdit={loadDraft}
+              onAction={setAction}
+            />
+          </ProCard>
           {pending.length > 0 && (
-            <>
-              <ProTable<PendingItem>
-                cardProps={false}
-                rowKey="id"
-                headerTitle={`本次待开（${pending.length} 条）`}
-                columns={pendingColumns}
-                dataSource={pending.filter(
-                  (row) => row.item.kind === orderKind,
-                )}
-                search={false}
-                options={false}
-                pagination={false}
-                size="small"
-                scroll={{ x: 360 }}
-              />
-              <Space wrap style={{ marginTop: 16 }}>
-                <Button
-                  loading={busy}
-                  disabled={locked}
-                  onClick={() => saveDraft()}
-                >
-                  保存草稿
-                </Button>
-                <Button
-                  type="primary"
-                  loading={busy}
-                  disabled={locked}
-                  onClick={() => saveDraft(true)}
-                >
-                  核对待开清单
-                </Button>
-                <Typography.Text type="secondary">
-                  康复{' '}
-                  {
-                    pending.filter((row) => row.item.kind === 'Treatment')
-                      .length
-                  }{' '}
-                  条 · 评估{' '}
-                  {
-                    pending.filter((row) => row.item.kind === 'Assessment')
-                      .length
-                  }{' '}
-                  条
-                </Typography.Text>
-                {draft && (
-                  <Typography.Text type="secondary">
-                    草稿 {draft.name}
-                    {changed ? ' · 有未保存变更' : ' · 已保存'}
-                  </Typography.Text>
-                )}
-              </Space>
-            </>
+            <PendingOrders
+              rows={pending}
+              draft={draft}
+              changed={changed}
+              locked={locked}
+              busy={busy}
+              onEdit={editItem}
+              onRemove={(r) => {
+                setPending((rows) => rows.filter((item) => item.id !== r.id));
+                setChanged(true);
+                if (editingItem?.id === r.id) resetEditor();
+              }}
+              onSave={saveDraft}
+            />
           )}
-        </ProCard>
+        </>
       ) : (
         <ProCard>
           <Empty description="选择患者及本次就诊后查看医嘱" />
@@ -1457,7 +1293,7 @@ export default function DoctorWorkstation({
           </Space>
         )}
       </ModalForm>
-    </Space>
+    </section>
   );
 }
 

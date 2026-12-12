@@ -1,8 +1,15 @@
 .panel {
   display: flex;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
   min-width: 0;
   flex-direction: column;
-  gap: 12px;
+  gap: 8px;
+}
+.panel > * {
+  flex-shrink: 0;
+  min-width: 0;
 }
 .resourceRow {
   display: grid;
@@ -19,13 +26,17 @@
 }
 .confirmation {
   display: grid;
-  gap: 8px;
-  padding: 14px 16px;
+  grid-template-columns: minmax(0, 1fr);
+  overflow-wrap: anywhere;
+  gap: 4px;
+  padding: 8px 12px;
   background: var(--ant-color-primary-bg, #eaf5ff);
   border: 1px solid var(--ant-color-primary-border, #b5d6ff);
   border-radius: 8px;
 }
 .notes {
+  max-height: 76px;
+  overflow: auto;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   color: var(--ant-color-text-secondary, #595959);

@@ -1,0 +1,277 @@
+import { App, ConfigProvider } from 'antd';
+import { expect, it, vi } from 'vitest';
+import { page } from 'vitest/browser';
+import { render } from 'vitest-browser-react';
+import DoctorWorkstation from './index';
+
+const api = vi.hoisted(() => vi.fn());
+vi.mock('@umijs/max', () => ({
+  request: api,
+  history: { block: () => () => {} },
+}));
+
+const first = {
+  key: 'pe:V-ONE',
+  name: 'V-ONE',
+  patient: 'TEST-ONE',
+  patient_name: '隔离患者甲',
+  sex: '女',
+  age: 35,
+  kind: 'outpatient',
+  company: '隔离医院',
+  department: '康复科',
+  date: '2026-12-12',
+  status: 'Open',
+};
+const second = {
+  ...first,
+  key: 'pe:V-TWO',
+  name: 'V-TWO',
+  patient: 'TEST-TWO',
+  patient_name: '隔离患者乙',
+};
+const progress = { planned: 12, completed: 3, reserved: 4, remaining: 5 };
+function treatment(index: number) {
+  return {
+    name: `O-${index}`,
+    doctype: 'Rehab Order',
+    kind: 'Treatment',
+    status: 'Authorized',
+    title: `YZ-${index}`,
+    can_stop: true,
+    progress,
+    order_items: [
+      {
+        kind: 'Treatment',
+        order_item: `YZ-${index}`,
+        therapy_type: `模拟治疗项目${index}`,
+        start_date: '2026-12-01',
+        end_date: '2026-12-31',
+        sessions: 12,
+      },
+    ],
+  };
+}
+const assessment = {
+  name: 'A-1',
+  doctype: 'Rehab Clinical Workspace',
+  kind: 'AssessmentOrder',
+  title: '模拟评估量表',
+  status: 'Pending Review',
+  reviewer_name: '复核医师甲',
+  can_review: true,
+  order_items: [
+    {
+      kind: 'Assessment',
+      template: '模拟评估量表',
+      stage: 'Interim',
+      due_date: '2026-12-15',
+    },
+  ],
+};
+function context(visit: typeof first, records: unknown[], can_open = true) {
+  return {
+    context: visit,
+    visit: { row: visit, values: {} },
+    records,
+    can_open,
+  };
+}
+const write = vi.fn();
+async function mount(width: number, read: (key: string) => unknown) {
+  await page.viewport(width, 768);
+  write.mockReset();
+  api.mockReset().mockImplementation(async (url, config) => {
+    switch (url.split('.').at(-1)) {
+      case 'get_options':
+        return {
+          message: {
+            doctor: [{ value: 'D-TEST' }],
+            patient_sources: [{ kind: 'outpatient', today: true }],
+          },
+        };
+      case 'get_patient_choices':
+      case 'get_patient_encounters':
+        return { message: { data: [second], total: 1 } };
+      case 'get_context':
+        return { message: await read(config.params.key) };
+      default:
+        return {
+          message: await write(
+            url.split('.').at(-1),
+            config.data || config.params,
+          ),
+        };
+    }
+  });
+  await render(
+    <ConfigProvider theme={{ token: { motion: false } }}>
+      <App
+        style={{
+          height: 'calc(100dvh - 8px)',
+          boxSizing: 'border-box',
+          paddingTop: 56,
+          marginInlineStart: width >= 992 ? 244 : 8,
+          marginInlineEnd: 8,
+        }}
+      >
+        <DoctorWorkstation initialEncounter={first.key} />
+      </App>
+    </ConfigProvider>,
+  );
+  await expect.element(page.getByText('本次就诊 V-ONE')).toBeVisible();
+}
+const button = (name: string) =>
+  page.getByRole('button', { name, exact: true });
+const tab = (name: string) => page.getByRole('tab', { name, exact: true });
+it.each([1366, 1024, 390, 320])(
+  'keeps patient, filters, actions and pagination in view while scrolling at %i × 768',
+  async (width) => {
+    const data = Array.from({ length: 35 }, (_, i) => treatment(i));
+    data[5].order_items[0].order_item = `YZ-${'T'.repeat(100)}`;
+    await mount(width, () => context(first, [...data, assessment]));
+    await expect.element(button('YZ-0')).toBeVisible();
+    await expect.element(button('新建康复医嘱')).toBeVisible();
+    const body = button('YZ-0').element().closest('.ant-table-body');
+    const pager = document.querySelector('.ant-table-pagination');
+    if (!body || !pager)
+      throw new Error('Expected a scrolling order table with pagination');
+    await vi.waitFor(() => {
+      expect(body.clientHeight).toBeGreaterThan(300);
+      expect(body.scrollHeight).toBeGreaterThan(body.clientHeight);
+      expect(body.scrollWidth).toBeLessThanOrEqual(body.clientWidth + 1);
+      expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(
+        width + 1,
+      );
+      expect(pager.getBoundingClientRect().bottom).toBeGreaterThan(730);
+      expect(pager.getBoundingClientRect().bottom).toBeLessThanOrEqual(768);
+      expect(body.getBoundingClientRect().bottom).toBeLessThanOrEqual(
+        pager.getBoundingClientRect().top + 1,
+      );
+    });
+    const pinned = [
+      button('切换患者').element(),
+      button('新建康复医嘱').element(),
+      page.getByText('隔离患者甲').element(),
+      pager,
+    ];
+    const tops = () => pinned.map((el) => el.getBoundingClientRect().top);
+    const before = tops();
+    body.scrollTop = body.scrollHeight;
+    expect(body.scrollTop).toBeGreaterThan(0);
+    expect(tops()).toEqual(before);
+    const last = button('YZ-19').element().getBoundingClientRect();
+    expect(last.bottom).toBeLessThanOrEqual(
+      body.getBoundingClientRect().bottom + 1,
+    );
+    expect(last.top).toBeGreaterThan(body.getBoundingClientRect().top);
+    await tab('评估医嘱').click();
+    await expect.element(button('模拟评估量表')).toBeVisible();
+    await expect.element(page.getByText('要求完成 2026-12-15')).toBeVisible();
+    await expect.element(button('复核 / 退回')).toBeVisible();
+    await expect.element(button('新建评估医嘱')).toBeVisible();
+  },
+);
+it('distinguishes a missing field, explicit denial and an authorised progress snapshot without inferring counts', async () => {
+  await mount(1366, () =>
+    context(
+      first,
+      [
+        treatment(1),
+        { ...treatment(2), progress: null, can_stop: false },
+        { ...treatment(3), progress: undefined, can_stop: false },
+        { ...treatment(4), status: 'Draft', can_edit: true, can_stop: false },
+        { ...assessment, progress },
+      ],
+      false,
+    ),
+  );
+  const row = (id: number) =>
+    page.getByRole('row', { name: new RegExp(`YZ-${id}`) });
+  await expect.element(row(1)).toBeVisible();
+  expect(row(1).element().textContent).toContain('已完成 3 / 计划 12 次');
+  expect(row(1).element().textContent).toContain('占用 4 次 · 剩余 5 次');
+  expect(row(2).element().textContent).toContain(
+    '权限不足或来源不完整。请联系管理员核对治疗任务、治疗记录的读取范围。',
+  );
+  for (const id of [2, 3, 4]) {
+    expect(row(id).element().textContent).toContain('计划 12 次');
+    expect(row(id).element().textContent).not.toMatch(/占用|剩余|已完成/);
+  }
+  expect(row(3).element().textContent).not.toContain('进度不可用');
+  await expect.element(button('新建康复医嘱')).not.toBeInTheDocument();
+  await expect
+    .element(row(2).getByRole('button', { name: /停\s*止/ }))
+    .not.toBeInTheDocument();
+  await tab('评估医嘱').click();
+  await expect.element(button('模拟评估量表')).toBeVisible();
+  await expect.element(page.getByText(/占用|剩余/)).not.toBeInTheDocument();
+});
+it('clears previous filters and ignores a late refresh after switching encounters', async () => {
+  let respond: (value: unknown) => void = () => {};
+  const read = vi
+    .fn()
+    .mockReturnValueOnce(context(first, [treatment(1), assessment]))
+    .mockReturnValueOnce(
+      new Promise((resolve) => {
+        respond = resolve;
+      }),
+    )
+    .mockReturnValue(context(second, [treatment(2)]));
+  await mount(390, read);
+  await page.getByText('本人草稿', { exact: true }).click();
+  await expect.element(page.getByText('当前范围暂无康复医嘱')).toBeVisible();
+  await tab('评估医嘱').click();
+  await page.getByText('待本人复核', { exact: true }).click();
+  await button('刷新医嘱').click();
+  await button('切换患者').click();
+  await page.getByRole('radio', { name: /隔离患者乙/ }).click();
+  await page.getByRole('radio', { name: /V-TWO/ }).click();
+  await button('进入本次就诊').click();
+  await expect.element(button('YZ-2')).toBeVisible();
+  expect(read).toHaveBeenLastCalledWith(second.key);
+  respond(context(first, [treatment(3)]));
+  await expect.element(page.getByText('本次就诊 V-TWO')).toBeVisible();
+  await expect.element(button('YZ-3')).not.toBeInTheDocument();
+  await expect.element(page.getByText('隔离患者甲')).not.toBeInTheDocument();
+});
+it('keeps a combined treatment and assessment draft together until explicit review', async () => {
+  const items = [
+    ...treatment(1).order_items,
+    ...treatment(2).order_items,
+    ...assessment.order_items,
+  ];
+  const draft = {
+    name: 'D-1',
+    kind: 'OrderDraft',
+    doctype: 'Rehab Clinical Workspace',
+    status: 'Draft',
+    can_edit: true,
+    modified: 'V1',
+    order_items: items,
+  };
+  await mount(390, () => context(first, [draft]));
+  write
+    .mockResolvedValueOnce({ row: draft, content: { items } })
+    .mockResolvedValueOnce({ name: draft.name, modified: 'V2', items });
+  await button('载入草稿').click();
+  const pending = page.getByRole('region', { name: '本次待开清单' });
+  await expect
+    .element(pending.getByText('康复 2 条 · 评估 1 条'))
+    .toBeVisible();
+  await expect.element(pending.getByText('模拟评估量表')).toBeVisible();
+  await tab('评估医嘱').click();
+  await expect.element(pending.getByText('模拟治疗项目1')).toBeVisible();
+  expect(pending.element().getBoundingClientRect().bottom).toBeLessThanOrEqual(
+    768,
+  );
+  expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(391);
+  await button('保存草稿').click();
+  await expect.poll(() => write.mock.calls.at(-1)?.[0]).toBe('save_draft');
+  expect(write.mock.calls.at(-1)?.[1].data).toMatchObject({
+    name: draft.name,
+    items,
+    key: first.key,
+  });
+  expect(write).toHaveBeenCalledTimes(2);
+});

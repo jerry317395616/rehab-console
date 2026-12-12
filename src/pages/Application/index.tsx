@@ -210,9 +210,19 @@ function Application({ appName, user }: { appName: string; user: RehabUser }) {
     appName === 'rehab' &&
     selectedItem?.target?.type === 'Page' &&
     selectedItem.target.name === 'rehab-assessments';
+  const doctorQueue =
+    appName === 'rehab' &&
+    selectedItem?.target?.type === 'Report' &&
+    selectedItem.target.name === 'Rehab Doctor Workstation';
+  const bookingQueue =
+    appName === 'rehab' &&
+    selectedItem?.target?.type === 'DocType' &&
+    selectedItem.target.name === 'Rehab Treatment Task';
   const fullHeight =
     (!!intake ||
       chargeQueue ||
+      doctorQueue ||
+      bookingQueue ||
       therapistQueue ||
       assessmentQueue ||
       dispatchQueue) &&

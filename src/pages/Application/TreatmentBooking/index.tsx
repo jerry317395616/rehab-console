@@ -12,6 +12,7 @@ import {
   Drawer,
   Empty,
   Flex,
+  Grid,
   Input,
   Popover,
   Select,
@@ -22,6 +23,7 @@ import {
 import dayjs from 'dayjs';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { chargeProgressText } from '../ChargeCatalog/executionChargeService';
+import panel from '../QueueWorkspace.module.css';
 import TaskChange from '../TherapyCatalog/TaskChange';
 import {
   type Task,
@@ -64,6 +66,7 @@ export default function TreatmentBooking({
   workstationRoute?: string;
 }) {
   const [options, setOptions] = useState<Options>();
+  const narrow = !Grid.useBreakpoint().md;
   const [optionsError, setOptionsError] = useState<string>();
   const [revision, setRevision] = useState(0);
   const [tab, setTab] = useState('workbench');
@@ -90,7 +93,7 @@ export default function TreatmentBooking({
     action: 'Cancel' | 'Reschedule';
     slot?: NewSlot;
   }>();
-  const schedule = useRef<HTMLDivElement>(null);
+  const workbench = useRef<HTMLDivElement>(null);
   const records = tab === 'records';
   const calendarFilters = useMemo<Filters>(
     () => ({
@@ -185,6 +188,13 @@ export default function TreatmentBooking({
     setVerified(slots);
     setPickedSlot(undefined);
   }, []);
+  useEffect(() => {
+    const layout = workbench.current;
+    if (!layout || records || !window.matchMedia('(max-width: 1000px)').matches)
+      return;
+    // Keep the surrounding shell fixed, including on an incoming order or reschedule.
+    layout.scrollTop = draft || booked ? layout.scrollHeight : 0;
+  }, [draft, booked, records]);
   const changeDate = useCallback(
     (value: string) => {
       if (value === date) return;
@@ -211,9 +221,6 @@ export default function TreatmentBooking({
     setOrderScope({ company: order.company, department: order.department });
     if (date < order.first_date || (order.end_date && date > order.end_date))
       setDate(order.first_date);
-    if (window.matchMedia('(max-width: 1000px)').matches) {
-      schedule.current?.scrollIntoView({ block: 'start' });
-    }
   }
 
   function showDetail(name: string) {
@@ -245,19 +252,43 @@ export default function TreatmentBooking({
     setScope(next);
   }
 
+  const recordInfo: ProColumns<Booking>[] = narrow
+    ? [
+        {
+          title: '患者与安排',
+          render: (_, row) => (
+            <Flex vertical gap={2}>
+              <Typography.Text strong>{row.patient_name}</Typography.Text>
+              {row.therapy_type}
+              <Typography.Text type="secondary">
+                {row.therapist_label} · {row.room_label || '未指定场地'}
+              </Typography.Text>
+              <Typography.Text type="secondary">
+                {statuses[row.status as keyof typeof statuses]?.text ||
+                  row.status}
+              </Typography.Text>
+            </Flex>
+          ),
+        },
+      ]
+    : [
+        { title: '患者', dataIndex: 'patient_name' },
+        { title: '治疗项目', dataIndex: 'therapy_type' },
+        { title: '责任治疗师', dataIndex: 'therapist_label' },
+        { title: '治疗场地', dataIndex: 'room_label' },
+        { title: '状态', dataIndex: 'status', valueEnum: statuses, width: 100 },
+      ];
   const bookingColumns: ProColumns<Booking>[] = [
     {
       title: '预约时段',
+      width: narrow ? 108 : 130,
       render: (_, row) =>
         `${row.starts_at.slice(11, 16)}–${row.ends_at.slice(11, 16)}`,
     },
-    { title: '患者', dataIndex: 'patient_name' },
-    { title: '治疗项目', dataIndex: 'therapy_type' },
-    { title: '责任治疗师', dataIndex: 'therapist_label' },
-    { title: '治疗场地', dataIndex: 'room_label' },
-    { title: '状态', dataIndex: 'status', valueEnum: statuses },
+    ...recordInfo,
     {
       title: '操作',
+      width: narrow ? 62 : 78,
       valueType: 'option',
       render: (_, row) => (
         <Button type="link" size="small" onClick={() => showDetail(row.name)}>
@@ -370,7 +401,7 @@ export default function TreatmentBooking({
   );
 
   return (
-    <Flex vertical gap={12}>
+    <Flex vertical gap={8} className="rehab-booking-page">
       {booked && (
         <Alert
           type="success"
@@ -390,7 +421,11 @@ export default function TreatmentBooking({
         <Tabs
           activeKey={tab}
           className="rehab-booking-workspace"
-          tabBarExtraContent={scopeControls}
+          tabBarGutter={narrow ? 12 : 24}
+          tabBarExtraContent={{
+            left: <h1 className="rehab-booking-title">治疗预约</h1>,
+            right: scopeControls,
+          }}
           onChange={(value) => {
             if (!saving) setTab(value);
           }}
@@ -401,8 +436,11 @@ export default function TreatmentBooking({
               disabled: saving && records,
               children: (
                 <div
+                  ref={workbench}
                   className={
-                    options.can_book ? 'rehab-booking-layout' : undefined
+                    options.can_book
+                      ? 'rehab-booking-layout'
+                      : 'rehab-booking-readonly'
                   }
                 >
                   {options.can_book && (
@@ -422,12 +460,11 @@ export default function TreatmentBooking({
                   <div
                     className="rehab-booking-schedule"
                     data-booking-active={Boolean(draft)}
-                    ref={schedule}
                   >
                     <ProCard
                       variant="outlined"
                       size="small"
-                      styles={{ body: { padding: 16 } }}
+                      styles={{ body: { padding: 12 } }}
                     >
                       <CalendarToolbar
                         date={date}
@@ -486,24 +523,28 @@ export default function TreatmentBooking({
               label: '预约记录',
               disabled: saving,
               children: (
-                <ProCard variant="outlined" styles={{ body: { padding: 16 } }}>
-                  <CalendarToolbar
-                    date={recordsDate}
-                    today={today}
-                    disabled={saving}
-                    onChange={setRecordsDate}
-                    records
-                  />
+                <ProCard
+                  className={`${panel.workspacePanel} rehab-booking-records`}
+                  variant="outlined"
+                  styles={{ body: { padding: 0 } }}
+                >
                   <Flex
                     align="center"
                     gap={8}
                     wrap
                     className="rehab-booking-record-controls"
                   >
+                    <CalendarToolbar
+                      date={recordsDate}
+                      today={today}
+                      disabled={saving}
+                      onChange={setRecordsDate}
+                      records
+                    />
                     <Input.Search
                       aria-label="搜索预约记录"
                       placeholder="患者、医嘱或项目"
-                      style={{ maxWidth: 270 }}
+                      style={{ flex: '1 1 160px', minWidth: 0, maxWidth: 270 }}
                       allowClear
                       value={searchText}
                       onChange={(event) => {
@@ -537,15 +578,26 @@ export default function TreatmentBooking({
                   </Flex>
                   {retryAlert}
                   <ProTable<Booking>
-                    ghost
+                    size="small"
+                    toolBarRender={false}
+                    cardProps={{ styles: { body: { padding: 0 } } }}
                     rowKey="name"
                     columns={bookingColumns}
                     dataSource={day?.records || []}
                     search={false}
                     options={false}
                     loading={!current}
-                    scroll={{ x: 800 }}
-                    pagination={{ pageSize: 15, hideOnSinglePage: true }}
+                    tableLayout="fixed"
+                    scroll={{ y: '100%' }}
+                    pagination={{
+                      size: 'small',
+                      defaultPageSize: 20,
+                      simple: narrow,
+                      showTotal: (total) => `共 ${total} 条`,
+                      showLessItems: true,
+                      showSizeChanger: !narrow,
+                      pageSizeOptions: [10, 20, 50],
+                    }}
                     locale={{
                       emptyText: (
                         <Empty

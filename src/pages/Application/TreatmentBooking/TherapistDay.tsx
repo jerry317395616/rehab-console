@@ -129,7 +129,7 @@ export default function TherapistDay({
   }
 
   return (
-    <Flex vertical gap={12} style={palette}>
+    <Flex className={styles.frame} vertical gap={8} style={palette}>
       {!day.shifts_available && (
         <Alert
           type="info"
