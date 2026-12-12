@@ -6,7 +6,7 @@
 [![CI](https://github.com/jerry317395616/rehab-console/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/jerry317395616/rehab-console/actions/workflows/ci.yml)
 [![MIT 许可证](https://img.shields.io/github/license/jerry317395616/rehab-console)](LICENSE)
 
-[界面展示](#界面展示) · [快速开始](#快速开始) · [后端接入](docs/integration.md) · [参与贡献](#参与贡献) · [English](README.en.md)
+[界面展示](#界面展示) · [快速开始](#快速开始) · [后端接入](docs/integration.md) · [岗位与流程验收](docs/workflow-checks.md) · [参与贡献](#参与贡献) · [English](README.en.md)
 
 ## 项目概览
 

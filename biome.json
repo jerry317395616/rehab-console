@@ -12,6 +12,7 @@
       "!**/.umi",
       "!**/.umi-production",
       "!**/.umi-test",
+      "!**/.temp",
       "!**/.umi-test-production",
       "!**/src/services",
       "!**/mock",

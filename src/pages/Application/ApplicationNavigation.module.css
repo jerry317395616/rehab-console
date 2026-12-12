@@ -34,21 +34,21 @@
   padding: 8px 16px;
 }
 
-/* The intake workspace uses the space below the application header. */
-.shell:has(.intakePage) [class~="ant-pro-layout-container"] {
+/* Full-height workspaces use the space below the application header. */
+.shell:has(.queuePage) [class~="ant-pro-layout-container"] {
   height: 100dvh;
 }
-.shell:has(.intakePage) [class~="ant-pro-layout-content"] {
+.shell:has(.queuePage) [class~="ant-pro-layout-content"] {
   min-height: 0;
 }
-.intakePage,
-.intakePage > [class~="ant-pro-grid-content"],
-.intakePage [class~="ant-pro-grid-content-children"],
-.intakePage [class~="ant-pro-page-container-children-container"] {
+.queuePage,
+.queuePage > [class~="ant-pro-grid-content"],
+.queuePage [class~="ant-pro-grid-content-children"],
+.queuePage [class~="ant-pro-page-container-children-container"] {
   height: 100%;
   min-height: 0;
   box-sizing: border-box;
 }
-.intakePage [class~="ant-pro-page-container-children-container"] {
+.queuePage [class~="ant-pro-page-container-children-container"] {
   padding: 0 clamp(8px, 1.4vw, 24px) 8px;
 }

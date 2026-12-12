@@ -112,7 +112,7 @@ export default function SettlementPanel({
 }: {
   name: string;
   session: string;
-  onComplete: (message: string) => void;
+  onComplete: (message: string, action: SettlementAction) => void;
 }) {
   const [detail, setDetail] = useState<SettlementDetail>();
   const [error, setError] = useState<string>();
@@ -476,7 +476,10 @@ export default function SettlementPanel({
                 },
               );
               retry.current = undefined;
-              onComplete(`${actionText[selected]}成功 ${result.document}`);
+              onComplete(
+                `${actionText[selected]}成功 ${result.document}`,
+                selected,
+              );
               return true;
             } catch (failure) {
               setOperationError(errorMessage(failure));

@@ -1,6 +1,7 @@
 import { ProCard } from '@ant-design/pro-components';
 import type { ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import queue from '../QueueWorkspace.module.css';
 import { ClinicalTitle } from './ClinicalSection';
 import styles from './intake.module.css';
 
@@ -23,7 +24,9 @@ export default function IntakePanel({
     <ProCard
       variant="outlined"
       className={
-        actionHost === undefined ? styles.panel : styles.workspacePanel
+        actionHost === undefined
+          ? styles.panel
+          : [styles.workspacePanel, queue.workspacePanel].join(' ')
       }
       styles={{ body: { padding: 0 } }}
     >

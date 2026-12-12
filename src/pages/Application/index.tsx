@@ -182,8 +182,16 @@ function Application({ appName, user }: { appName: string; user: RehabUser }) {
       {screens.md ? '返回应用桌面' : null}
     </Button>
   );
-  const showIntake =
-    !!intake && !loading && !failure && !deniedModule && !deniedItem;
+  const chargeQueue =
+    appName === 'rehab' &&
+    selectedItem?.target?.type === 'DocType' &&
+    selectedItem.target.name === 'Sales Invoice';
+  const fullHeight =
+    (!!intake || chargeQueue) &&
+    !loading &&
+    !failure &&
+    !deniedModule &&
+    !deniedItem;
   return (
     <ProLayout
       {...defaultSettings}
@@ -246,8 +254,8 @@ function Application({ appName, user }: { appName: string; user: RehabUser }) {
       style={{ minHeight: '100vh' }}
     >
       <PageContainer
-        className={showIntake ? navigationStyles.intakePage : undefined}
-        pageHeaderRender={showIntake ? false : undefined}
+        className={fullHeight ? navigationStyles.queuePage : undefined}
+        pageHeaderRender={fullHeight ? false : undefined}
         title={<h1 style={{ margin: 0, font: 'inherit' }}>{pageTitle}</h1>}
         subTitle={
           selectedItem
@@ -326,9 +334,7 @@ function Application({ appName, user }: { appName: string; user: RehabUser }) {
                 }}
               />
             </React.Suspense>
-          ) : appName === 'rehab' &&
-            selectedItem?.target?.type === 'DocType' &&
-            selectedItem.target.name === 'Sales Invoice' ? (
+          ) : chargeQueue && selectedItem ? (
             <ChargeInvoice key={selectedItem.id} />
           ) : selectedItem?.target?.type === 'Report' &&
             selectedItem.target.name === 'Rehab Doctor Workstation' ? (
