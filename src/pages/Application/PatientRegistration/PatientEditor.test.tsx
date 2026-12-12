@@ -68,6 +68,15 @@ async function previewPatient(report: S.Preview) {
   return onSaved;
 }
 
+it('warns about disabled customer linking without preventing registration', async () => {
+  const billing_notice = '本站未开启自动关联收费客户。';
+  await previewPatient({ ...preview, billing_notice });
+  await expect.element(page.getByText(billing_notice)).toBeVisible();
+  await expect
+    .element(page.getByRole('button', { name: '仅保存档案' }))
+    .toBeEnabled();
+});
+
 it('returns the created patient without opening a visit when only saving the file', async () => {
   const onSaved = await previewPatient(preview);
   vi.mocked(S.confirm).mockResolvedValue({ name: 'P-00194', replayed: false });

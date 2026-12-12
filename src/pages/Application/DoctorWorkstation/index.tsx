@@ -847,6 +847,13 @@ export default function DoctorWorkstation({
             </Button>
           </Space>
         </Flex>
+        {context?.visit.row.completion_blocker && (
+          <Alert
+            type="info"
+            showIcon
+            title={context.visit.row.completion_blocker}
+          />
+        )}
       </ProCard>
       {contextLoading ? (
         <Spin />

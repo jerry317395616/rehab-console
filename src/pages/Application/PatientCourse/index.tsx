@@ -61,7 +61,9 @@ type Workspace = {
   editable: boolean;
   can_read_plan: boolean;
   can_create_plan: boolean;
+  plan_missing_permissions?: ('read' | 'create' | 'submit')[];
 };
+const planRight = { read: '读取', create: '新建', submit: '提交' };
 const api = 'patient_course_console';
 const required = [{ required: true, message: '请填写此项' }];
 
@@ -256,6 +258,20 @@ function CourseView({ patient, encounterKey, onActivityChange }: Props) {
               title="本次就诊只能查阅。建立疗程或计划需要启用的本机构医师档案、康复医师岗位和可办理的就诊。"
             />
           )}
+          {data.editable &&
+            !data.can_create_plan &&
+            (!episode || episode.status === 'Active') && (
+              <Alert
+                showIcon
+                type="info"
+                title={
+                  data.plan_missing_permissions?.length
+                    ? `生成治疗计划（Therapy Plan）还缺少${data.plan_missing_permissions.map((key) => planRight[key]).join('、')}权限。`
+                    : '请核对治疗计划（Therapy Plan）的读取、新建权限及本站的提交要求。'
+                }
+                description={`${data.can_read_plan ? '有符合条件的已有计划时，仍可关联。' : '读取和关联已有计划也需要读取权限。'}请联系医院管理员核对授权，授权后点击「刷新」。`}
+              />
+            )}
           {episode && (
             <>
               <ClinicalSection
@@ -317,19 +333,6 @@ function CourseView({ patient, encounterKey, onActivityChange }: Props) {
                   locale={{ emptyText: '本疗程暂无已确认的关联医嘱' }}
                 />
               </ClinicalSection>
-              {episode.status === 'Active' &&
-                data.editable &&
-                !data.can_create_plan && (
-                  <Alert
-                    showIcon
-                    type="info"
-                    title={
-                      data.can_read_plan
-                        ? '可关联已有的治疗计划。生成新计划需要 Therapy Plan 新建权限，若站点启用提交还需提交权限。'
-                        : '查看或关联执行计划需要 Therapy Plan 读取权限。'
-                    }
-                  />
-                )}
             </>
           )}
           {mode && (

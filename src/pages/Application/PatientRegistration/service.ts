@@ -48,6 +48,7 @@ export type Detail = {
   notice: string;
 };
 export type Preview = {
+  billing_notice?: string | null;
   token: string;
   blocked: boolean;
   has_possible_duplicates: boolean;

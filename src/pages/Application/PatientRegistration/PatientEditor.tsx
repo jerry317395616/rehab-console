@@ -389,6 +389,9 @@ export default function PatientEditor({
                 }
                 title={preview.notice}
               />
+              {!preview.blocked && preview.billing_notice && (
+                <Alert type="warning" showIcon title={preview.billing_notice} />
+              )}
               {!!preview.candidates.length && (
                 <Table
                   size="small"

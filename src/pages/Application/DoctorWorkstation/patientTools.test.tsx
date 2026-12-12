@@ -176,6 +176,7 @@ it('keeps both clinical tools on the selected visit and protects an unsaved cour
     patient: 'P17',
     patient_name: '用例患者',
     kind: 'outpatient',
+    completion_blocker: '完成接诊需要门诊接诊（Patient Encounter）的提交权限。',
     date: '2026-11-30',
     status: 'Open',
     company: '用例医院',
@@ -205,6 +206,9 @@ it('keeps both clinical tools on the selected visit and protects an unsaved cour
         return {
           message: {
             editable: true,
+            can_read_plan: false,
+            can_create_plan: false,
+            plan_missing_permissions: ['read', 'create'],
             teams: [],
             episodes: [],
             goals: [],
@@ -230,7 +234,9 @@ it('keeps both clinical tools on the selected visit and protects an unsaved cour
   await page.getByRole('radio', { name: /用例患者/ }).click();
   await page.getByRole('radio', { name: /V42/ }).click();
   await page.getByRole('button', { name: '进入本次就诊' }).click();
+  await expect.element(page.getByText(/完成接诊需要门诊接诊/)).toBeVisible();
   await page.getByRole('button', { name: '疗程与治疗计划' }).click();
+  await expect.element(page.getByText(/还缺少读取、新建权限/)).toBeVisible();
   await page.getByRole('button', { name: '建立疗程' }).click();
   await page.getByLabelText('疗程名称').fill('尚未保存的疗程');
   await page

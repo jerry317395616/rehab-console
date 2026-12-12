@@ -28,6 +28,7 @@ export type Row = {
   docstatus: number;
   modified: string;
   limitation?: string;
+  completion_blocker?: string;
   can_edit: boolean;
   can_complete: boolean;
   can_cancel: boolean;

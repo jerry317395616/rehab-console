@@ -1211,6 +1211,13 @@ export default function PatientVisits({
                       {selected.row.limitation && (
                         <Alert type="info" title={selected.row.limitation} />
                       )}
+                      {selected.row.completion_blocker && (
+                        <Alert
+                          type="info"
+                          showIcon
+                          title={selected.row.completion_blocker}
+                        />
+                      )}
                     </>
                   ),
                 },
