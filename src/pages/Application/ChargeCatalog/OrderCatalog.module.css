@@ -1,0 +1,217 @@
+.drawer {
+  --order-ink: #1b3349;
+  --order-muted: #566e81;
+  --order-accent: #08786f;
+  --order-line: #e0e9ef;
+}
+.drawer [class~="ant-drawer-body"] {
+  background: #f4f7fa;
+  padding: 0 20px 18px;
+}
+.drawer [class~="ant-drawer-footer"] {
+  padding: 12px 20px;
+}
+.drawerTitle,
+.status,
+.guidance,
+.eventHeader {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.drawerTitle {
+  color: var(--order-ink);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.drawerIcon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  color: var(--order-accent);
+  background: #e5f5f1;
+  border-radius: 8px;
+  font-size: 19px;
+}
+.drawerTitle small {
+  display: block;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--order-muted);
+}
+.tabs > [class~="ant-tabs-nav"] {
+  margin: 0 -20px 16px;
+  padding: 0 20px;
+  background: white;
+  position: sticky;
+  top: 0;
+  z-index: 4;
+}
+.tabs > [class~="ant-tabs-nav"] [class~="ant-tabs-tab"] {
+  padding: 13px 0;
+}
+.tabs > [class~="ant-tabs-content-holder"] {
+  min-width: 0;
+}
+.count {
+  margin-inline-start: 6px;
+  display: inline-block;
+  padding: 1px 7px;
+  border-radius: 9px;
+  background: #e7f4f1;
+  color: var(--order-accent);
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.sections {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+}
+.sections [class~="ant-pro-card"],
+.history {
+  border-radius: 8px;
+  border: 1px solid var(--order-line);
+}
+.sections [class~="ant-pro-card-header"],
+.history [class~="ant-pro-card-header"] {
+  padding: 12px 18px;
+  background: white;
+  border-bottom: 1px solid #eaf0f4;
+}
+.sections [class~="ant-pro-card-body"] {
+  padding: 16px 18px 18px;
+}
+.sections [class~="ant-pro-card-title"],
+.history [class~="ant-pro-card-title"] {
+  color: var(--order-ink);
+  font-size: 15px;
+  font-weight: 600;
+}
+.sections [class~="ant-pro-card-title"] [class~="anticon"] {
+  color: var(--order-accent);
+  font-size: 16px;
+}
+.status {
+  color: var(--order-muted);
+  font-size: 13px;
+  gap: 8px;
+}
+.status [class~="ant-form-item"] {
+  margin: 0;
+}
+.sections [class~="ant-form-item-label"] > label {
+  color: var(--order-ink);
+  font-weight: 500;
+}
+.sections [class~="ant-input-number"] {
+  width: 100%;
+}
+.sections [class~="ant-input-disabled"] {
+  color: var(--order-muted);
+}
+.sections [class~="ant-input-textarea-show-count"] {
+  margin-block-end: 16px;
+}
+.guidance,
+.eventHeader {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  color: var(--order-muted);
+  font-size: 13px;
+}
+.guidance {
+  padding: 10px 14px;
+  margin-bottom: 12px;
+  border-radius: 8px;
+  background: #e9f5f2;
+}
+.history [class~="ant-pro-card-body"] {
+  padding: 0 18px;
+}
+.history [class~="ant-pro-card-body"] > [class~="ant-alert"],
+.history [class~="ant-skeleton"] {
+  margin-block: 18px;
+}
+.history ol {
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+.history li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
+  padding-block: 14px;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+  color: var(--order-muted);
+}
+.history li + li {
+  border-top: 1px solid var(--order-line);
+}
+.eventHeader {
+  gap: 3px 12px;
+  margin-bottom: 4px;
+}
+.eventHeader strong {
+  color: var(--order-ink);
+  font-size: 14px;
+}
+.eventHeader time {
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 767px) {
+  .drawer [class~="ant-drawer-body"] {
+    padding: 0 10px 12px;
+  }
+  .drawer [class~="ant-drawer-header"],
+  .drawer [class~="ant-drawer-footer"] {
+    padding: 10px 12px;
+  }
+  .tabs > [class~="ant-tabs-nav"] {
+    margin: 0 -10px 10px;
+    padding: 0 10px;
+  }
+  .tabs > [class~="ant-tabs-nav"] [class~="ant-tabs-tab"] {
+    font-size: 13px;
+  }
+  .count {
+    margin-inline-start: 4px;
+    padding: 1px 5px;
+  }
+  .tabs
+    > [class~="ant-tabs-nav"]
+    [class~="ant-tabs-tab"]
+    + [class~="ant-tabs-tab"] {
+    margin-inline-start: clamp(10px, calc(10vw - 24px), 18px);
+  }
+  .sections [class~="ant-pro-card-header"],
+  .history [class~="ant-pro-card-header"] {
+    padding: 10px 12px;
+  }
+  .sections [class~="ant-pro-card-body"] {
+    padding: 12px;
+  }
+  .sections {
+    gap: 10px;
+  }
+  .history [class~="ant-pro-card-body"] {
+    padding-inline: 12px;
+  }
+  .history li {
+    gap: 6px;
+  }
+  .treatments [class~="ant-pro-card-body"] {
+    padding-inline: 10px;
+  }
+}
+@media (max-width: 349px) {
+  .count {
+    display: none;
+  }
+}

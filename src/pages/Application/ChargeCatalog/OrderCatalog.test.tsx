@@ -156,7 +156,27 @@ beforeEach(() => {
           (p.disabled === undefined || p.disabled === row.disabled),
       )
       .map((row) => ({ ...row, can_edit: canMaintain }));
-    return { data, total: data.length, success: true };
+    return {
+      data,
+      total: data.length,
+      success: true,
+      tree: [
+        {
+          value: 'T1',
+          label: '治疗类',
+          count: 1,
+          children: [{ value: 'C1', label: '运动治疗类', count: 1 }],
+        },
+        { value: 'T2', label: '评估类', count: 1 },
+      ],
+      summary: {
+        total: 2,
+        enabled: 1,
+        disabled: 1,
+        needs_attention: 0,
+        unknown: 1,
+      },
+    };
   });
   api.getOrderItem.mockImplementation(async (name: string) => ({
     ...detail,
@@ -179,17 +199,91 @@ async function mount(width = 1366) {
     .toBeVisible();
 }
 const drawer = page.getByRole('dialog');
+
+it('selects a category on a phone and uses it when creating an order item', async () => {
+  await mount(390);
+  await page.getByRole('button', { name: '选择分类' }).click();
+  await drawer.getByRole('textbox', { name: '搜索类型或分类' }).fill('运动');
+  await drawer.getByText('运动治疗类', { exact: true }).click();
+  await expect
+    .poll(() => api.getOrderItems.mock.lastCall?.[0])
+    .toMatchObject({ order_type: 'T1', order_category: 'C1' });
+  await expect.element(drawer).not.toBeInTheDocument();
+  await page.getByRole('button', { name: '新增医嘱项目' }).click();
+  await expect
+    .element(drawer.getByText('治疗 · T1', { exact: true }))
+    .toBeVisible();
+  await expect
+    .element(drawer.getByText('运动治疗 · C1', { exact: true }))
+    .toBeVisible();
+  expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(
+    window.innerWidth + 1,
+  );
+});
+
+it('separates issues from incomplete checks and opens the charge preview on demand', async () => {
+  api.getOrderItems.mockResolvedValue({
+    data: [
+      {
+        ...item,
+        charge_first: '训练服务',
+        issues: ['未关联治疗项目'],
+        unchecked: [],
+      },
+      { ...other, issues: [], unchecked: ['历史收费方案需单独核验'] },
+    ],
+    total: 2,
+    success: true,
+  });
+  await mount();
+  expect(api.getOrderItem).not.toHaveBeenCalled();
+  await page.getByRole('button', { name: '待核验' }).click();
+  await expect.element(page.getByText('历史收费方案需单独核验')).toBeVisible();
+  await page.getByRole('button', { name: '待核验' }).click();
+  await page.getByRole('button', { name: '待完善' }).click();
+  await expect.element(page.getByText('未关联治疗项目')).toBeVisible();
+  await page.getByRole('button', { name: '待完善' }).click();
+  await page.getByRole('button', { name: '训练服务' }).click();
+  await expect.element(page.getByText(/固定数量.*必选/)).toBeVisible();
+  expect(api.getOrderItem).toHaveBeenCalledWith(item.name);
+  await page.getByRole('button', { name: '训练服务' }).click();
+  await page.getByText('待完善', { exact: true }).first().click();
+  await expect
+    .poll(() => api.getOrderItems.mock.lastCall?.[0].needs_attention)
+    .toBe(1);
+});
+
+it('checks prices only with an explicit price list and clears the price scope', async () => {
+  const orig = api.get.getMockImplementation();
+  api.get.mockImplementation(async (module, method, params) =>
+    module === 'charge_order_item' && method === 'get_options'
+      ? { ...opts, can_read_prices: true }
+      : orig?.(module, method, params),
+  );
+  api.searchPriceOptions.mockResolvedValue([
+    { label: '门诊价目表', value: 'P1' },
+  ]);
+  await mount();
+  expect(api.getOrderItems.mock.lastCall?.[0].price_list).toBeUndefined();
+  await page.getByRole('button', { name: '价格检查' }).click();
+  await page.getByRole('combobox', { name: '检查使用的价目表' }).click();
+  await page.getByText('门诊价目表', { exact: true }).last().click();
+  await page.getByRole('button', { name: /应\s*用/ }).click();
+  await expect
+    .poll(() => api.getOrderItems.mock.lastCall?.[0].price_list)
+    .toBe('P1');
+  await page.getByRole('button', { name: /P1 · 当日/ }).click();
+  await expect
+    .poll(() => api.getOrderItems.mock.lastCall?.[0].price_list)
+    .toBeUndefined();
+});
 it('queries across types, clears a stale category and resets an empty search', async () => {
   await mount();
-  await page.getByRole('combobox', { name: '医嘱类型' }).click();
-  await page.getByText('治疗 · T1', { exact: true }).last().click();
-  await page.getByRole('combobox', { name: '医嘱分类' }).click();
-  await page.getByText('运动治疗 · C1', { exact: true }).last().click();
+  await page.getByText('运动治疗类', { exact: true }).click();
   await expect
     .poll(() => api.getOrderItems.mock.lastCall?.[0].order_category)
     .toBe('C1');
-  await page.getByRole('combobox', { name: '医嘱类型' }).click();
-  await page.getByText('评估 · T2', { exact: true }).last().click();
+  await page.getByText('评估类', { exact: true }).click();
   await expect
     .poll(() => api.getOrderItems.mock.lastCall?.[0])
     .toMatchObject({ order_type: 'T2', order_category: undefined });
@@ -277,11 +371,10 @@ it('creates a classified order item and closes the saved form', async () => {
   await page.getByRole('button', { name: '新增医嘱项目' }).click();
   await expect
     .element(drawer.getByRole('textbox', { name: '医嘱项目编码' }))
-    .toBeEnabled();
+    .toBeDisabled();
   await expect
     .element(drawer.getByText('开立默认值', { exact: true }))
     .toBeVisible();
-  await drawer.getByRole('textbox', { name: '医嘱项目编码' }).fill('RX-31');
   await drawer
     .getByRole('textbox', { name: '医嘱项目名称' })
     .fill('步行耐力训练');
@@ -321,7 +414,6 @@ it('creates a classified order item and closes the saved form', async () => {
             enabled: 1,
           },
         ],
-        code: 'RX-31',
         item_name: '步行耐力训练',
         order_type: 'T1',
         order_category: 'C1',
@@ -329,6 +421,7 @@ it('creates a classified order item and closes the saved form', async () => {
       },
     });
 
+  expect(api.post.mock.lastCall?.[2].values).not.toHaveProperty('code');
   await expect.element(drawer).not.toBeInTheDocument();
 });
 

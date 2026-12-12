@@ -260,14 +260,20 @@ function lastQuery() {
     .filter(([method]) => method === 'get_treatments')
     .at(-1)?.[1];
 }
-async function mount(width = 1440) {
+async function mount(width = 1440, initialOrderItem?: string) {
   await page.viewport(width, 900);
   await render(
     <App>
-      <TherapyCatalog />
+      <TherapyCatalog initialOrderItem={initialOrderItem} />
     </App>,
   );
 }
+it('applies the order item passed from the order directory until cleared', async () => {
+  await mount(1440, 'RX-01');
+  await expect.poll(() => lastQuery()?.order_item).toBe('RX-01');
+  await page.getByRole('button', { name: '清除关联筛选' }).click();
+  await expect.poll(() => lastQuery()?.order_item).toBeUndefined();
+});
 it('looks up a project by pinyin, filters categories and status, and clears the directory filters', async () => {
   await mount();
   await expect.element(getProject()).toBeVisible();

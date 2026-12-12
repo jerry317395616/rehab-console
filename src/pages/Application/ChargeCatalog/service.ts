@@ -56,7 +56,30 @@ export type Price = {
   can_edit?: boolean;
   can_change?: boolean;
 };
+export type OrderBranch = {
+  value: string;
+  label: string;
+  count: number;
+  disabled?: boolean;
+  children?: OrderBranch[];
+};
+export type OrderDirectoryResult = List<OrderItem> & {
+  tree?: OrderBranch[];
+  summary?: {
+    total: number;
+    enabled: number | null;
+    disabled: number | null;
+    needs_attention: number;
+    unknown: number;
+  };
+};
 export type OrderItem = {
+  charge_first?: string;
+  therapy_count?: number | null;
+  therapy_first?: string;
+  issues?: string[];
+  unchecked?: string[];
+  use_direct_charges?: boolean;
   charge_count?: number | null;
   name: string;
   modified: string;
@@ -232,7 +255,7 @@ export function getItems(
 export const getOrderItems = (
   params: Record<string, unknown> & { pageSize?: number },
 ) =>
-  get<List<OrderItem>>('charge_order_item', 'get_order_items', {
+  get<OrderDirectoryResult>('charge_order_item', 'get_order_items', {
     ...params,
     page_size: params.pageSize ?? 20,
     pageSize: undefined,

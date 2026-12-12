@@ -1,6 +1,7 @@
 .panel {
   container-type: inline-size;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 12px;
   color: var(--ant-color-text, #19292a);
   min-width: 0;
@@ -17,12 +18,13 @@
   font-size: 12px;
 }
 .searchCard {
-  background: linear-gradient(110deg, #edf7f4 0%, #f7fbfa 85%);
-  border: 1px solid #cee5dc;
-  border-radius: 10px;
+  background: white;
+  border: 1px solid #dfe9ef;
+  border-radius: 8px;
 }
 .searchCard [class~="ant-pro-card-body"] {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 12px;
   padding: 15px 18px;
 }
@@ -47,7 +49,7 @@
   height: 35px;
   font-size: 18px;
   color: white;
-  background: #226c60;
+  background: #08786f;
 }
 .searchHeader {
   gap: 11px;
@@ -59,6 +61,87 @@
 .picker {
   width: 100%;
   min-width: 0;
+}
+.searchRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 10px;
+}
+.batch [class~="ant-modal-body"] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  overflow: auto;
+  max-height: calc(100dvh - 190px);
+  padding: 4px 2px;
+}
+.batchBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  color: #22374b;
+  font-size: 13px;
+  font-weight: 500;
+}
+.batchResults {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  max-height: min(34dvh, 320px);
+  overflow: auto;
+  border: 1px solid #dfe9ef;
+  border-radius: 8px;
+}
+.batchResults [class~="ant-skeleton"] {
+  padding: 12px;
+}
+.batchResults .choice {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 12px;
+  width: 100%;
+  overflow-wrap: anywhere;
+  color: #20364b;
+}
+.batchResults .choice + .choice {
+  border-top: 1px solid #eaf0f4;
+}
+.batchResults .choice:hover {
+  background: #f4f7fa;
+}
+.batchResults .choice[class~="ant-checkbox-wrapper-checked"] {
+  background: #e7f6f3;
+}
+.batchResults .choice > [class~="ant-checkbox-label"] {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+}
+.selection {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+}
+.tokens {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  overflow: auto;
+  max-height: 80px;
+}
+.tokens [class~="ant-tag"] {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  background: #edf8f5;
+  border-color: #c3e9e0;
+  color: #08685f;
+}
+.batchNote {
+  color: #506a7d;
+  font-size: 12px;
 }
 .option,
 .sectionHeader {
@@ -118,7 +201,7 @@
   display: grid;
   gap: 13px;
   padding: 14px 16px;
-  border-radius: 9px;
+  border-radius: 8px;
   border: 1px solid var(--ant-color-border-secondary, #dce5e2);
   background: var(--ant-color-bg-container, #fff);
   min-width: 0;
@@ -196,6 +279,9 @@
   margin: 0;
 }
 @container (max-width: 530px) {
+  .searchRow {
+    grid-template-columns: minmax(0, 1fr);
+  }
   .searchCard [class~="ant-pro-card-body"],
   .chargeLineCard {
     padding: 12px;
@@ -215,9 +301,29 @@
   }
 }
 @container (max-width: 340px) {
+  .fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
   .actions {
     flex-basis: 100%;
     justify-content: flex-end;
     border: 0;
+  }
+}
+@media (max-width: 640px) {
+  .batch [class~="ant-modal-container"] {
+    padding: 14px;
+  }
+  .batch [class~="ant-modal-header"] {
+    padding-inline-end: 18px;
+  }
+  .batch [class~="ant-modal-footer"] {
+    display: flex;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .batchResults .choice {
+    padding: 8px;
   }
 }

@@ -6,18 +6,16 @@ import {
 import {
   type ActionType,
   ModalForm,
-  ProCard,
   type ProColumns,
   ProFormDigit,
   ProFormSelect,
   ProFormSwitch,
   ProFormText,
-  ProTable,
 } from '@ant-design/pro-components';
 import { Alert, App, Button, Form } from 'antd';
 import React, { useRef, useState } from 'react';
-import { DataSection } from '../DataWorkspace';
-import shared from './ChargeCatalog.module.css';
+import { DataSection, DataTitle, dataStyles } from '../DataWorkspace';
+import { OpsDetailTable } from '../OpsWorkspace';
 import { errorMessage } from './feedback';
 import styles from './OrderDirectory.module.css';
 import { get, post, projectValues } from './service';
@@ -105,7 +103,12 @@ export default function OrderDictionaries({
     else setEditor(undefined);
   }
   const columns: ProColumns<Entry>[] = [
-    { title: '编码或名称', dataIndex: 'keyword', hideInTable: true },
+    {
+      title: '编码或名称',
+      dataIndex: 'keyword',
+      fieldProps: { placeholder: `搜索${label}名称或编码` },
+      hideInTable: true,
+    },
     { title: '编码', dataIndex: 'name', search: false },
     {
       title: `${label}名称`,
@@ -197,49 +200,48 @@ export default function OrderDictionaries({
   return (
     <>
       {error && !editor && <Alert type="error" title={error} showIcon />}
-      <ProCard className={shared.catalog}>
-        <header className={shared.header}>
-          <div className={shared.heading}>
-            <span className={shared.brand}>
-              <ApartmentOutlined />
-            </span>
-            <h2>{label}字典</h2>
-          </div>
-          {rights.can_create && (
-            <Button
-              type="primary"
-              icon={<PlusOutlined />}
-              aria-label={`新增${label}`}
-              onClick={() => open()}
-            >
-              新增{label}
-            </Button>
-          )}
-        </header>
-        <div className={shared.main}>
-          <ProTable<Entry>
-            className={shared.table}
-            size="middle"
-            search={{ labelWidth: 'auto', defaultCollapsed: false }}
-            headerTitle={`${label}列表`}
-            pagination={{ defaultPageSize: 20, showTotal: (n) => `共 ${n} 项` }}
-            form={{ name: `order-${kind}-search` }}
-            rowKey="name"
-            actionRef={action}
-            columns={columns}
-            scroll={{ x: 850 }}
-            request={(params) =>
-              get('order_classification', 'get_entries', {
-                ...params,
-                kind,
-                page_size: params.pageSize,
-                pageSize: undefined,
-              })
-            }
-            onRequestError={(reason) => setError(errorMessage(reason))}
-          />
-        </div>
-      </ProCard>
+      <OpsDetailTable<Entry>
+        className={dataStyles.directory}
+        size="middle"
+        search={{
+          labelWidth: 'auto',
+          span: { xs: 24, sm: 12, md: 8, lg: 6, xl: 6, xxl: 6 },
+        }}
+        headerTitle={
+          <DataTitle icon={<ApartmentOutlined />}>{label}目录</DataTitle>
+        }
+        toolBarRender={() =>
+          rights.can_create
+            ? [
+                <Button
+                  key="new"
+                  type="primary"
+                  icon={<PlusOutlined />}
+                  aria-label={`新增${label}`}
+                  onClick={() => open()}
+                >
+                  新增{label}
+                </Button>,
+              ]
+            : []
+        }
+        pagination={{ defaultPageSize: 20, showTotal: (n) => `共 ${n} 项` }}
+        form={{ name: `order-${kind}-search` }}
+        rowKey="name"
+        actionRef={action}
+        columns={columns}
+        scroll={{ x: 850 }}
+        request={(params) =>
+          get('order_classification', 'get_entries', {
+            ...params,
+            kind,
+            page_size: params.pageSize,
+            pageSize: undefined,
+          })
+        }
+        onRequestError={(reason) => setError(errorMessage(reason))}
+      />
+
       <ModalForm
         name={`order-${kind}-editor`}
         form={form}

@@ -1,4 +1,8 @@
-import { FileTextOutlined, SlidersOutlined } from '@ant-design/icons';
+import {
+  ArrowRightOutlined,
+  FileTextOutlined,
+  SlidersOutlined,
+} from '@ant-design/icons';
 import {
   type ActionType,
   DrawerForm,
@@ -8,14 +12,15 @@ import {
   ProFormSwitch,
   ProFormText,
   ProFormTextArea,
-  ProTable,
 } from '@ant-design/pro-components';
+import { history } from '@umijs/max';
 import { Alert, App, Button, Form, Input, Result, Skeleton, Tabs } from 'antd';
 import React, { useEffect, useRef, useState } from 'react';
 import { statusOf } from '@/services/rehab/auth';
 import TreatmentLookup from '../TherapyCatalog/TreatmentLookup';
 import shared from './ChargeCatalog.module.css';
 import { errorMessage } from './feedback';
+import styles from './OrderCatalog.module.css';
 import OrderDictionaries, {
   type ClassificationOptions,
   dictionaryOptions,
@@ -24,11 +29,17 @@ import OrderDirectory, {
   type OrderEditorState,
   type OrderOptions,
 } from './OrderDirectory';
+import OrderHistory from './OrderHistory';
 import OrderItemCharges, { type ChargesHandle } from './OrderItemCharges';
 import SchemeList from './SchemeList';
 import { get, getOrderItem, post, projectValues } from './service';
 
-export default function OrderManagement() {
+export default function OrderManagement({
+  therapyRoute,
+}: {
+  therapyRoute?: string;
+} = {}) {
+  const [section, setSection] = useState('items');
   const [classification, setClassification] = useState<ClassificationOptions>();
   const [revision, setRevision] = useState(0);
   const [dictionaryAttempt, setDictionaryAttempt] = useState(0);
@@ -67,12 +78,16 @@ export default function OrderManagement() {
         />
       )}
       <Tabs
+        activeKey={section}
+        onChange={setSection}
         items={[
           {
             key: 'items',
             label: '医嘱项目',
             children: (
               <OrderCatalog
+                onManage={setSection}
+                therapyRoute={therapyRoute}
                 classification={classification}
                 revision={revision}
               />
@@ -100,9 +115,13 @@ export default function OrderManagement() {
 function OrderCatalog({
   classification,
   revision,
+  onManage,
+  therapyRoute,
 }: {
   classification?: ClassificationOptions;
   revision: number;
+  onManage: (kind: string) => void;
+  therapyRoute?: string;
 }) {
   const actionRef = useRef<ActionType>(undefined);
   const [options, setOptions] = useState<OrderOptions>();
@@ -111,6 +130,7 @@ function OrderCatalog({
   const [optionsAttempt, setOptionsAttempt] = useState(0);
   const [failed, setFailed] = useState<'403' | '500'>();
   const [tab, setTab] = useState('basic');
+  const [chargeCount, setChargeCount] = useState(0);
   const [context, setContext] =
     useState<Awaited<ReturnType<typeof getOrderItem>>>();
   const [loading, setLoading] = useState(false);
@@ -149,24 +169,34 @@ function OrderCatalog({
     setError(undefined);
     dirty.current = false;
     chargesDirty.current = false;
-    setTab(
-      editor.kind === 'schemes' || editor.kind === 'legacy'
-        ? editor.kind
-        : 'basic',
-    );
+    setChargeCount(0);
+    setTab('basic');
     if (editor.kind === 'create') {
-      form.setFieldsValue({ default_sessions: 1, disabled: false });
+      form.setFieldsValue({
+        default_sessions: 1,
+        enabled: true,
+        order_type: editor.order_type,
+        order_category: editor.order_type ? editor.order_category : undefined,
+      });
       return;
     }
     getOrderItem(editor.name)
       .then((value) => {
         if (active) {
           setContext(value);
-          if (editor.kind === 'legacy' && value.use_direct_charges)
+          if (editor.kind === 'legacy' && !value.use_direct_charges)
+            setTab('legacy');
+          else if (
+            (editor.kind === 'schemes' || editor.kind === 'legacy') &&
+            value.read_fields.includes('charge_items')
+          )
             setTab('schemes');
+          else if (editor.kind === 'therapies' && value.can_read_treatments)
+            setTab('therapies');
+          else if (editor.kind === 'history') setTab('history');
           form.setFieldsValue({
             ...value.item,
-            disabled: Boolean(value.item.disabled),
+            enabled: !Number(value.item.disabled),
           });
         }
       })
@@ -205,16 +235,19 @@ function OrderCatalog({
       'requirement',
       'enabled',
     ].every((field) => chargeContext.charge_write_fields.includes(field));
-  function close() {
+  function discard(onClose: () => void) {
     if (working.current) return;
     if (canSave && dirty.current)
       modal.confirm({
         title: '放弃尚未保存的医嘱项目资料？',
         okText: '放弃',
         cancelText: '继续编辑',
-        onOk: () => setEditor(undefined),
+        onOk: onClose,
       });
-    else setEditor(undefined);
+    else onClose();
+  }
+  function close() {
+    discard(() => setEditor(undefined));
   }
   if (failed)
     return (
@@ -239,6 +272,7 @@ function OrderCatalog({
       {!editor && error && <Alert showIcon type="error" title={error} />}
       {options ? (
         <OrderDirectory
+          onManage={onManage}
           options={options}
           classification={classification}
           revision={revision}
@@ -253,25 +287,31 @@ function OrderCatalog({
       <DrawerForm
         name="charge-order-item"
         title={
-          <div className={shared.drawerTitle}>
-            {creating
-              ? '新增医嘱项目'
-              : editor?.kind === 'edit'
-                ? '编辑医嘱项目'
-                : '医嘱项目详情'}
-            {editor && editor.kind !== 'create' && (
-              <small>
-                {context?.item.item_name && `${context.item.item_name} · `}
-                {editor.name}
-              </small>
-            )}
+          <div className={styles.drawerTitle}>
+            <span className={styles.drawerIcon}>
+              <FileTextOutlined aria-hidden />
+            </span>
+            <div>
+              {creating
+                ? '新增医嘱项目'
+                : canSave
+                  ? '编辑医嘱项目'
+                  : '医嘱项目详情'}
+              {editor && editor.kind !== 'create' && (
+                <small>
+                  {context?.item.item_name && `${context.item.item_name} · `}
+                  {editor.name}
+                </small>
+              )}
+            </div>
           </div>
         }
         form={form}
         open={Boolean(editor)}
-        width="min(1000px, 100vw)"
+        width="min(920px, 100vw)"
         loading={loading}
         drawerProps={{
+          rootClassName: styles.drawer,
           destroyOnHidden: true,
           closable: !saving,
           keyboard: !saving,
@@ -285,7 +325,7 @@ function OrderCatalog({
           setError(undefined);
         }}
         submitter={
-          canSave && (tab === 'basic' || tab === 'schemes')
+          canSave
             ? {
                 searchConfig: { submitText: '保存医嘱项目', resetText: '取消' },
                 render: (_, buttons) => [
@@ -311,15 +351,33 @@ function OrderCatalog({
           setSaving(true);
           setError(undefined);
           try {
-            const data = projectValues(values, fields);
+            const data = projectValues(
+              values,
+              fields.filter(
+                (field) => field !== 'code' && field !== 'disabled',
+              ),
+            );
+            if (allowed('disabled') && typeof values.enabled === 'boolean')
+              data.disabled = Number(!values.enabled);
             for (const field of ['order_type', 'order_category']) {
               if (fields.includes(field) && Object.hasOwn(values, field))
                 data[field] = values[field] || '';
             }
+            if (chargesDirty.current && canEditCharges) {
+              const rows = await chargesRef.current
+                ?.values()
+                .catch(() => undefined);
+              if (!rows) {
+                setTab('schemes');
+                setError('请核对收费明细中标出的必填项后再保存。');
+                return false;
+              }
+              data.charge_items = rows.map(({ _key, uom, ...row }) => row);
+            }
             if (
               context &&
               Object.hasOwn(data, 'disabled') &&
-              data.disabled !== context.item.disabled
+              data.disabled !== Number(context.item.disabled)
             ) {
               const accepted = await new Promise<boolean>((resolve) => {
                 const dialog = modal.confirm({
@@ -353,18 +411,7 @@ function OrderCatalog({
               });
               if (!accepted) return false;
             }
-            if (chargesDirty.current && canEditCharges) {
-              const rows = await chargesRef.current
-                ?.values()
-                .catch(() => undefined);
-              if (!rows) {
-                setTab('schemes');
-                setError('请核对收费明细中标出的必填项后再保存。');
-                return false;
-              }
-              data.charge_items = rows.map(({ _key, uom, ...row }) => row);
-            }
-            await post('charge_order_item', 'save_order_item', {
+            const saved = await post('charge_order_item', 'save_order_item', {
               name: context?.item.name,
               modified: context?.item.modified,
               values: data,
@@ -373,7 +420,11 @@ function OrderCatalog({
             dirty.current = false;
             setEditor(undefined);
             void actionRef.current?.reload();
-            void message.success('康复医嘱项目已保存。');
+            void message.success(
+              creating && saved?.name && options?.read_fields.includes('code')
+                ? `已新增医嘱项目 · ${saved.name}`
+                : '康复医嘱项目已保存。',
+            );
             return true;
           } catch (reason) {
             setError(errorMessage(reason));
@@ -412,6 +463,8 @@ function OrderCatalog({
           )}
         </Form.Item>
         <Tabs
+          className={styles.tabs}
+          hidden={!creating && !context}
           activeKey={tab}
           onChange={setTab}
           items={[
@@ -420,14 +473,30 @@ function OrderCatalog({
               label: '基本资料',
               forceRender: true,
               children: (
-                <div className={shared.sections}>
+                <div className={styles.sections}>
                   <ProCard
                     className={shared.formSection}
                     title={
                       <span className={shared.sectionTitle}>
                         <FileTextOutlined />
-                        项目资料
+                        项目信息
                       </span>
+                    }
+                    extra={
+                      visible.has('disabled') && (
+                        <div className={styles.status}>
+                          <span>启用状态</span>
+                          <ProFormSwitch
+                            name="enabled"
+                            fieldProps={{
+                              'aria-label': '启用医嘱项目',
+                              checkedChildren: '启用',
+                              unCheckedChildren: '停用',
+                            }}
+                            disabled={!allowed('disabled')}
+                          />
+                        </div>
+                      )
                     }
                   >
                     <div className={shared.formGrid}>
@@ -435,6 +504,7 @@ function OrderCatalog({
                         <ProFormText
                           name="item_name"
                           label="医嘱项目名称"
+                          placeholder="请输入医嘱项目名称"
                           disabled={!allowed('item_name')}
                           rules={[
                             {
@@ -449,18 +519,14 @@ function OrderCatalog({
                           }}
                         />
                       )}
-                      {visible.has('code') && (
+                      {(visible.has('code') ||
+                        (creating &&
+                          options?.read_fields.includes('code'))) && (
                         <ProFormText
                           name="code"
                           label="医嘱项目编码"
-                          disabled={!creating || !allowed('code')}
-                          rules={[
-                            {
-                              required: true,
-                              whitespace: true,
-                              message: '请输入编码',
-                            },
-                          ]}
+                          disabled
+                          placeholder={creating ? '保存后自动生成' : '—'}
                           fieldProps={{
                             maxLength: 40,
                             'aria-label': '医嘱项目编码',
@@ -542,20 +608,18 @@ function OrderCatalog({
                             />
                           ),
                       )}
-                      {visible.has('disabled') && (
-                        <ProFormSwitch
-                          name="disabled"
-                          label="停用"
-                          disabled={!allowed('disabled')}
-                        />
-                      )}
                       {visible.has('description') && (
                         <ProFormTextArea
                           formItemProps={{ className: shared.wide }}
                           name="description"
                           label="项目说明"
                           disabled={!allowed('description')}
-                          fieldProps={{ maxLength: 2000 }}
+                          placeholder="填写项目用途、适用范围或补充说明"
+                          fieldProps={{
+                            maxLength: 2000,
+                            autoSize: { minRows: 2, maxRows: 5 },
+                            showCount: true,
+                          }}
                         />
                       )}
                     </div>
@@ -576,6 +640,7 @@ function OrderCatalog({
                           <ProFormSelect
                             name="order_term"
                             label="默认医嘱期限"
+                            placeholder="由医生开立时选择"
                             disabled={!allowed('order_term')}
                             options={[
                               { value: 'Long Term', label: '长期' },
@@ -591,7 +656,7 @@ function OrderCatalog({
                             disabled={!allowed('default_sessions')}
                             min={1}
                             max={10000}
-                            fieldProps={{ precision: 0 }}
+                            fieldProps={{ precision: 0, suffix: '次' }}
                             rules={[{ required: true, message: '请填写次数' }]}
                           />
                         )}
@@ -605,7 +670,14 @@ function OrderCatalog({
               ? [
                   {
                     key: 'schemes',
-                    label: '关联收费项目',
+                    label: (
+                      <span>
+                        关联收费项目
+                        <span className={styles.count} aria-hidden>
+                          {chargeCount}
+                        </span>
+                      </span>
+                    ),
                     forceRender: true,
                     children: (
                       <>
@@ -622,6 +694,7 @@ function OrderCatalog({
                             `${editor?.kind}-${attempt}`
                           }
                           ref={chargesRef}
+                          onCountChange={setChargeCount}
                           initial={context?.charge_items || []}
                           editable={Boolean(canEditCharges && !loading)}
                           readFields={chargeFields}
@@ -632,6 +705,7 @@ function OrderCatalog({
                             chargeContext?.can_read_prices,
                           )}
                           onDirty={() => {
+                            setError(undefined);
                             dirty.current = true;
                             chargesDirty.current = true;
                           }}
@@ -644,9 +718,34 @@ function OrderCatalog({
             ...(!creating && context?.can_read_treatments
               ? [
                   {
-                    key: 'treatments',
-                    label: '可用治疗项目',
-                    children: <TreatmentLookup orderItem={context.item.name} />,
+                    key: 'therapies',
+                    label: '关联治疗项目',
+                    children: (
+                      <div className={styles.treatments}>
+                        <div className={styles.guidance}>
+                          <span>
+                            治疗项目与医嘱的关联在治疗项目管理中维护。
+                          </span>
+                          {therapyRoute && (
+                            <Button
+                              disabled={saving}
+                              onClick={() =>
+                                discard(() =>
+                                  history.push(therapyRoute, {
+                                    orderItem: context.item.name,
+                                  }),
+                                )
+                              }
+                              icon={<ArrowRightOutlined aria-hidden />}
+                              iconPlacement="end"
+                            >
+                              前往治疗项目管理
+                            </Button>
+                          )}
+                        </div>
+                        <TreatmentLookup orderItem={context.item.name} />
+                      </div>
+                    ),
                   },
                 ]
               : []),
@@ -663,54 +762,11 @@ function OrderCatalog({
               ? [
                   {
                     key: 'history',
-                    label: '修改记录',
+                    label: '操作记录',
                     children: (
-                      <ProTable<{
-                        name: string;
-                        creation: string;
-                        actor: string;
-                        fields: string[];
-                      }>
-                        rowKey="name"
-                        search={false}
-                        options={false}
-                        pagination={false}
-                        params={{ name: context.item.name }}
-                        request={async (params) =>
-                          get('charge_order_item', 'get_history', params)
-                        }
-                        columns={[
-                          {
-                            title: '修改时间',
-                            dataIndex: 'creation',
-                            valueType: 'dateTime',
-                          },
-                          { title: '操作账号', dataIndex: 'actor' },
-                          {
-                            title: '修改内容',
-                            dataIndex: 'fields',
-                            render: (_, row) =>
-                              row.fields
-                                .map(
-                                  (field) =>
-                                    ({
-                                      code: '编码',
-                                      order_type: '医嘱类型',
-                                      order_category: '医嘱分类',
-                                      item_name: '名称',
-                                      order_term: '默认期限',
-                                      default_sessions: '默认次数',
-                                      description: '说明',
-                                      disabled: '状态',
-                                      charge_items: '关联收费项目',
-                                    })[field] || field,
-                                )
-                                .join('、'),
-                          },
-                        ]}
-                        onRequestError={(reason) =>
-                          setError(errorMessage(reason))
-                        }
+                      <OrderHistory
+                        key={context.item.name}
+                        name={context.item.name}
                       />
                     ),
                   },

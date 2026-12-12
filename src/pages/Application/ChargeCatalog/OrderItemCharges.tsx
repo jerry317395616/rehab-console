@@ -1,4 +1,5 @@
 import {
+  AppstoreAddOutlined,
   FileSearchOutlined,
   LinkOutlined,
   SearchOutlined,
@@ -26,6 +27,9 @@ import {
 } from 'react';
 import { errorMessage } from './feedback';
 import styles from './OrderItemCharges.module.css';
+import OrderItemChargesBatch, {
+  useChargeOptions,
+} from './OrderItemChargesBatch';
 import {
   type DirectCharge,
   get,
@@ -40,6 +44,7 @@ type Props = {
   readFields: string[];
   canReadPrices: boolean;
   canSelectItems: boolean;
+  onCountChange?: (count: number) => void;
   onDirty: () => void;
 };
 
@@ -58,33 +63,7 @@ function ChargePicker({
 }) {
   const [open, setOpen] = useState(false);
   const [keyword, setKeyword] = useState('');
-  const [result, setResult] = useState<{
-    keyword: string;
-    options: LinkOption[];
-    error?: string;
-  }>();
-  useEffect(() => {
-    if (!open) return;
-    let current = true;
-    const timer = window.setTimeout(
-      () => {
-        get<LinkOption[]>('order_item_charges', 'search_items', { keyword })
-          .then((options) => {
-            if (current) setResult({ keyword, options });
-          })
-          .catch((reason) => {
-            if (current)
-              setResult({ keyword, options: [], error: errorMessage(reason) });
-          });
-      },
-      keyword ? 220 : 0,
-    );
-    return () => {
-      current = false;
-      window.clearTimeout(timer);
-    };
-  }, [keyword, open]);
-  const current = result?.keyword === keyword ? result : undefined;
+  const { current } = useChargeOptions(open, keyword);
   return (
     <Select<string, LinkOption & { disabled: boolean }>
       className={styles.picker}
@@ -98,7 +77,6 @@ function ChargePicker({
         setOpen(next);
         if (!next) {
           setKeyword('');
-          setResult(undefined);
         }
       }}
       showSearch={{
@@ -130,7 +108,6 @@ function ChargePicker({
         if (!option.disabled) onPick(option);
         setKeyword('');
         setOpen(false);
-        setResult(undefined);
       }}
     />
   );
@@ -151,13 +128,25 @@ const validQuantity = (quantity?: number) =>
   Number(quantity) > 0 && Number(quantity) <= maxQuantity;
 
 export default forwardRef<ChargesHandle, Props>(function OrderItemCharges(
-  { initial, editable, readFields, canReadPrices, canSelectItems, onDirty },
+  {
+    initial,
+    editable,
+    readFields,
+    canReadPrices,
+    canSelectItems,
+    onDirty,
+    onCountChange,
+  },
   ref,
 ) {
   const [rows, setRows] = useState<DirectCharge[]>(() =>
     initial.map((row) => ({ ...row, _key: crypto.randomUUID() })),
   );
   const [replacing, setReplacing] = useState<string>();
+  const [batch, setBatch] = useState(false);
+  useEffect(() => {
+    onCountChange?.(rows.length);
+  }, [rows.length, onCountChange]);
   const [validated, setValidated] = useState(false);
   const visible = new Set(readFields);
   const showCode = visible.has('item_code');
@@ -240,30 +229,42 @@ export default forwardRef<ChargesHandle, Props>(function OrderItemCharges(
     );
     onDirty();
   }
-  function pick(option: LinkOption, key?: string) {
+  function add(options: LinkOption[]) {
+    if (!canEdit || rows.length >= maxLines) return;
+    const candidates: DirectCharge[] = options
+      .filter((option) => !selected.has(option.value))
+      .map((option) => ({
+        item_code: option.value,
+        item_name: option.label,
+        uom: option.uom,
+        _key: crypto.randomUUID(),
+        default_qty: 1,
+        quantity_mode: 'Fixed',
+        requirement: 'Required',
+        enabled: 1,
+      }));
+    if (!candidates.length) return;
+    setRows((current) => {
+      const seen = new Set(current.map((item) => item.item_code));
+      const next = [...current];
+      for (const item of candidates) {
+        if (next.length >= maxLines) break;
+        if (seen.has(item.item_code)) continue;
+        seen.add(item.item_code);
+        next.push(item);
+      }
+      return next;
+    });
+    onDirty();
+  }
+  function replace(option: LinkOption, key: string) {
     if (!canEdit || selected.has(option.value)) return;
-    const item = {
+    update(key, {
       item_code: option.value,
       item_name: option.label,
       uom: option.uom,
-    };
-    if (key) {
-      update(key, item);
-      setReplacing(undefined);
-    } else if (rows.length < maxLines) {
-      setRows((current) => [
-        ...current,
-        {
-          ...item,
-          _key: crypto.randomUUID(),
-          default_qty: 1,
-          quantity_mode: 'Fixed',
-          requirement: 'Required',
-          enabled: 1,
-        },
-      ]);
-      onDirty();
-    }
+    });
+    setReplacing(undefined);
   }
   useImperativeHandle(ref, () => ({
     async values() {
@@ -309,17 +310,39 @@ export default forwardRef<ChargesHandle, Props>(function OrderItemCharges(
             <div>
               <h3>添加收费项目</h3>
               <span className={styles.muted}>
-                按名称或编码搜索，选择后加入收费明细。
+                搜索后直接添加，或批量勾选多个项目。
               </span>
             </div>
           </div>
-          <ChargePicker
-            label="搜索并添加收费项目"
-            selected={selected}
-            showUnit={showUnit}
-            onPick={pick}
-            disabled={rows.length >= maxLines}
-          />
+          <div className={styles.searchRow}>
+            <ChargePicker
+              label="搜索并添加收费项目"
+              selected={selected}
+              showUnit={showUnit}
+              onPick={(option) => add([option])}
+              disabled={rows.length >= maxLines}
+            />
+            <Button
+              type="primary"
+              icon={<AppstoreAddOutlined aria-hidden />}
+              disabled={rows.length >= maxLines}
+              onClick={() => setBatch(true)}
+            >
+              批量添加
+            </Button>
+          </div>
+          {batch && (
+            <OrderItemChargesBatch
+              existing={selected}
+              remaining={maxLines - rows.length}
+              showUnit={showUnit}
+              onCancel={() => setBatch(false)}
+              onAdd={(items) => {
+                add(items);
+                setBatch(false);
+              }}
+            />
+          )}
           {rows.length >= maxLines && (
             <small>已达到每个医嘱项目可关联的 100 项上限。</small>
           )}
@@ -465,7 +488,7 @@ export default forwardRef<ChargesHandle, Props>(function OrderItemCharges(
                 label="搜索替换收费项目"
                 selected={selected}
                 showUnit={showUnit}
-                onPick={(option) => pick(option, row._key)}
+                onPick={(option) => replace(option, row._key)}
               />
             )}
             <div className={styles.fields}>

@@ -87,7 +87,11 @@ const tabFields = {
   ],
 } satisfies Record<string, string[]>;
 
-export default function TherapyCatalog() {
+export default function TherapyCatalog({
+  initialOrderItem,
+}: {
+  initialOrderItem?: string;
+} = {}) {
   const action = useRef<ActionType>(undefined);
   const [rights, setRights] = useState<Rights>();
   const [failed, setFailed] = useState(false);
@@ -311,6 +315,8 @@ export default function TherapyCatalog() {
   return (
     <>
       <TherapyDirectory
+        key={initialOrderItem}
+        initialOrderItem={initialOrderItem}
         rights={rights}
         actionRef={action}
         onOpen={(name, readOnly) => setEditor({ name, readOnly })}

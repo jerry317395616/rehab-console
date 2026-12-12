@@ -44,12 +44,14 @@ const states = [
   { value: 'disabled', label: '停用' },
 ];
 type Filters = {
+  order_item?: string;
   category?: string;
   department?: string;
   project_kind?: string;
   care_setting?: string;
 };
 type Props = {
+  initialOrderItem?: string;
   rights: Rights;
   actionRef: RefObject<ActionType | undefined>;
   onOpen: (name: string, readOnly: boolean) => void;
@@ -119,6 +121,7 @@ function LinkFilter({
 }
 
 export default function TherapyDirectory({
+  initialOrderItem,
   rights,
   actionRef,
   onOpen,
@@ -128,7 +131,9 @@ export default function TherapyDirectory({
 }: Props) {
   const [text, setText] = useState('');
   const [keyword, setKeyword] = useState('');
-  const [filters, setFilters] = useState<Filters>({});
+  const [filters, setFilters] = useState<Filters>(
+    initialOrderItem ? { order_item: initialOrderItem } : {},
+  );
   const [state, setState] = useState('all');
   const [error, setError] = useState<string>();
   const compact = !Grid.useBreakpoint().md;
@@ -397,6 +402,18 @@ export default function TherapyDirectory({
         </div>
       </header>
       <div className={catalog.main}>
+        {filters.order_item && (
+          <Alert
+            showIcon
+            type="info"
+            title={`仅显示关联医嘱项目「${filters.order_item}」的治疗项目`}
+            action={
+              <Button size="small" onClick={() => filter('order_item')}>
+                清除关联筛选
+              </Button>
+            }
+          />
+        )}
         <div className={styles.therapyFilters}>
           <Input
             aria-label="搜索治疗项目"

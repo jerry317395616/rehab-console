@@ -75,6 +75,8 @@ function Application({ appName, user }: { appName: string; user: RehabUser }) {
     itemId?: string;
   }>();
   const location = useLocation();
+  const fromOrder = (location.state as { orderItem?: unknown } | null)
+    ?.orderItem;
   const screens = Grid.useBreakpoint();
   const search = new URLSearchParams(location.search);
   const [summaryOpen, setSummaryOpen] = useState(false);
@@ -551,10 +553,20 @@ function Application({ appName, user }: { appName: string; user: RehabUser }) {
               <StaffProjects key={`${appName}:${selectedItem.id}`} />
             ) : selectedItem?.target?.type === 'DocType' &&
               selectedItem.target.name === 'Therapy Type' ? (
-              <TherapyCatalog key={`${appName}:${selectedItem.id}`} />
+              <TherapyCatalog
+                key={`${appName}:${selectedItem.id}`}
+                initialOrderItem={
+                  typeof fromOrder === 'string' && fromOrder.length <= 140
+                    ? fromOrder
+                    : undefined
+                }
+              />
             ) : selectedItem?.target?.type === 'DocType' &&
               selectedItem.target.name === 'Rehab Order Item' ? (
-              <OrderCatalog key={`${appName}:${selectedItem.id}`} />
+              <OrderCatalog
+                key={`${appName}:${selectedItem.id}`}
+                therapyRoute={routeFor('Therapy Type')}
+              />
             ) : selectedItem?.target?.type === 'DocType' &&
               selectedItem.target.name === 'Rehab Charge Scheme' ? (
               <SchemeList key={`${appName}:${selectedItem.id}`} />
