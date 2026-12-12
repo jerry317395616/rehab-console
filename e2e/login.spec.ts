@@ -3,8 +3,72 @@ import { expect, test } from '@playwright/test';
 test('opens the workbench after signing in with a synthetic Frappe session', async ({
   page,
 }) => {
-  test.setTimeout(90_000);
+  test.setTimeout(120_000);
   let signedIn = false;
+  const doctorMenu = {
+    id: 'doctor',
+    title: '医生工作站',
+    target: { type: 'Report', name: 'Rehab Doctor Workstation' },
+  };
+  const visit = {
+    key: 'pe:V-TEST',
+    name: 'V-TEST',
+    kind: 'outpatient',
+    patient: 'P-TEST',
+    patient_name: '示例患者',
+    status: 'Open',
+    company: '示例医院',
+    department: '康复医学科',
+    date: '2026-12-12',
+    time: '08:30:00',
+    completion_blocker: '完成接诊需要门诊接诊（Patient Encounter）的提交权限。',
+  };
+  const responses = new Map<string, unknown>([
+    [
+      'workstation_summary.get_summary',
+      {
+        jobs: ['开单医师'],
+        as_of: '2026-12-12 08:45',
+        timezone: 'Asia/Shanghai',
+        cards: [
+          { key: 'myVisits', item_id: doctorMenu.id, count: 1, state: 'ok' },
+        ],
+        checks: [
+          {
+            name: '生成治疗计划',
+            ready: false,
+            action: '请联系医院管理员核对 Therapy Plan 的读取、新建权限。',
+          },
+        ],
+      },
+    ],
+    [
+      'personnel_directory.get_console_application',
+      {
+        app: { name: 'rehab', title: '康复管理演示' },
+        supported: true,
+        modules: [{ name: 'Rehab', title: '康复管理', items: [doctorMenu] }],
+      },
+    ],
+    [
+      'doctor_workstation.get_options',
+      {
+        doctor: [{ value: 'D-TEST' }],
+        patient_sources: [{ kind: 'outpatient', today: true }],
+      },
+    ],
+    ['doctor_workstation.get_patient_choices', { data: [visit], total: 1 }],
+    ['doctor_workstation.get_patient_encounters', { data: [visit], total: 1 }],
+    [
+      'doctor_workstation.get_context',
+      {
+        context: visit,
+        visit: { row: visit, values: {} },
+        records: [],
+        can_open: true,
+      },
+    ],
+  ]);
   await page.route('**/api/**', async (route) => {
     const path = new URL(route.request().url()).pathname;
     if (path.endsWith('/login') && route.request().method() === 'POST') {
@@ -30,6 +94,14 @@ test('opens the workbench after signing in with a synthetic Frappe session', asy
         json: { message: [{ name: 'rehab', title: '康复管理演示' }] },
       });
     }
+    const method = path.replace('/api/method/rehab.', '');
+    if (
+      signedIn &&
+      route.request().method() === 'GET' &&
+      responses.has(method)
+    ) {
+      return route.fulfill({ json: { message: responses.get(method) } });
+    }
     return route.fulfill({ status: 401, json: { message: 'Sign in first' } });
   });
 
@@ -42,5 +114,22 @@ test('opens the workbench after signing in with a synthetic Frappe session', asy
   await page.getByRole('button', { name: /^登\s*录$/ }).click();
 
   await expect(page).toHaveURL(/\/console\/apps$/);
-  await expect(page.getByText('康复管理演示')).toBeVisible();
+  // The development server compiles routes on their first visit.
+  await expect(page.getByText('康复管理演示')).toBeVisible({ timeout: 30_000 });
+  await expect(
+    page.getByText(/请联系医院管理员核对 Therapy Plan/),
+  ).toBeVisible();
+  await page.getByRole('button', { name: /今日本人门诊患者/ }).click();
+  await expect(page).toHaveURL(/\/Rehab\/doctor\?handoff=myVisits$/);
+  const dialog = page.getByRole('dialog', { name: '选择患者及就诊' });
+  await expect(dialog).toBeVisible({ timeout: 30_000 });
+  await dialog
+    .getByRole('radio', { name: /示例患者/ })
+    .click({ timeout: 10000 });
+  await dialog.getByRole('radio', { name: /V-TEST/ }).click({ timeout: 10000 });
+  await dialog.getByRole('button', { name: '进入本次就诊' }).click();
+  await expect(page.getByText(visit.completion_blocker)).toBeVisible();
+  await expect(
+    page.getByRole('button', { name: '新建康复医嘱' }),
+  ).toBeEnabled();
 });

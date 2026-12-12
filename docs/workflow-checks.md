@@ -19,9 +19,10 @@ npm ci
 npx playwright install chromium --only-shell
 npm run lint
 npm test -- --maxWorkers=2
+npm run e2e
 ```
 
-当前回归覆盖 75 个文件中的 442 个浏览器用例。可用以下命令只跑相关工作区。
+当前回归覆盖 75 个文件中的 442 个浏览器用例。另有一条 Playwright 登录测试，使用模拟接口，从桌面的「今日本人门诊患者」进入医生工作站，分别核对治疗计划及接诊权限提示，以及开医嘱按钮是否仍可用。可用以下命令只跑相关工作区。
 
 ```sh
 npm test -- src/pages/Application/WorkstationSummary src/pages/Application/summaryRoute.test.ts src/pages/Application/TreatmentDispatch src/pages/Application/ChargeCatalog src/pages/Application/TreatmentBooking src/pages/Application/TherapyCatalog src/pages/Application/TherapistWorkstation src/pages/Application/DoctorWorkstation src/pages/Application/AssessmentWorkstation src/pages/Application/PatientRegistration --maxWorkers=2
