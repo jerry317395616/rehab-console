@@ -5,6 +5,20 @@ export type Choice = {
   value: string;
   label: string;
   recommended?: boolean;
+  availability?:
+    | 'gap'
+    | 'no_window'
+    | 'no_shift'
+    | 'occupied'
+    | 'unknown'
+    | 'shift_only'
+    | 'outside'
+    | 'no_staff'
+    | 'no_duration';
+  first_gap?: string | null;
+  from_date?: string;
+  through_date?: string;
+  duration?: number;
   has_shift?: boolean | null;
   visible_booked_minutes?: number | null;
 };

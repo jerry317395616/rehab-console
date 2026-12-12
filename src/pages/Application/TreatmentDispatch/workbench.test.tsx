@@ -55,6 +55,23 @@ beforeEach(() => {
           data: params.view === 'pending' ? [sample] : [],
           total: params.view === 'pending' ? 1 : 0,
         };
+      case 'teams':
+        return [{ value: 'team-test', label: '上肢治疗组' }];
+      case 'people':
+        return [
+          {
+            value: 't1',
+            label: '王治疗师',
+            availability: 'gap',
+            first_gap: '2026-12-02 10:30:00',
+            from_date: '2026-12-02',
+            through_date: '2026-12-08',
+            visible_booked_minutes: 120,
+            duration: 30,
+          },
+          { value: 't2', label: '林治疗师', availability: 'occupied' },
+          { value: 't3', label: '张治疗师', availability: 'unknown' },
+        ];
       case 'get_detail':
         return {
           row: sample,
@@ -111,6 +128,36 @@ it.each([1440, 390])(
     expect(server.post).not.toHaveBeenCalled();
   },
 );
+
+it('compares staff before selection without booking or preselecting a person', async () => {
+  await page.viewport(1280, 840);
+  await render(
+    <App>
+      <TreatmentDispatch />
+    </App>,
+  );
+  await page.getByRole('button', { name: /^分\s*派$/ }).click();
+  const form = page.getByRole('dialog', { name: '分派', exact: true });
+  await form.getByRole('combobox', { name: '治疗组' }).click();
+  await page.getByText('上肢治疗组').click();
+  await form.getByRole('combobox', { name: '责任治疗师' }).click();
+  await expect.element(page.getByText('预计空档 12-02 10:30')).toBeVisible();
+  await expect.element(page.getByText('可见时段已被预约占用')).toBeVisible();
+  await expect.element(page.getByText('当前未能核实班次和占用')).toBeVisible();
+  await page.getByText('王治疗师').click();
+  await expect.element(form.getByText('单次 30 分钟')).toBeVisible();
+  await expect.element(form.getByText('可见主责预约 120 分钟')).toBeVisible();
+  await expect
+    .element(form.getByText('2026-12-02 至 2026-12-08'))
+    .toBeVisible();
+  expect(
+    server.get.mock.calls.find(([, method]) => method === 'people')?.[2],
+  ).toMatchObject({
+    team: 'team-test',
+    effective_from: '2026-12-02 10:05:00',
+  });
+  expect(server.post).not.toHaveBeenCalled();
+});
 
 it('retains the applied search when switching queues and resets the server filters', async () => {
   await page.viewport(1300, 850);

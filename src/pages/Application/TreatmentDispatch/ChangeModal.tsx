@@ -23,6 +23,54 @@ import {
   type Row,
 } from './service';
 
+function availabilityLabel(choice: Choice) {
+  if (choice.availability === 'gap' && choice.first_gap)
+    return `预计空档 ${dayjs(choice.first_gap).format('MM-DD HH:mm')}`;
+  switch (choice.availability) {
+    case 'no_shift':
+      return '未查到该项目的已核验班次';
+    case 'no_window':
+      return '班次未覆盖完整治疗时段';
+    case 'occupied':
+      return '可见时段已被预约占用';
+    case 'shift_only':
+      return '班次匹配，预约占用待核实';
+    case 'no_staff':
+      return '此项目不要求治疗师排班';
+    case 'outside':
+      return '已超出可安排日期';
+    case 'no_duration':
+      return '请核对医嘱或项目时长';
+    default:
+      return '当前未能核实班次和占用';
+  }
+}
+
+function Availability({ choice }: { choice: Choice }) {
+  const {
+    from_date: from,
+    through_date: to,
+    duration,
+    visible_booked_minutes: busy,
+  } = choice;
+  const range = from && to ? (from === to ? from : `${from} 至 ${to}`) : '';
+  return (
+    <div className={styles.availability} role="status">
+      <Flex gap={8} wrap align="center">
+        <Tag color={choice.first_gap ? 'cyan' : 'default'}>
+          {availabilityLabel(choice)}
+        </Tag>
+        {range && <span>{range}</span>}
+        {duration != null && <span>单次 {duration} 分钟</span>}
+        {busy != null && <span>可见主责预约 {busy} 分钟</span>}
+      </Flex>
+      <Typography.Text type="secondary">
+        仅供分派参考。预约时将核对患者、人员、场地、设备和医嘱限制。
+      </Typography.Text>
+    </div>
+  );
+}
+
 export default function ChangeModal({
   row,
   action,
@@ -246,6 +294,7 @@ export default function ChangeModal({
                 }));
               }}
               fieldProps={{
+                'aria-label': '治疗组',
                 showSearch: true,
                 filterOption: false,
                 notFoundContent:
@@ -269,49 +318,71 @@ export default function ChangeModal({
                 }}
                 disabled={working || loadingTime}
               />
-              <ProFormSelect
-                name="therapist"
-                label="责任治疗师"
-                rules={[{ required: true }]}
-                params={{ team, at, lookupAttempt }}
-                extra={
-                  !team || !at
-                    ? '选择治疗组和生效时间后查询候选人。'
-                    : undefined
-                }
-                request={async ({ keyWords }) => {
-                  if (!team || !at) return [];
-                  const requestId = ++lookup.current;
-                  setLookupError(undefined);
-                  try {
-                    return await api<Choice[]>('people', {
-                      name: row.name,
-                      team,
-                      effective_from: at,
-                      keyword: keyWords || '',
-                    });
-                  } catch (reason) {
-                    if (requestId === lookup.current)
-                      setLookupError(errorMessage(reason));
-                    return [];
+              <div className={styles.therapist}>
+                <ProFormSelect
+                  name="therapist"
+                  label="责任治疗师"
+                  rules={[{ required: true }]}
+                  params={{ team, at, lookupAttempt }}
+                  extra={
+                    !team || !at
+                      ? '选择治疗组和生效时间后查询候选人。'
+                      : '从分派生效日起在医嘱有效期内查看最多 7 天，优先展示较早的可见空档。'
                   }
-                }}
-                fieldProps={{
-                  showSearch: true,
-                  filterOption: false,
-                  notFoundContent: lookupError
-                    ? '候选人查询失败'
-                    : '无匹配的治疗师。请核对治疗组成员有效期、人员项目对照及本次生效时间。',
-                  placeholder: '搜索治疗师姓名',
-                  onChange: (_, option) =>
-                    setCandidate(
-                      option && !Array.isArray(option)
-                        ? (option as Choice)
-                        : undefined,
-                    ),
-                }}
-                disabled={working || loadingTime || !team || !at}
-              />
+                  request={async ({ keyWords }) => {
+                    if (!team || !at) return [];
+                    const requestId = ++lookup.current;
+                    setLookupError(undefined);
+                    try {
+                      const choices = await api<Choice[]>('people', {
+                        name: row.name,
+                        team,
+                        effective_from: at,
+                        keyword: keyWords || '',
+                      });
+                      return requestId === lookup.current ? choices : [];
+                    } catch (reason) {
+                      if (requestId === lookup.current)
+                        setLookupError(errorMessage(reason));
+                      return [];
+                    }
+                  }}
+                  fieldProps={{
+                    'aria-label': '责任治疗师',
+                    showSearch: true,
+                    filterOption: false,
+                    notFoundContent: lookupError
+                      ? '候选人查询失败'
+                      : '无匹配的治疗师。请核对治疗组成员有效期、人员项目对照及本次生效时间。',
+                    placeholder: '搜索治疗师姓名',
+                    optionRender: (option) => {
+                      const choice = option.data as Choice;
+                      return (
+                        <Flex
+                          align="center"
+                          justify="space-between"
+                          gap={8}
+                          wrap
+                        >
+                          <Typography.Text strong>
+                            {choice.label}
+                          </Typography.Text>
+                          <Tag color={choice.first_gap ? 'cyan' : 'default'}>
+                            {availabilityLabel(choice)}
+                          </Tag>
+                        </Flex>
+                      );
+                    },
+                    onChange: (_, option) =>
+                      setCandidate(
+                        option && !Array.isArray(option)
+                          ? (option as Choice)
+                          : undefined,
+                      ),
+                  }}
+                  disabled={working || loadingTime || !team || !at}
+                />
+              </div>
               {lookupError && (
                 <Alert
                   type="warning"
@@ -329,22 +400,7 @@ export default function ChangeModal({
                   }
                 />
               )}
-              {candidate && (
-                <Alert
-                  type="info"
-                  showIcon
-                  title={
-                    candidate.has_shift === true
-                      ? '未来7天可读取到该项目班次，具体预约时段仍须校验。'
-                      : '未来7天尚未核实可预约班次，本次可以先确定责任人。'
-                  }
-                  description={
-                    candidate.visible_booked_minutes == null
-                      ? '当前权限下未核实预约工作量。'
-                      : `未来7天可见的主责预约工作量：${candidate.visible_booked_minutes} 分钟；协作占用和其他冲突在具体预约时再次校验。`
-                  }
-                />
-              )}
+              {candidate && !lookupError && <Availability choice={candidate} />}
             </>
           )}
         </OpsSection>

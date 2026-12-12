@@ -327,6 +327,22 @@
   gap: 10px;
 }
 
+.therapist,
+.availability {
+  grid-column: 1 / -1;
+  min-width: 0;
+}
+
+.availability {
+  display: grid;
+  gap: 6px;
+  padding: 12px;
+  border-radius: 8px;
+  background: var(--ant-color-fill-quaternary, #f6f8fa);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
 .reason {
   overflow-wrap: anywhere;
   white-space: pre-wrap;
