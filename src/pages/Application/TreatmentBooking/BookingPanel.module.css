@@ -20,6 +20,15 @@
 .resourceRow > div {
   margin-bottom: 0;
 }
+@media (max-width: 575px) {
+  .resourceRow {
+    grid-template-columns: repeat(auto-fit, minmax(min(144px, 100%), 1fr));
+    column-gap: 10px;
+  }
+  .resourceRow > div:nth-child(3) {
+    grid-column: 1 / -1;
+  }
+}
 .loading {
   font-size: 13px;
   color: var(--ant-color-text-secondary, #595959);

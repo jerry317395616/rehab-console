@@ -292,6 +292,17 @@ it.each([1366, 390])(
     const confirm = page.getByRole('button', { name: '确认预约' });
     await expect.element(confirm).toBeDisabled();
     await vi.waitFor(() => {
+      const room = page.getByText('治疗场地', { exact: true }).element();
+      const equipment = page.getByText('治疗设备', { exact: true }).element();
+      expect(room.getBoundingClientRect().top).toBeCloseTo(
+        equipment.getBoundingClientRect().top,
+        0,
+      );
+      const panel = room.closest('form')?.parentElement;
+      if (!panel) throw new Error('Expected booking form inside a panel');
+      expect(room.getBoundingClientRect().top).toBeGreaterThanOrEqual(
+        panel.getBoundingClientRect().top - 1,
+      );
       expect(
         confirm.element().getBoundingClientRect().bottom,
       ).toBeLessThanOrEqual(768);
