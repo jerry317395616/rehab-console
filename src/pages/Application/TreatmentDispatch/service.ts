@@ -29,6 +29,7 @@ export type Options = {
   site_now: string;
   can_write: boolean;
   can_filter_therapist?: boolean;
+  scope_notice?: string;
 };
 export type Row = {
   name: string;

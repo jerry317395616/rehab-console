@@ -1,3 +1,4 @@
+import { history } from '@umijs/max';
 import { App } from 'antd';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { page } from 'vitest/browser';
@@ -38,6 +39,7 @@ const sample: Row = {
 };
 
 beforeEach(() => {
+  vi.mocked(history.push).mockClear();
   server.get.mockReset();
   server.post.mockReset();
   server.get.mockImplementation(async (_app, method, params) => {
@@ -84,6 +86,204 @@ beforeEach(() => {
         return [];
     }
   });
+});
+
+function overrideOrders(read: (params: Record<string, unknown>) => unknown) {
+  const previous = server.get.getMockImplementation();
+  server.get.mockImplementation(async (app, method, params) =>
+    method === 'get_orders' ? read(params) : previous?.(app, method, params),
+  );
+}
+
+it('stops before loading orders when the department is missing and retries the selected view', async () => {
+  const notice = '请维护本人有效的机构与医疗科室档案。';
+  server.get.mockResolvedValueOnce({ scope_notice: notice });
+  await render(
+    <App>
+      <TreatmentDispatch initialView="returned" />
+    </App>,
+  );
+  await expect.element(page.getByText(notice)).toBeVisible();
+  await expect
+    .element(page.getByRole('tab', { name: '退回待处理' }))
+    .not.toBeInTheDocument();
+  expect(server.get.mock.calls.map(([, method]) => method)).toEqual([
+    'get_options',
+  ]);
+  await page.getByRole('button', { name: /重\s*试/ }).click();
+  await expect.element(page.getByText('暂无退回待处理的医嘱')).toBeVisible();
+  await expect.element(page.getByText(notice)).not.toBeInTheDocument();
+  expect(
+    server.get.mock.calls.filter(([, method]) => method === 'get_options'),
+  ).toHaveLength(2);
+  expect(
+    server.get.mock.calls.filter(([, method]) => method === 'get_orders'),
+  ).toEqual([
+    [
+      'dispatch_console',
+      'get_orders',
+      expect.objectContaining({ view: 'returned' }),
+    ],
+  ]);
+});
+
+it.each([1366, 760, 390, 320])(
+  'keeps filters and pagination fixed when scrolling the dispatch queue at %i px',
+  async (width) => {
+    await page.viewport(width, 768);
+    overrideOrders(() => ({
+      total: 54,
+      data: Array.from({ length: 20 }, (_, i) => ({
+        ...sample,
+        name: `RHB-ORD-TEST-${i}`,
+        patient_name: `测试患者${i}`,
+        therapy_type: '神经发育障碍康复训练（个体）',
+        notice: '原待分派治疗组已停用，请重新分派或撤回待办。',
+      })),
+    }));
+    await render(
+      <App style={{ height: '92dvh' }}>
+        <TreatmentDispatch />
+      </App>,
+    );
+    const first = page.getByRole('button', { name: '测试患者0' });
+    await expect.element(first).toBeVisible();
+    const body = first.element().closest('.ant-table-body');
+    const pager = document.querySelector('.ant-table-pagination');
+    const search = page.getByRole('textbox', { name: '患者或医嘱' }).element();
+    if (!body || !pager) throw Error('Expected scrolling results and a pager');
+    await vi.waitFor(() => {
+      expect(body.clientHeight).toBeGreaterThan(350);
+      expect(body.scrollHeight).toBeGreaterThan(body.clientHeight);
+      expect(body.scrollWidth).toBeLessThanOrEqual(body.clientWidth + 1);
+      expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(
+        width + 1,
+      );
+      expect(pager.getBoundingClientRect().bottom).toBeLessThanOrEqual(768);
+      expect(body.getBoundingClientRect().top).toBeLessThan(190);
+    });
+    const controls = [search, pager];
+    const before = controls.map((el) => el.getBoundingClientRect().top);
+    body.scrollTop = body.scrollHeight;
+    const last = page.getByRole('button', { name: '测试患者19' }).element();
+    expect(last.getBoundingClientRect().top).toBeGreaterThan(
+      body.getBoundingClientRect().top,
+    );
+    expect(last.getBoundingClientRect().bottom).toBeLessThanOrEqual(
+      body.getBoundingClientRect().bottom,
+    );
+    expect(controls.map((el) => el.getBoundingClientRect().top)).toEqual(
+      before,
+    );
+  },
+);
+
+it('opens returned work directly, clears stale rows on failure and retries the same view', async () => {
+  await page.viewport(1280, 800);
+  let failed = false;
+  const views: string[] = [];
+  overrideOrders(({ view }) => {
+    views.push(String(view));
+    if (failed) throw Error('offline');
+    return { total: 1, data: [{ ...sample, dispatch_status: 'Returned' }] };
+  });
+  await render(
+    <App>
+      <TreatmentDispatch initialView="returned" bookingRoute="/booking" />
+    </App>,
+  );
+  const patient = page.getByRole('button', { name: sample.patient_name });
+  await expect.element(patient).toBeVisible();
+  expect(views).toEqual(['returned']);
+  await expect
+    .element(page.getByRole('tab', { name: '退回待处理' }))
+    .toHaveAttribute('aria-selected', 'true');
+  await expect
+    .element(page.getByRole('button', { name: '去预约' }))
+    .not.toBeInTheDocument();
+  failed = true;
+  await page.getByRole('button', { name: '刷新分派队列' }).click();
+  await expect.element(page.getByText('无法查询医嘱')).toBeVisible();
+  await expect.element(patient).not.toBeInTheDocument();
+  failed = false;
+  await page.getByRole('button', { name: /重\s*试/ }).click();
+  await expect.element(patient).toBeVisible();
+  expect(views).toEqual(['returned', 'returned', 'returned']);
+});
+
+it('keeps handoff inside the authorized booking menu, with the order and assignment date', async () => {
+  await page.viewport(1280, 800);
+  overrideOrders(({ view }) => ({
+    data:
+      view === 'assigned'
+        ? [
+            {
+              ...sample,
+              dispatch_status: 'Assigned',
+              responsibility: '王治疗师',
+              team_label: '上肢治疗组',
+              can_book: true,
+              pending_effect: true,
+              effective_from: '2026-12-04 12:00:00',
+              can_enqueue: false,
+            },
+          ]
+        : [],
+    total: view === 'assigned' ? 1 : 0,
+  }));
+  await render(
+    <App>
+      <TreatmentDispatch
+        initialView="all"
+        bookingRoute="/booking?node=allowed"
+      />
+    </App>,
+  );
+  await expect
+    .element(page.getByRole('tab', { name: '待分派' }))
+    .toHaveAttribute('aria-selected', 'true');
+  await page.getByRole('tab', { name: '已分派' }).click();
+  await page.getByRole('button', { name: '去预约' }).click();
+  expect(history.push).toHaveBeenCalledWith(
+    '/booking?node=allowed&order=RHB-ORD-TEST-001&date=2026-12-04',
+  );
+  expect(server.post).not.toHaveBeenCalled();
+});
+
+it('keeps extra filters in the drawer until applied and clears them from an empty queue', async () => {
+  await page.viewport(390, 780);
+  const reads: Record<string, unknown>[] = [];
+  overrideOrders((params) => {
+    reads.push(params);
+    return params.care_setting
+      ? { data: [], total: 0 }
+      : { data: [sample], total: 1 };
+  });
+  await render(
+    <App>
+      <TreatmentDispatch />
+    </App>,
+  );
+  const input = page.getByRole('textbox', { name: '患者或医嘱' });
+  await input.fill('  TEST  ');
+  await page.getByRole('button', { name: '更多筛选' }).click();
+  await page.getByRole('combobox', { name: '就诊场景' }).click();
+  await page.getByText('住院', { exact: true }).click();
+  expect(reads).toHaveLength(1);
+  await page.getByRole('button', { name: '应用筛选' }).click();
+  const clear = page.getByRole('button', { name: '清空筛选' });
+  await expect.element(clear).toBeVisible();
+  expect(reads.at(-1)).toMatchObject({
+    care_setting: 'Inpatient',
+    keyword: 'TEST',
+    view: 'pending',
+  });
+  await clear.click();
+  await expect
+    .element(page.getByRole('button', { name: sample.patient_name }))
+    .toBeVisible();
+  expect(reads.at(-1)).toEqual({ view: 'pending', current: 1, page_size: 20 });
+  await expect.element(input).toHaveValue('');
 });
 
 it.each([1440, 390])(

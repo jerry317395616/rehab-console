@@ -50,6 +50,18 @@ const titles = {
   finalize: '提交治疗记录并完成任务',
 } as const;
 type Mode = keyof typeof titles;
+const receipts: Record<Mode, string> = {
+  arrival: '已登记到诊',
+  claim: '已接单',
+  identity: '患者身份核对通过',
+  risk: '已保存风险核对结果',
+  start: '已开始治疗',
+  observe: '已保存过程观察',
+  finish: '已结束治疗，请核对后提交治疗记录。',
+  interrupt: '已登记治疗中断及交接事项',
+  unfinished: '已登记未完成原因',
+  finalize: '治疗记录已提交，任务已完成。',
+};
 const required = [{ required: true }];
 const acknowledged = [
   {
@@ -76,9 +88,21 @@ export default function TaskDrawer({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   const [mode, setMode] = useState<Mode>();
-  const [notice, setNotice] = useState<string>();
+  const [notice, setNotice] = useState<{
+    type: 'success' | 'warning';
+    title: string;
+  }>();
   const lastRequest = useRef<{ key: string; id: string }>(undefined);
-  const { message } = App.useApp();
+  const writing = useRef(false);
+  const dirty = useRef(false);
+  const feedback = useRef<HTMLDivElement>(null);
+  const { modal } = App.useApp();
+  useEffect(() => {
+    if (error || notice) {
+      feedback.current?.focus({ preventScroll: true });
+      feedback.current?.scrollIntoView({ block: 'nearest' });
+    }
+  }, [error, notice]);
   useEffect(() => {
     let active = true;
     setContent(undefined);
@@ -98,6 +122,24 @@ export default function TaskDrawer({
   const reload = () => {
     setVersion((value) => value + 1);
     onChanged();
+  };
+
+  const leave = (next: () => void) => {
+    if (writing.current) return;
+    if (!mode || !dirty.current) {
+      next();
+      return;
+    }
+    modal.confirm({
+      title: '放弃尚未保存的治疗信息？',
+      content: '离开后，本次填写的内容将丢失。',
+      okText: '放弃填写',
+      cancelText: '继续填写',
+      onOk: () => {
+        dirty.current = false;
+        next();
+      },
+    });
   };
 
   const run = content?.run.execution;
@@ -134,7 +176,8 @@ export default function TaskDrawer({
   }
 
   async function submit(values: Record<string, unknown>) {
-    if (!content || !task || !mode || busy) return false;
+    if (!content || !task || !mode || writing.current) return false;
+    writing.current = true;
     setBusy(true);
     setError(undefined);
     setNotice(undefined);
@@ -145,6 +188,7 @@ export default function TaskDrawer({
       patient: task.patient,
       encounter_key: content.visit.key,
     };
+    let identityMismatch = false;
     try {
       switch (mode) {
         case 'arrival':
@@ -170,8 +214,7 @@ export default function TaskDrawer({
             episode_id: effectiveEpisode,
             task_id: task.name,
           });
-          if (result.matched !== true)
-            setNotice('现场身份核对未通过，请重新核实患者身份和本次安排。');
+          identityMismatch = result.matched !== true;
           break;
         }
         case 'risk':
@@ -232,7 +275,15 @@ export default function TaskDrawer({
           });
           break;
       }
-      if (mode !== 'identity') message.success('操作已保存');
+      dirty.current = false;
+      setNotice(
+        identityMismatch
+          ? {
+              type: 'warning',
+              title: '现场身份核对未通过，请重新核实患者身份和本次安排。',
+            }
+          : { type: 'success', title: receipts[mode] },
+      );
       setMode(undefined);
       reload();
       return true;
@@ -240,6 +291,7 @@ export default function TaskDrawer({
       setError(errorMessage(reason));
       return false;
     } finally {
+      writing.current = false;
       setBusy(false);
     }
   }
@@ -249,6 +301,7 @@ export default function TaskDrawer({
       type={primary ? 'primary' : 'default'}
       disabled={busy}
       onClick={() => {
+        dirty.current = false;
         setMode(key);
         setError(undefined);
         setNotice(undefined);
@@ -265,31 +318,40 @@ export default function TaskDrawer({
       }
       open
       size="min(920px, 100vw)"
-      onClose={() => {
-        if (!busy) onClose();
-      }}
+      onClose={() => leave(onClose)}
     >
       <div className={styles.workspace}>
-        {error && (
-          <Alert
-            type="error"
-            showIcon
-            title={error}
-            action={
-              <Button
-                size="small"
-                disabled={busy}
-                onClick={() => {
-                  setMode(undefined);
-                  reload();
-                }}
-              >
-                刷新任务
-              </Button>
-            }
-          />
+        {(notice || error) && (
+          <div ref={feedback} tabIndex={-1} className={styles.reviewPanel}>
+            {notice && <Alert showIcon {...notice} />}
+            {error && (
+              <Alert
+                type="error"
+                showIcon
+                title={
+                  !content && notice
+                    ? '最新任务详情加载失败，请刷新任务。'
+                    : error
+                }
+                description={!content && notice ? error : undefined}
+                action={
+                  <Button
+                    size="small"
+                    disabled={busy}
+                    onClick={() =>
+                      leave(() => {
+                        setMode(undefined);
+                        reload();
+                      })
+                    }
+                  >
+                    刷新任务
+                  </Button>
+                }
+              />
+            )}
+          </div>
         )}
-        {notice && <Alert type="warning" showIcon title={notice} />}
         {!content && !error && <Spin />}
         {content && task && (
           <>
@@ -384,9 +446,11 @@ export default function TaskDrawer({
                     <Typography.Text>康复疗程</Typography.Text>
                     <Select
                       aria-label="康复疗程"
+                      disabled={!!mode || busy}
                       value={effectiveEpisode}
                       onChange={(value) => {
                         setMode(undefined);
+                        setNotice(undefined);
                         setEpisode(value);
                       }}
                       options={content.episodes.map((item) => ({
@@ -505,7 +569,15 @@ export default function TaskDrawer({
                 content={content}
                 busy={busy}
                 submit={submit}
-                close={() => setMode(undefined)}
+                onEdited={() => {
+                  dirty.current = true;
+                }}
+                close={() =>
+                  leave(() => {
+                    setMode(undefined);
+                    setError(undefined);
+                  })
+                }
               />
             )}
           </>
@@ -520,14 +592,21 @@ function ModeForm({
   content,
   busy,
   submit,
+  onEdited,
   close,
 }: {
   mode: Mode;
   content: TaskDetail;
   busy: boolean;
   submit: (value: Record<string, unknown>) => Promise<boolean>;
+  onEdited: () => void;
   close: () => void;
 }) {
+  const entry = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    entry.current?.focus({ preventScroll: true });
+    entry.current?.scrollIntoView({ block: 'start' });
+  }, []);
   const risks = content.onsite?.risk;
   const units = content.run.units.map((unit) => ({ value: unit, label: unit }));
   const plans = content.plans.map((row) => ({
@@ -536,7 +615,7 @@ function ModeForm({
   }));
   return (
     <ClinicalSection title={titles[mode]} icon={<FormOutlined />}>
-      <div className={styles.formContext}>
+      <div ref={entry} tabIndex={-1} className={styles.formContext}>
         <strong>{content.identity.patient_name}</strong>
         <span>{content.task.therapy_type}</span>
         <small>任务 {content.task.name}</small>
@@ -554,6 +633,7 @@ function ModeForm({
           therapy_plan: plans.length === 1 ? plans[0].value : undefined,
         }}
         onFinish={submit}
+        onValuesChange={onEdited}
         submitter={{
           searchConfig: {
             submitText:
@@ -562,11 +642,17 @@ function ModeForm({
                 : mode === 'start'
                   ? '确认开始治疗'
                   : '确认保存',
-            resetText: '返回',
           },
-          onReset: close,
           submitButtonProps: { loading: busy },
-          resetButtonProps: { disabled: busy },
+          resetButtonProps: false,
+          render: (_, buttons) => (
+            <Space wrap>
+              <Button onClick={close} disabled={busy}>
+                返回
+              </Button>
+              {buttons}
+            </Space>
+          ),
         }}
       >
         {(mode === 'arrival' || mode === 'identity') && (

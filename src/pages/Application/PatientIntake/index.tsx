@@ -10,6 +10,7 @@ type Props = {
   profiles: boolean;
   visits: boolean;
   initialTab: 'visits' | 'profiles';
+  initialKind?: 'outpatient';
   onOpenWorkstation?: (key: string) => void;
 };
 
@@ -17,6 +18,7 @@ export default function PatientIntake({
   profiles,
   visits,
   initialTab,
+  initialKind,
   onOpenWorkstation,
 }: Props) {
   const [actionHost, setActionHost] = useState<HTMLDivElement | null>(null);
@@ -29,6 +31,7 @@ export default function PatientIntake({
             label: '就诊登记',
             children: (
               <PatientVisits
+                initialKind={initialKind}
                 actionHost={actionHost}
                 allowRegistration={profiles}
                 onOpenWorkstation={onOpenWorkstation}

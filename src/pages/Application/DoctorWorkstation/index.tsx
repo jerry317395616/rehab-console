@@ -96,8 +96,10 @@ const stageNames: Record<string, string> = {
 
 export default function DoctorWorkstation({
   initialEncounter,
+  initialPicker = false,
 }: {
   initialEncounter?: string;
+  initialPicker?: boolean;
 } = {}) {
   const { message, modal } = App.useApp();
   const screens = Grid.useBreakpoint();
@@ -114,7 +116,9 @@ export default function DoctorWorkstation({
   const [selectedKey, setSelectedKey] = useState('');
   const [contextLoading, setContextLoading] = useState(false);
   const [orderKind, setOrderKind] = useState<OrderKind>('Treatment');
-  const [patientPicker, setPatientPicker] = useState(false);
+  const [patientPicker, setPatientPicker] = useState(
+    initialPicker && !initialEncounter,
+  );
   const [referenceOpen, setReferenceOpen] = useState(false);
   const [clinicalTool, setClinicalTool] =
     useState<keyof typeof clinicalTools>();

@@ -9,6 +9,7 @@ import {
 import { Alert, App, Button, Descriptions, Form } from 'antd';
 import dayjs from 'dayjs';
 import React, { useEffect, useRef, useState } from 'react';
+import { statusOf } from '@/services/rehab/auth';
 import {
   OpsDirectory,
   OpsReview,
@@ -19,22 +20,47 @@ import { errorMessage } from './service';
 import { type Planning, type Task, taskPost } from './taskService';
 
 type ChangeOptions = {
-  episodes: { name: string; title: string }[];
+  episodes: { name: string; title: string; status?: string }[];
+  can_manage?: boolean;
   planning?: Planning;
   timezone: string;
 };
+type Slot = Pick<Task, 'starts_at' | 'ends_at' | 'room'>;
+type ChangeFields = {
+  episode: string;
+  reason: string;
+  notice_text?: string;
+  next_step?: string;
+  starts_at: dayjs.Dayjs;
+  ends_at: dayjs.Dayjs;
+  room: string;
+  therapy_team?: string;
+  booking_mode?: Task['rehab_booking_mode'];
+  equipment_list?: string[];
+  collaborators?: string[];
+  acknowledged?: boolean;
+  targets_confirmed?: boolean;
+};
 type Preview = {
   preview_token: string;
+  source_task?: string;
+  episode?: string;
   impacts: { object: string; current: string; handling: string }[];
   targets: { user: string; name: string; role: string }[];
 };
-export default function TaskChange({
-  task,
-  action,
-  initialSlot,
-  onClose,
-  onSaved,
-}: {
+const nextSteps = [
+  { value: 'Replan', label: '待重新安排' },
+  { value: 'MedicalReview', label: '医师复核' },
+  { value: 'NoFurther', label: '本次无需安排' },
+];
+type Review = Preview & {
+  slot?: Slot;
+  details: { label: string; children: string; fullWidth?: boolean }[];
+  payload: Record<string, unknown> & { request_id: string };
+};
+type Receipt = { task: string; action: string; change: string };
+type Recovery = { found: false } | ({ found: true } & Receipt);
+type ChangeProps = {
   task: Task;
   action: 'Reschedule' | 'Cancel';
   initialSlot?: Pick<
@@ -45,43 +71,248 @@ export default function TaskChange({
     collaborators: string[];
   };
   onClose: () => void;
-  onSaved: () => void;
-}) {
-  const [form] = Form.useForm();
+  onSaved: (slot?: Slot) => void;
+};
+
+function uncertain(error: unknown) {
+  const status = statusOf(error);
+  const keep = (
+    error as { response?: { data?: { rehab_keep_request?: boolean } } }
+  )?.response?.data?.rehab_keep_request;
+  return keep || !status || status >= 500 || status === 408;
+}
+
+function changeProposal(
+  task: Task,
+  action: ChangeProps['action'],
+  fields: ChangeFields,
+  options: ChangeOptions,
+) {
+  const { episode, reason, next_step, room, starts_at, ends_at, booking_mode } =
+    fields;
+  const data = {
+    action,
+    name: task.name,
+    expected_modified: task.modified,
+    episode,
+  };
+  const details: Review['details'] = [
+    {
+      label: '疗程',
+      children:
+        options.episodes.find((row) => row.name === episode)?.title || episode,
+    },
+    { label: '变更原因', children: reason },
+  ];
+  if (action === 'Cancel') {
+    details.push({
+      label: '取消后去向',
+      children:
+        nextSteps.find((item) => item.value === next_step)?.label || '未选择',
+    });
+    return { data: { ...data, next_step }, details, slot: undefined };
+  }
+  const { planning } = options;
+  const slot = {
+    starts_at: dayjs(starts_at).format('YYYY-MM-DD HH:mm:00'),
+    ends_at: dayjs(ends_at).format('YYYY-MM-DD HH:mm:00'),
+    room,
+  };
+  const equipment = [...(fields.equipment_list || [])].sort();
+  const collaborators = [...(fields.collaborators || [])];
+  const team = fields.therapy_team || task.therapy_team;
+  const resource = (name: string) =>
+    planning?.resources.find((item) => item.name === name)?.resource_name ||
+    name;
+  const therapist = (name: string) =>
+    planning?.therapists.find((item) => item.name === name)?.full_name || name;
+  details.push(
+    {
+      label: '所选新时段',
+      children: `${slot.starts_at.slice(0, 16)} 至 ${slot.ends_at.slice(0, 16)}（${options.timezone}）`,
+      fullWidth: true,
+    },
+    { label: '治疗场地', children: resource(room) },
+    { label: '治疗设备', children: equipment.map(resource).join('、') || '无' },
+    {
+      label: '治疗组',
+      children:
+        planning?.teams.find((item) => item.name === team)?.team_name ||
+        team ||
+        '未指定',
+    },
+    {
+      label: '协作治疗师',
+      children: collaborators.map(therapist).join('、') || '无',
+    },
+    {
+      label: '安排方式',
+      children: booking_mode === 'Onsite' ? '现场安排' : '提前预约',
+    },
+  );
+  return {
+    data: {
+      ...data,
+      ...slot,
+      equipment: equipment[0] || null,
+      equipment_list: equipment,
+      collaborators,
+      therapy_team: team,
+      booking_mode,
+    },
+    slot,
+    details,
+  };
+}
+
+export default function TaskChange(props: ChangeProps) {
+  return (
+    <ChangeForm
+      key={JSON.stringify([props.task.name, props.task.modified, props.action])}
+      {...props}
+    />
+  );
+}
+
+function ChangeForm({
+  task,
+  action,
+  initialSlot,
+  onClose,
+  onSaved,
+}: ChangeProps) {
+  const [form] = Form.useForm<ChangeFields>();
   const proposalVersion = useRef(0);
   const [retry, setRetry] = useState(0);
   const [options, setOptions] = useState<ChangeOptions>();
-  const [preview, setPreview] = useState<Preview>();
+  const [preview, setPreview] = useState<Review>();
   const [error, setError] = useState<string>();
-  const requestId = useRef(crypto.randomUUID());
+  const [recovery, setRecovery] = useState<'lookup' | 'retry'>();
+  const [saving, setSaving] = useState(false);
+  const feedback = useRef<HTMLDivElement>(null);
+  const pending = useRef(false);
+  const active = useRef(false);
   const { message } = App.useApp();
+  const unavailable =
+    options?.can_manage === false
+      ? '当前账号没有预约变更权限，请联系管理员核对授权。'
+      : options && !options.episodes.length
+        ? '未找到可用的关联疗程。请联系接诊医师在「疗程与治疗计划」核对本次就诊与医嘱的关联和疗程状态，或请管理员核对读取权限。'
+        : undefined;
+
   useEffect(() => {
-    let active = true;
+    active.current = true;
+    return () => {
+      active.current = false;
+    };
+  }, []);
+  useEffect(() => {
+    if (!saving && (error || recovery)) {
+      feedback.current?.scrollIntoView({ block: 'nearest' });
+    }
+  }, [error, recovery, saving]);
+  useEffect(() => {
+    let current = true;
     setError(undefined);
+    setOptions(undefined);
     taskPost<ChangeOptions>('schedule_change_api', 'get_options', {
       name: task.name,
     })
-      .then((value) => {
-        if (active) setOptions(value);
+      .then((value: ChangeOptions) => {
+        if (!current) return;
+        const episodes = value.episodes.filter(
+          (item) =>
+            action === 'Cancel' ||
+            !['Ended', 'Closed'].includes(item.status || ''),
+        );
+        setOptions({ ...value, episodes });
+        form.setFieldValue(
+          'episode',
+          episodes.length === 1 ? episodes[0].name : undefined,
+        );
       })
       .catch((reason) => {
-        if (active) setError(errorMessage(reason));
+        if (current) setError(errorMessage(reason));
       });
     return () => {
-      active = false;
+      current = false;
     };
-  }, [task.name, retry]);
+  }, [task.name, action, form, retry]);
+
+  function invalidate() {
+    proposalVersion.current++;
+    setPreview(undefined);
+    setRecovery(undefined);
+    setError(undefined);
+    form.setFieldsValue({ acknowledged: false, targets_confirmed: false });
+  }
+
+  async function submitReview(review: Review) {
+    const matches = (receipt?: Receipt) =>
+      receipt?.task === task.name &&
+      receipt.action === action &&
+      Boolean(receipt.change);
+    if (recovery !== 'lookup') {
+      try {
+        const receipt = await taskPost<Receipt>(
+          'schedule_change_api',
+          'confirm',
+          {
+            ...review.payload,
+            acknowledged: true,
+            targets_confirmed: true,
+          },
+        );
+        if (matches(receipt)) return true;
+      } catch (failure) {
+        if (!uncertain(failure)) {
+          if (!active.current) return false;
+          invalidate();
+          setError(errorMessage(failure));
+          return false;
+        }
+      }
+    }
+    if (!active.current) return false;
+    setRecovery('lookup');
+    try {
+      const receipt = await taskPost<Recovery>(
+        'schedule_change_api',
+        'recover',
+        {
+          request_id: review.payload.request_id,
+        },
+      );
+      if (!active.current) return false;
+      if (receipt?.found === true && matches(receipt)) return true;
+      if (receipt?.found === false) {
+        setRecovery('retry');
+      } else {
+        setError('返回的变更记录与本次预约不一致，请联系管理员核对。');
+      }
+    } catch (failure) {
+      if (active.current) setError(errorMessage(failure));
+    }
+    return false;
+  }
   return (
-    <ModalForm
+    <ModalForm<ChangeFields>
+      disabled={saving || !!recovery || !options || !!unavailable}
+      dateFormatter={false}
       scrollToFirstError={{ block: 'center', focus: true }}
       open
       form={form}
       title={action === 'Cancel' ? '取消预约与影响确认' : '改约与影响确认'}
       loading={!options && !error}
       width={760}
-      modalProps={{ destroyOnHidden: true }}
+      modalProps={{
+        destroyOnHidden: true,
+        closable: !saving,
+        keyboard: !saving,
+        mask: { closable: false },
+      }}
       onOpenChange={(open) => {
-        if (!open) onClose();
+        if (!open && !saving) onClose();
       }}
       initialValues={{
         starts_at: dayjs(initialSlot?.starts_at || task.starts_at),
@@ -104,83 +335,103 @@ export default function TaskChange({
             (key) => !['acknowledged', 'targets_confirmed'].includes(key),
           )
         ) {
-          proposalVersion.current++;
-          setPreview(undefined);
-          form.setFieldsValue({
-            acknowledged: false,
-            targets_confirmed: false,
-          });
+          if (!saving && !recovery) invalidate();
         }
       }}
       submitter={{
-        submitButtonProps: { disabled: !options },
+        resetButtonProps: { disabled: saving },
+        submitButtonProps: {
+          disabled: !options || Boolean(unavailable) || saving,
+        },
         searchConfig: {
-          submitText: preview ? '确认影响并保存' : '预览实际影响',
+          submitText:
+            recovery === 'lookup'
+              ? '查询原请求结果'
+              : recovery === 'retry'
+                ? '用原请求重试'
+                : preview
+                  ? '确认影响并保存'
+                  : '预览实际影响',
         },
       }}
       onFinish={async (values) => {
-        if (!options) return false;
+        if (!options || unavailable || pending.current || !active.current)
+          return false;
+        pending.current = true;
         setError(undefined);
         const version = proposalVersion.current;
-        const {
-          reason,
-          notice_text,
-          acknowledged,
-          targets_confirmed,
-          ...proposal
-        } = values;
-        const data: Record<string, unknown> = {
-          ...proposal,
-          action,
-          name: task.name,
-          expected_modified: task.modified,
-        };
-        if (action === 'Reschedule') {
-          data.starts_at = dayjs(values.starts_at).format(
-            'YYYY-MM-DD HH:mm:00',
-          );
-          data.ends_at = dayjs(values.ends_at).format('YYYY-MM-DD HH:mm:00');
-          data.equipment = [...(values.equipment_list || [])].sort()[0] || null;
-        }
+        let saved = false;
         try {
-          if (!preview) {
+          if (preview) {
+            if (!values.acknowledged || !values.targets_confirmed) return false;
+            setSaving(true);
+            saved = await submitReview(preview);
+          } else {
+            const { data, slot, details } = changeProposal(
+              task,
+              action,
+              values,
+              options,
+            );
+            const { episode, reason, notice_text } = values;
             const result = await taskPost<Preview>(
               'schedule_change_api',
               'preview',
               data,
             );
-            if (proposalVersion.current === version) setPreview(result);
-            return false;
+            if (!active.current || proposalVersion.current !== version)
+              return false;
+            if (
+              !result?.preview_token ||
+              !Array.isArray(result.impacts) ||
+              !Array.isArray(result.targets) ||
+              (result.source_task && result.source_task !== task.name) ||
+              (result.episode && result.episode !== episode)
+            ) {
+              setError('预览结果与当前预约不一致，请重新加载预约。');
+              return false;
+            }
+            setPreview({
+              ...result,
+              slot,
+              details,
+              payload: {
+                ...data,
+                preview_token: result.preview_token,
+                reason,
+                notice_text,
+                request_id: crypto.randomUUID(),
+              },
+            });
           }
-          await taskPost('schedule_change_api', 'confirm', {
-            ...data,
-            preview_token: preview.preview_token,
-            reason,
-            notice_text,
-            acknowledged,
-            targets_confirmed,
-            request_id: requestId.current,
-          });
-          message.success('预约变更已保存');
-          onSaved();
-          return true;
         } catch (failure) {
-          setError(errorMessage(failure));
-          return false;
+          if (active.current && proposalVersion.current === version)
+            setError(errorMessage(failure));
+        } finally {
+          if (!saved) pending.current = false;
+          if (active.current) setSaving(false);
         }
+        if (!saved || !active.current) return false;
+        message.success('预约变更已保存');
+        onSaved(preview?.slot);
+        return true;
       }}
     >
-      {error && (
-        <Alert
-          type="error"
-          showIcon
-          title={error}
-          action={
-            !options ? (
-              <Button onClick={() => setRetry((v) => v + 1)}>重试</Button>
-            ) : undefined
-          }
-        />
+      {(unavailable || (error && !recovery)) && (
+        <div ref={feedback} role="alert">
+          <Alert
+            type={unavailable ? 'warning' : 'error'}
+            showIcon
+            title={unavailable || error}
+            action={
+              !options || unavailable ? (
+                <Button disabled={false} onClick={() => setRetry((v) => v + 1)}>
+                  重试
+                </Button>
+              ) : undefined
+            }
+          />
+        </div>
       )}
       <OpsReviewSteps preview={Boolean(preview)} />
       <OpsSection title="当前预约">
@@ -195,15 +446,6 @@ export default function TaskChange({
               label: '原预约',
               children: `${task.starts_at.slice(0, 16)} 至 ${task.ends_at.slice(0, 16)} · ${task.room}`,
             },
-            ...(initialSlot
-              ? [
-                  {
-                    key: 'next',
-                    label: '所选新时段',
-                    children: `${initialSlot.starts_at.slice(0, 16)} 至 ${initialSlot.ends_at.slice(0, 16)} · ${initialSlot.room}`,
-                  },
-                ]
-              : []),
           ]}
         />
       </OpsSection>
@@ -214,6 +456,7 @@ export default function TaskChange({
         <ProFormSelect
           name="episode"
           label="关联康复疗程"
+          allowClear={false}
           options={options?.episodes.map((r) => ({
             value: r.name,
             label: r.title || r.name,
@@ -224,11 +467,7 @@ export default function TaskChange({
           <ProFormSelect
             name="next_step"
             label="取消后去向"
-            options={[
-              { value: 'Replan', label: '待重新安排' },
-              { value: 'MedicalReview', label: '医师复核' },
-              { value: 'NoFurther', label: '本次无需安排' },
-            ]}
+            options={nextSteps}
             rules={[{ required: true }]}
           />
         ) : (
@@ -279,6 +518,7 @@ export default function TaskChange({
             <ProFormSelect
               name="therapy_team"
               label="治疗组"
+              allowClear={false}
               options={options?.planning?.teams.map((r) => ({
                 value: r.name,
                 label: r.team_name,
@@ -287,6 +527,7 @@ export default function TaskChange({
             <ProFormSelect
               name="booking_mode"
               label="安排方式"
+              allowClear={false}
               options={[
                 { value: 'Advance', label: '提前预约' },
                 { value: 'Onsite', label: '现场安排' },
@@ -310,6 +551,16 @@ export default function TaskChange({
       </OpsSection>
       {preview && (
         <OpsReview>
+          <Descriptions
+            title={action === 'Cancel' ? '取消安排核对' : '新预约核对'}
+            size="small"
+            column={{ xs: 1, sm: 2 }}
+            items={preview.details.map(({ fullWidth, ...item }) => ({
+              ...item,
+              key: item.label,
+              span: fullWidth ? 'filled' : 1,
+            }))}
+          />
           <OpsDirectory<Preview['impacts'][number]>
             heading="变更影响"
             icon={<AuditOutlined />}
@@ -360,6 +611,20 @@ export default function TaskChange({
             已核对通知对象
           </ProFormCheckbox>
         </OpsReview>
+      )}
+      {recovery && !saving && (
+        <div ref={feedback} role="alert">
+          <Alert
+            showIcon
+            type="warning"
+            title={
+              recovery === 'lookup'
+                ? '保存结果待核实，请查询原请求结果'
+                : '暂未查到变更记录，可用原请求重试'
+            }
+            description={`${error || ''}请勿另建变更。请求编号 ${preview?.payload.request_id}`}
+          />
+        </div>
       )}
     </ModalForm>
   );

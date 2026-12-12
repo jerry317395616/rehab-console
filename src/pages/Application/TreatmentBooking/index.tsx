@@ -124,6 +124,10 @@ export default function TreatmentBooking({
     read<Options>('options')
       .then((value) => {
         if (!active) return;
+        if (value.scope_notice) {
+          setOptionsError(value.scope_notice);
+          return;
+        }
         setOptions(value);
         const routedDate =
           initialOrder &&
@@ -636,28 +640,36 @@ export default function TreatmentBooking({
                   </Button>
                 )}
               </Flex>
-              <ProTable
-                rowKey={(row) => `${row.event_time}:${row.action}`}
-                headerTitle="操作记录"
-                dataSource={detail.events}
-                search={false}
-                options={false}
-                pagination={false}
-                columns={[
-                  { title: '时间', dataIndex: 'event_time' },
-                  {
-                    title: '操作',
-                    dataIndex: 'action',
-                    valueEnum: {
-                      schedule: '预约',
-                      reschedule: '改约',
-                      cancel: '取消',
+              {detail.can_read_events === false ? (
+                <Alert
+                  type="info"
+                  showIcon
+                  title="当前账号没有操作记录的读取权限。"
+                />
+              ) : (
+                <ProTable
+                  rowKey={(row) => `${row.event_time}:${row.action}`}
+                  headerTitle="操作记录"
+                  dataSource={detail.events}
+                  search={false}
+                  options={false}
+                  pagination={false}
+                  columns={[
+                    { title: '时间', dataIndex: 'event_time' },
+                    {
+                      title: '操作',
+                      dataIndex: 'action',
+                      valueEnum: {
+                        schedule: '预约',
+                        reschedule: '改约',
+                        cancel: '取消',
+                      },
                     },
-                  },
-                  { title: '操作人', dataIndex: 'actor' },
-                  { title: '说明', dataIndex: 'reason' },
-                ]}
-              />
+                    { title: '操作人', dataIndex: 'actor' },
+                    { title: '说明', dataIndex: 'reason' },
+                  ]}
+                />
+              )}
             </Flex>
           )}
         </Drawer>
@@ -668,10 +680,11 @@ export default function TreatmentBooking({
           action={change.action}
           initialSlot={change.slot}
           onClose={() => setChange(undefined)}
-          onSaved={() => {
-            if (change.slot) {
-              setDate(change.slot.starts_at.slice(0, 10));
-              setRecordsDate(change.slot.starts_at.slice(0, 10));
+          onSaved={(confirmedSlot) => {
+            if (confirmedSlot) {
+              const confirmedDate = confirmedSlot.starts_at.slice(0, 10);
+              setDate(confirmedDate);
+              setRecordsDate(confirmedDate);
             }
             setChange(undefined);
             closeBooking();

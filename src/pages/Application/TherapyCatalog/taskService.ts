@@ -41,6 +41,7 @@ export type Task = {
 };
 export type TaskDetail = {
   task: Task;
+  can_read_events?: boolean;
   billing?: ChargeProgress | null;
   pending_signature?: boolean;
   user: string;

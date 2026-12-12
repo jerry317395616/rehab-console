@@ -49,7 +49,11 @@ type Preview = {
   confirmation: string;
 };
 
-export default function ChargeInvoice() {
+export default function ChargeInvoice({
+  initialSettlement,
+}: {
+  initialSettlement?: ExecutionChargeRow['settlement'];
+} = {}) {
   const [target, setTarget] = useState<ExecutionChargeRow | 'manual'>();
   const [receipt, setReceipt] = useState<{
     message: string;
@@ -59,7 +63,11 @@ export default function ChargeInvoice() {
   const row = target === 'manual' ? undefined : target;
   return (
     <>
-      <ChargeQueue onOpen={setTarget} receipt={receipt} />
+      <ChargeQueue
+        onOpen={setTarget}
+        receipt={receipt}
+        initialSettlement={initialSettlement}
+      />
       <Drawer
         title={target === 'manual' ? '按治疗记录收费' : '执行收费核对'}
         open={Boolean(target)}

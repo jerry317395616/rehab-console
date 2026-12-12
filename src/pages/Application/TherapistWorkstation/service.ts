@@ -56,6 +56,7 @@ export type TaskRow = {
   ends_at: string;
   assigned_to_name: string;
   phase: keyof typeof phases;
+  claim_notice?: string;
   arrival?: Arrival;
   execution?: Readiness;
 };

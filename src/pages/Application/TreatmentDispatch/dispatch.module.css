@@ -1,44 +1,43 @@
 .workspace {
   container: dispatch / inline-size;
+  display: flex;
+  flex-direction: column;
   min-width: 0;
-  border-radius: 16px;
-  box-shadow: 0 4px 20px rgb(22 45 49 / 5%);
+  height: 100%;
+  min-height: 0;
 }
 
 .header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 12px;
-  padding: 22px 24px 12px;
-}
-
-.header h2 {
-  margin: 0 0 3px;
-  font-size: 19px;
-  font-weight: 650;
-  color: var(--ant-color-text-heading, #1c3037);
-}
-
-.headerIcon {
   display: grid;
-  place-items: center;
-  width: 44px;
-  height: 44px;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 24px;
   flex: none;
-  border-radius: 12px;
-  background: #e5f3ef;
-  color: #176658;
-  font-size: 21px;
+  min-height: 54px;
+}
+
+.header h1 {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 600;
+  color: var(--ant-color-text-heading, #1c3037);
+  line-height: 1.3;
+}
+
+.headerActions,
+.filterActions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.headerActions [role="status"] {
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
 }
 
 .help {
   max-width: min(290px, 75vw);
-}
-
-.tabs {
-  padding-inline: 24px;
 }
 
 .tabs > [class~="ant-tabs-nav"] {
@@ -46,56 +45,36 @@
 }
 
 .filters {
-  padding: 16px 24px;
-  background: var(--ant-color-fill-quaternary, #f7fafb);
+  flex: none;
+  padding: 10px 12px;
   border-bottom: 1px solid var(--ant-color-border-secondary, #edf0f2);
 }
 
-.formRow,
-.extraFilters {
-  display: grid;
-  gap: 12px 16px;
-  align-items: end;
-}
-
 .formRow {
-  grid-template-columns: minmax(220px, 1.4fr) minmax(160px, 1fr) auto;
-}
-
-.extraFilters {
-  grid-template-columns: repeat(auto-fit, minmax(156px, 1fr));
-  padding-top: 14px;
-  margin-top: 14px;
-  border-top: 1px solid var(--ant-color-border-secondary, #edf0f2);
+  display: grid;
+  grid-template-columns: minmax(0, 414px) minmax(0, 260px) auto;
+  align-items: center;
+  gap: 8px;
 }
 
 .filters [class~="ant-form-item"] {
   min-width: 0;
-  margin-bottom: 0;
+  margin: 0;
 }
 
-.filters [class~="ant-form-item-label"] {
-  padding-bottom: 4px;
-}
-
-.results {
-  padding: 0 24px 16px;
-}
-
-.resultBar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding-block: 10px;
+.results [class~="ant-alert"] {
+  flex: none;
+  margin: 6px 12px;
+  overflow-wrap: anywhere;
 }
 
 .cellStack {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   justify-items: start;
-  gap: 4px;
+  gap: 2px;
   overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
 }
 
 .cellStack > * {
@@ -106,7 +85,7 @@
 .meta,
 .notice {
   font-size: 12px;
-  line-height: 1.55;
+  line-height: 1.5;
 }
 
 .meta {
@@ -136,8 +115,8 @@
   gap: 4px;
 }
 
-.results .actionHead {
-  text-align: end;
+.results [class~="ant-table-tbody"] > tr > [class~="ant-table-cell"] {
+  padding-block: 10px;
 }
 
 .loadingSpace {
@@ -149,24 +128,26 @@
 }
 
 @container dispatch (max-width: 920px) {
-  .formRow {
-    grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  .header {
+    gap: 12px;
   }
 
-  .filterActions {
-    grid-column: 1 / -1;
+  .results [class~="ant-table-body"] {
+    padding: 8px;
   }
 
-  .results [class~="ant-table-container"] table {
+  .results [class~="ant-table-body"] table,
+  .results [class~="ant-table-tbody"] {
+    display: block;
     width: 100%;
-    table-layout: auto;
   }
 
-  .results [class~="ant-table-container"] colgroup {
+  .results [class~="ant-table-container"] colgroup,
+  .results [class~="ant-table-measure-row"] {
     display: none;
   }
 
-  .results [class~="ant-table-thead"] {
+  .results [class~="ant-table-header"] {
     position: absolute;
     width: 1px;
     height: 1px;
@@ -174,32 +155,30 @@
     clip-path: inset(50%);
   }
 
-  .results [class~="ant-table-tbody"] {
+  .results [class~="ant-table-placeholder"],
+  .results [class~="ant-table-placeholder"] > td {
     display: block;
+    width: 100%;
   }
 
   .results [class~="ant-table-tbody"] > tr[class~="ant-table-row"] {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(104px, 0.9fr);
-    gap: 10px 14px;
-    margin-bottom: 10px;
-    padding: 14px;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(112px, 0.9fr);
+    gap: 10px 12px;
+    padding: 12px;
     border: 1px solid var(--ant-color-border-secondary, #e3e9eb);
-    border-radius: 12px;
+    border-radius: 10px;
+  }
+
+  .results [class~="ant-table-row"] + [class~="ant-table-row"] {
+    margin-top: 8px;
   }
 
   .workspace
     .results
     [class~="ant-table-tbody"]
     > tr[class~="ant-table-row"]
-    > td:is(
-      .patientCell,
-      .therapyCell,
-      .statusCell,
-      .responsibilityCell,
-      .remainingCell,
-      .actionCell
-    ) {
+    > td {
     display: block;
     width: auto;
     min-width: 0;
@@ -208,70 +187,93 @@
     overflow-wrap: anywhere;
   }
 
-  .statusCell {
-    grid-column: 2;
-    grid-row: 1;
-  }
-
-  .actionCell {
-    grid-column: 2;
-    align-self: end;
-  }
-
-  .responsibilityCell::before,
-  .remainingCell::before {
+  .responsibilityCell::before {
+    content: "责任治疗师 / 治疗组";
     display: block;
     margin-bottom: 2px;
     font-size: 12px;
     color: var(--ant-color-text-secondary, #52636b);
   }
 
-  .responsibilityCell::before {
-    content: "责任治疗师 / 治疗组";
+  .actionCell {
+    align-self: end;
   }
 
-  .remainingCell::before {
-    content: "剩余次数";
+  .rowActions button {
+    min-height: 32px;
   }
 }
 
-@container dispatch (max-width: 480px) {
-  .header,
-  .tabs,
-  .filters,
-  .results {
-    padding-inline: 12px;
-  }
-
+@container dispatch (max-width: 670px) {
   .header {
-    padding-top: 14px;
-    gap: 8px;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0;
+    padding-top: 5px;
   }
 
-  .header h2 {
+  .header h1 {
     font-size: 17px;
   }
 
-  .headerIcon {
-    width: 36px;
-    height: 36px;
-    font-size: 17px;
+  .headerActions {
+    gap: 4px;
+  }
+
+  .tabs {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+
+  .tabs [class~="ant-tabs-tab"] {
+    margin-inline-start: 0;
+    padding: 8px 6px;
   }
 
   .tabs [class~="ant-tabs-tab"] + [class~="ant-tabs-tab"] {
-    margin-inline-start: 16px;
+    margin-inline-start: 8px;
   }
 
   .formRow {
-    grid-template-columns: minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr) minmax(108px, 0.75fr);
+    gap: 6px;
+  }
+
+  .filterActions {
+    grid-column: 1 / -1;
+  }
+
+  .filterActions button:last-child {
+    margin-inline-start: auto;
   }
 
   .filters {
-    padding-block: 12px;
+    padding: 8px;
   }
 
   .results [class~="ant-table-tbody"] > tr[class~="ant-table-row"] {
-    padding: 12px;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 0.85fr);
+    gap: 8px 12px;
+    padding: 10px;
+  }
+
+  .statusCell {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  .remainingCell {
+    grid-column: 1 / -1;
+  }
+
+  .remainingCell .cellStack {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 10px;
+    align-items: center;
+  }
+
+  .remainingCell .meta {
+    width: auto;
   }
 
   .workspace
@@ -280,14 +282,8 @@
     > tr[class~="ant-table-row"]
     > td.actionCell {
     grid-column: 1 / -1;
-    padding-top: 9px;
+    padding-top: 8px;
     border-top: 1px solid var(--ant-color-border-secondary, #edf0f2);
-  }
-
-  .remainingCell::before {
-    display: inline-block;
-    margin-inline-end: 6px;
-    margin-bottom: 0;
   }
 }
 

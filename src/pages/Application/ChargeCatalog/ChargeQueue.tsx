@@ -81,14 +81,17 @@ function time(row: Row) {
 export default function ChargeQueue({
   onOpen,
   receipt,
+  initialSettlement,
 }: {
+  initialSettlement?: Row['settlement'];
   onOpen: (value: Row | 'manual') => void;
   receipt?: Receipt;
 }) {
   const table = useRef<ActionType>(undefined);
   const latest = useRef(0);
   const [filters, setFilters] = useState<Filters>({
-    view: 'Pending',
+    view: initialSettlement ? 'Billed' : 'Pending',
+    settlement: initialSettlement,
     keyword: '',
   });
   const [text, setText] = useState('');

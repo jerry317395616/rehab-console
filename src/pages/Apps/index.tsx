@@ -1,6 +1,6 @@
 import { AppstoreOutlined, ArrowRightOutlined } from '@ant-design/icons';
 import { PageContainer, ProCard } from '@ant-design/pro-components';
-import { Link, useModel } from '@umijs/max';
+import { history, Link, useModel } from '@umijs/max';
 import { Avatar, Button, Empty, Result } from 'antd';
 import React, { useEffect, useState } from 'react';
 import DesktopSearch from '@/components/DesktopSearch';
@@ -12,6 +12,8 @@ import {
   safeApplicationPath,
 } from '@/services/rehab/apps';
 import { statusOf } from '@/services/rehab/auth';
+import { summaryRoute } from '../Application/summaryRoute';
+import WorkstationSummary from '../Application/WorkstationSummary';
 import styles from './Desktop.module.css';
 
 function Applications({ userId }: { userId: string }) {
@@ -56,6 +58,18 @@ function Applications({ userId }: { userId: string }) {
       }
     >
       <div className={styles.desktop}>
+        {!loading &&
+          !failure &&
+          !query.trim() &&
+          apps.some((app) => app.name === 'rehab') && (
+            <WorkstationSummary
+              variant="home"
+              onOpen={(id, key) => {
+                const route = summaryRoute(id, key);
+                if (route) history.push(route);
+              }}
+            />
+          )}
         {!loading &&
           (failure ? (
             <Result

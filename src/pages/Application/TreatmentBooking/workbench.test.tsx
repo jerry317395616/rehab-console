@@ -110,6 +110,27 @@ it('keeps the pending queue independent of the schedule date and opens a future 
   await expect.element(card).toHaveAttribute('aria-pressed', 'true');
 });
 
+it('shows a missing lead profile before loading a calendar and retries after correction', async () => {
+  backend(false);
+  const notice = '请核对负责人所属机构和医疗科室。';
+  request.mockResolvedValueOnce({
+    message: { date: '2026-11-30', can_book: false, scope_notice: notice },
+  });
+  await render(
+    <App>
+      <TreatmentBooking />
+    </App>,
+  );
+  await expect.element(page.getByText(notice)).toBeVisible();
+  expect(calls('day')).toHaveLength(0);
+  await page.getByRole('button', { name: /重.*试/ }).click();
+  await expect
+    .element(page.getByRole('button', { name: '查看下一天' }))
+    .toBeVisible();
+  expect(calls('day')).toHaveLength(1);
+  expect(calls('pending_orders')).toHaveLength(0);
+});
+
 it('lets a read-only user browse schedules and records without requesting booking data even with an order link', async () => {
   backend(false);
   await render(

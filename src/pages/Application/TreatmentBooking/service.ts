@@ -13,6 +13,7 @@ export type Filters = {
   status?: string;
 };
 export type Options = {
+  scope_notice?: string;
   date: string;
   companies: Choice[];
   departments: Choice[];

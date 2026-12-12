@@ -15,6 +15,7 @@ import {
 import { useEffect, useState } from 'react';
 import { OpsDetailTable, OpsSection } from '../OpsWorkspace';
 import TreatmentTasks from '../TherapyCatalog/TreatmentTasks';
+import { bookingPath } from './bookingRoute';
 import styles from './dispatch.module.css';
 import {
   api,
@@ -50,16 +51,13 @@ export default function DetailDrawer({
   }, [name, attempt]);
   const row = detail?.row;
   const openBooking = () => {
-    if (!row) return;
-    if (!bookingRoute) {
+    if (!row?.can_book) return;
+    const path = bookingPath(bookingRoute, row);
+    if (!path) {
       setBooking(true);
       return;
     }
-    const [pathname, query] = bookingRoute.split('?');
-    const params = new URLSearchParams(query);
-    params.set('order', row.name);
-    params.set('date', row.starts_on);
-    history.push(`${pathname}?${params}`);
+    history.push(path);
   };
   return (
     <Drawer

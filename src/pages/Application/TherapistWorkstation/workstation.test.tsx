@@ -3,6 +3,7 @@ import { expect, it, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-react';
 import TherapistWorkstation from './index';
+import TaskDrawer from './TaskDrawer';
 
 const api = vi.hoisted(() => vi.fn());
 vi.mock('@umijs/max', () => ({ request: api }));
@@ -98,4 +99,84 @@ it('keeps the day, keyword and task phase together, and opens the selected task 
   expect(drawer.element().scrollWidth).toBeLessThanOrEqual(
     window.innerWidth + 1,
   );
+});
+
+it('keeps edited fields and the request id on retry, and distinguishes a saved task from a failed reload', async () => {
+  await page.viewport(390, 768);
+  const changed = vi.fn();
+  const actions: { request: string; action: string; data: { note: string } }[] =
+    [];
+  let attempts = 0;
+  api.mockImplementation(async (url, config) => {
+    if (url.endsWith('.command')) {
+      actions.push(config.data);
+      if (actions.length === 1) throw new Error('interrupted');
+      return { message: {} };
+    }
+    expect(url).toMatch(/\.detail$/);
+    if (++attempts === 2) throw new Error('offline');
+    return {
+      message: {
+        task: {
+          name: 'TASK-2',
+          modified: 'version1',
+          patient: 'P2',
+          status: actions.length ? 'Accepted' : 'Scheduled',
+          therapy_type: '训练',
+          execution: {},
+        },
+        identity: { patient_name: '模拟患者' },
+        own: true,
+        visit: { key: 'pe:V-2', name: 'V-2' },
+        episode: 'EP-2',
+        episodes: [],
+        capabilities: { can_accept: !actions.length },
+        arrival: { label: '已到诊', status: 'Waiting' },
+        qualification: { passed: true },
+        plans: [],
+        run: { units: [], observations: [] },
+      },
+    };
+  });
+  await render(
+    <ConfigProvider theme={{ token: { motion: false } }}>
+      <App>
+        <TaskDrawer name="TASK-2" onClose={vi.fn()} onChanged={changed} />
+      </App>
+    </ConfigProvider>,
+  );
+  const drawer = page.getByRole('dialog', { name: /治疗任务/ });
+  await drawer.getByRole('button', { name: '确认接单' }).click();
+  const note = drawer.getByLabelText('接单交接说明');
+  await note.fill('交接说明测试');
+  await drawer.getByRole('button', { name: /返\s*回/ }).click();
+  await page.getByRole('button', { name: '继续填写' }).click();
+  await expect.element(note).toHaveValue('交接说明测试');
+  const save = drawer.getByRole('button', { name: '确认保存' });
+  await save.click();
+  await expect
+    .element(drawer.getByRole('button', { name: '刷新任务' }))
+    .toBeVisible();
+  await expect.element(note).toHaveValue('交接说明测试');
+  expect(changed).not.toHaveBeenCalled();
+  await save.click();
+  await expect
+    .element(drawer.getByText('已接单', { exact: true }))
+    .toBeVisible();
+  await expect
+    .element(drawer.getByText('最新任务详情加载失败，请刷新任务。'))
+    .toBeVisible();
+  expect(actions).toHaveLength(2);
+  expect(actions[0]).toMatchObject({
+    action: 'execution_claim',
+    data: { note: '交接说明测试' },
+  });
+  expect(actions[0].request).toBeTruthy();
+  expect(actions[1].request).toEqual(actions[0].request);
+  await drawer.getByRole('button', { name: '刷新任务' }).click();
+  await expect.element(drawer.getByText('V-2', { exact: true })).toBeVisible();
+  await expect
+    .element(drawer.getByText('已接单', { exact: true }))
+    .toBeVisible();
+  expect(actions).toHaveLength(2);
 });

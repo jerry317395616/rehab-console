@@ -38,6 +38,31 @@ beforeEach(() => {
   });
 });
 
+it.each(['Draft', 'Unpaid', 'PartlyPaid'] as const)(
+  'opens the %s collection queue from the overview',
+  async (state) => {
+    await render(
+      <App>
+        <ChargeQueue onOpen={vi.fn()} initialSettlement={state} />
+      </App>,
+    );
+    await expect
+      .element(page.getByRole('tab', { name: '收费记录' }))
+      .toHaveAttribute('aria-selected', 'true');
+    await vi.waitFor(() =>
+      expect(read).toHaveBeenLastCalledWith(
+        'execution_charging',
+        'get_queue',
+        expect.objectContaining({
+          view: 'Billed',
+          settlement: state,
+          current: 1,
+        }),
+      ),
+    );
+  },
+);
+
 it.each([1366, 390])(
   'keeps billing controls fixed while scrolling at %i px',
   async (width) => {

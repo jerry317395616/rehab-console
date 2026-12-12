@@ -11,6 +11,39 @@ vi.mock('@umijs/max', () => ({
   history: { block: () => () => {} },
 }));
 
+it('opens the current doctor’s outpatient picker for an overview handoff', async () => {
+  api.mockImplementation(async (url, config) => {
+    if (url.endsWith('.get_options'))
+      return {
+        message: {
+          doctor: [{ value: 'D-1' }],
+          patient_sources: outpatientSources,
+        },
+      };
+    expect(url).toMatch(/\.get_patient_choices$/);
+    expect(config.params).toMatchObject({
+      scope: 'mine',
+      view: 'today',
+      kind: 'outpatient',
+    });
+    return {
+      message: {
+        data: [{ patient: 'P-1', patient_name: '概览测试患者' }],
+        total: 1,
+      },
+    };
+  });
+  await render(
+    <App>
+      <DoctorWorkstation initialPicker />
+    </App>,
+  );
+  await expect
+    .element(page.getByRole('dialog', { name: '选择患者及就诊' }))
+    .toBeVisible();
+  await expect.element(page.getByText('概览测试患者')).toBeVisible();
+});
+
 it('opens the original submission sheet from a formal order and returns to the order', async () => {
   const visit = {
     key: 'pe:V7',

@@ -1,7 +1,11 @@
-import { AppstoreOutlined, UserOutlined } from '@ant-design/icons';
+import {
+  AppstoreOutlined,
+  DashboardOutlined,
+  UserOutlined,
+} from '@ant-design/icons';
 import { PageContainer, ProCard, ProLayout } from '@ant-design/pro-components';
 import { history, useLocation, useModel, useParams } from '@umijs/max';
-import { Avatar, Button, Empty, Grid, Result, Spin } from 'antd';
+import { Avatar, Button, Drawer, Empty, Grid, Result, Spin } from 'antd';
 import React, { useEffect, useState } from 'react';
 import rehabLogo from '@/assets/rehab.svg';
 import { AvatarDropdown } from '@/components/RightContent/AvatarDropdown';
@@ -49,6 +53,7 @@ import RosterPlans from './RosterPlans';
 import RosterSlots from './RosterSlots';
 import ScaleBank from './ScaleBank';
 import StaffProjects from './StaffProjects';
+import { summaryFilter, summaryRoute } from './summaryRoute';
 import TherapistWorkstation from './TherapistWorkstation';
 import TherapyCatalog from './TherapyCatalog';
 import TherapyTeams from './TherapyTeams';
@@ -56,6 +61,7 @@ import TreatmentBooking from './TreatmentBooking';
 import TreatmentDispatch from './TreatmentDispatch';
 import TreatmentResources from './TreatmentResources';
 import UserList from './UserList';
+import WorkstationSummary from './WorkstationSummary';
 
 const AssessmentWorkstation = React.lazy(
   () => import('./AssessmentWorkstation'),
@@ -70,6 +76,12 @@ function Application({ appName, user }: { appName: string; user: RehabUser }) {
   const location = useLocation();
   const screens = Grid.useBreakpoint();
   const search = new URLSearchParams(location.search);
+  const [summaryOpen, setSummaryOpen] = useState(false);
+  const fromSummary = appName === 'rehab' ? search.get('handoff') : null;
+  const initial = summaryFilter(fromSummary);
+  const queueKey = fromSummary
+    ? `${itemId}:${location.key || location.search}`
+    : itemId;
   const nodeKey = search.get('node');
   const rosterDay = search.get('day') || '';
   const [data, setData] = useState<ApplicationContext>();
@@ -186,8 +198,16 @@ function Application({ appName, user }: { appName: string; user: RehabUser }) {
     appName === 'rehab' &&
     selectedItem?.target?.type === 'DocType' &&
     selectedItem.target.name === 'Sales Invoice';
+  const dispatchQueue =
+    appName === 'rehab' &&
+    selectedItem?.target?.type === 'DocType' &&
+    selectedItem.target.name === 'Rehab Team Dispatch Item';
+  const therapistQueue =
+    appName === 'rehab' &&
+    selectedItem?.target?.type === 'Page' &&
+    selectedItem.target.name === 'rehab-treatment-workstation';
   const fullHeight =
-    (!!intake || chargeQueue) &&
+    (!!intake || chargeQueue || therapistQueue || dispatchQueue) &&
     !loading &&
     !failure &&
     !deniedModule &&
@@ -226,6 +246,18 @@ function Application({ appName, user }: { appName: string; user: RehabUser }) {
       )}
       onMenuHeaderClick={() => history.push('/apps')}
       actionsRender={() => [
+        appName === 'rehab' && data?.supported && selectedItem ? (
+          <Button
+            key="summary"
+            type="text"
+            aria-label="岗位概览"
+            title="岗位概览"
+            icon={<DashboardOutlined />}
+            onClick={() => setSummaryOpen(true)}
+          >
+            {screens.md ? '岗位概览' : null}
+          </Button>
+        ) : null,
         <React.Fragment key="apps">{back}</React.Fragment>,
         !screens.md ? (
           <AvatarDropdown key="account">
@@ -335,18 +367,22 @@ function Application({ appName, user }: { appName: string; user: RehabUser }) {
               />
             </React.Suspense>
           ) : chargeQueue && selectedItem ? (
-            <ChargeInvoice key={selectedItem.id} />
+            <ChargeInvoice
+              key={queueKey}
+              initialSettlement={initial.settlement}
+            />
           ) : selectedItem?.target?.type === 'Report' &&
             selectedItem.target.name === 'Rehab Doctor Workstation' ? (
             <DoctorWorkstation
-              key={`${appName}:${selectedItem.id}:${encounterKey ?? ''}`}
+              key={`${appName}:${queueKey}:${encounterKey ?? ''}`}
               initialEncounter={encounterKey}
+              initialPicker={initial.picker}
             />
           ) : appName === 'rehab' &&
             selectedItem?.target?.type === 'Page' &&
             selectedItem.target.name === 'rehab-assessments' ? (
             <React.Suspense fallback={<Spin />}>
-              <AssessmentWorkstation key={selectedItem.id} />
+              <AssessmentWorkstation key={queueKey} />
             </React.Suspense>
           ) : appName === 'rehab' &&
             selectedItem?.target?.type === 'Page' &&
@@ -379,7 +415,8 @@ function Application({ appName, user }: { appName: string; user: RehabUser }) {
             <ChargeCatalog key={`${appName}:${selectedItem.id}`} />
           ) : intake && selected && selectedItem ? (
             <PatientIntake
-              key={selectedItem.id}
+              key={queueKey}
+              initialKind={initial.kind}
               initialTab={intake}
               visits={selected.items.some(
                 (item) => intakeTab(item) === 'visits',
@@ -416,14 +453,15 @@ function Application({ appName, user }: { appName: string; user: RehabUser }) {
           ) : selectedItem?.target?.type === 'DocType' &&
             selectedItem.target.name === 'Rehab Team Dispatch Item' ? (
             <TreatmentDispatch
-              key={`${appName}:${selectedItem.id}`}
+              key={queueKey}
+              initialView={initial.view}
               bookingRoute={routeFor('Rehab Treatment Task')}
             />
           ) : appName === 'rehab' &&
             selectedItem?.target?.type === 'DocType' &&
             selectedItem.target.name === 'Rehab Treatment Task' ? (
             <TreatmentBooking
-              key={`${appName}:${selectedItem.id}:${location.search}`}
+              key={`${appName}:${queueKey}:${location.search}`}
               workstationRoute={routeFor('rehab-treatment-workstation')}
               initialOrder={
                 new URLSearchParams(location.search).get('order') || undefined
@@ -436,7 +474,8 @@ function Application({ appName, user }: { appName: string; user: RehabUser }) {
             selectedItem?.target?.type === 'Page' &&
             selectedItem.target.name === 'rehab-treatment-workstation' ? (
             <TherapistWorkstation
-              key={`${appName}:${selectedItem.id}:${location.search}`}
+              key={`${appName}:${queueKey}:${location.search}`}
+              initialTab={initial.tab}
               initialTask={
                 new URLSearchParams(location.search).get('task') || undefined
               }
@@ -460,7 +499,7 @@ function Application({ appName, user }: { appName: string; user: RehabUser }) {
           ) : selectedItem?.target?.type === 'DocType' &&
             selectedItem.target.name === 'Rehab Staff Roster Plan' ? (
             <RosterPlans
-              key={`${appName}:${selectedItem.id}`}
+              key={queueKey}
               links={{
                 roster_details: routeFor('Rehab Staff Roster Slot'),
                 qualifications: routeFor('Rehab Staff Project Scope'),
@@ -538,6 +577,26 @@ function Application({ appName, user }: { appName: string; user: RehabUser }) {
             </ProCard>
           ))}
       </PageContainer>
+      <Drawer
+        open={summaryOpen}
+        title="岗位概览"
+        size="min(680px, 100vw)"
+        destroyOnHidden
+        onClose={() => setSummaryOpen(false)}
+      >
+        {summaryOpen && (
+          <WorkstationSummary
+            variant="drawer"
+            onOpen={(id, key) => {
+              const route = summaryRoute(id, key);
+              if (route) {
+                setSummaryOpen(false);
+                history.push(route);
+              }
+            }}
+          />
+        )}
+      </Drawer>
     </ProLayout>
   );
 }
