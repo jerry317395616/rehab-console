@@ -31,7 +31,13 @@
 
 在患者当前就诊中查看康复医嘱与评估医嘱，跟踪草稿和临床确认状态。已下达的治疗医嘱可查看计划、已完成、占用和剩余次数。缺少完整的来源读取权限时，工作站会提示核对授权。
 
-![医生工作站，展示本次就诊的康复医嘱列表与状态](docs/screenshots/doctor-workstation.jpg)
+![医生工作站，展示本次就诊的康复医嘱列表与执行进度](docs/screenshots/doctor-progress.png)
+
+### 治疗预约
+
+从待预约医嘱选择项目，按有效期查看治疗师日程，核对场地、设备和可用时段后再确认预约。
+
+![治疗预约，展示待预约医嘱与治疗师日程](docs/screenshots/booking-workbench.png)
 
 <details>
 <summary>查看登录页、应用桌面和治疗收费</summary>
