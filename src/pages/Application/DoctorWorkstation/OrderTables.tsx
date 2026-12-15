@@ -1,6 +1,23 @@
-import { DownOutlined, UpOutlined } from '@ant-design/icons';
+import {
+  DownOutlined,
+  FileSearchOutlined,
+  MedicineBoxOutlined,
+  MoreOutlined,
+  ProfileOutlined,
+  UpOutlined,
+} from '@ant-design/icons';
 import { type ProColumns, ProTable } from '@ant-design/pro-components';
-import { Button, Empty, Grid, Popconfirm, Tag, Typography } from 'antd';
+import {
+  Button,
+  Dropdown,
+  Empty,
+  Grid,
+  Popconfirm,
+  Progress as ProgressBar,
+  Tag,
+  Tooltip,
+  Typography,
+} from 'antd';
 import { useState } from 'react';
 import * as S from './service';
 import styles from './Workstation.module.css';
@@ -28,7 +45,74 @@ function itemTitle(item: S.OrderSummary) {
   return item.order_item || item.therapy_type || item.template || '—';
 }
 
-function Progress({ row }: { row: ListedOrder }) {
+export function execution(row: S.OrderRow) {
+  const phase =
+    row.kind === 'Treatment' && row.status === 'Authorized' && row.progress
+      ? row.execution_stage
+      : null;
+  const label = phase
+    ? {
+        Scheduled: '已预约',
+        Accepted: '已接单',
+        Completed: '已完成',
+        Reserved: '次数已占用',
+        Running: '执行中',
+        Ended: '待提交',
+        Interrupted: '已中断',
+        'Awaiting Assignment': '待分派',
+        'Awaiting Booking': '待预约',
+      }[phase]
+    : undefined;
+  const color =
+    phase === 'Interrupted'
+      ? 'red'
+      : phase === 'Awaiting Assignment'
+        ? 'orange'
+        : phase === 'Completed' || phase === 'Running' || phase === 'Accepted'
+          ? 'green'
+          : phase
+            ? 'blue'
+            : statusColors[row.status];
+  return (
+    <Tag color={color}>
+      {label ||
+        (row.kind === 'OrderDraft' && row.status === 'Completed'
+          ? '已处理'
+          : S.states[row.status] || row.status)}
+    </Tag>
+  );
+}
+
+export function scheduleText(item?: S.OrderSummary) {
+  if (!item) return [];
+  const {
+    period_days: days,
+    period_limit: cap,
+    period_kind: kind,
+    duration_min: min,
+    duration_max: max,
+    planned_duration: duration,
+  } = item;
+  const period =
+    days && cap && kind
+      ? (kind === 'Rolling'
+          ? `滚动 ${days} 天`
+          : days === 1
+            ? '每日'
+            : `每 ${days} 天`) +
+        ' ≤ ' +
+        cap +
+        ' 次'
+      : '';
+  const time = duration
+    ? `${duration} 分钟`
+    : min && max
+      ? `${min === max ? String(min) : `${min}–${max}`} 分钟`
+      : '';
+  return [period, time].filter(Boolean);
+}
+
+export function ExecutionProgress({ row }: { row: ListedOrder }) {
   const progress =
     row.kind === 'Treatment' && row.status === 'Authorized'
       ? row.progress
@@ -50,7 +134,23 @@ function Progress({ row }: { row: ListedOrder }) {
     );
   return (
     <div className={styles.cell}>
-      <span>
+      <div className={styles.progress}>
+        <ProgressBar
+          size="small"
+          strokeColor="#09897e"
+          railColor="#e3ebf1"
+          showInfo={false}
+          percent={
+            progress.planned > 0
+              ? Math.round((progress.completed * 100) / progress.planned)
+              : 0
+          }
+        />
+        <strong aria-hidden>
+          {progress.completed}/{progress.planned}
+        </strong>
+      </div>
+      <span className={styles.srOnly}>
         已完成 <strong>{progress.completed}</strong> / 计划 {progress.planned}{' '}
         次
       </span>
@@ -78,25 +178,38 @@ export function OrderTable({
   onEdit,
   onAction,
 }: Props) {
-  const mobile = !Grid.useBreakpoint().lg;
+  const screens = Grid.useBreakpoint();
+  const mobile = !screens.lg;
+  const separate = screens.xl;
   const treatment = kind === 'Treatment';
   const identity = (row: ListedOrder) => {
     const item = row.items[0];
     const title = item ? itemTitle(item) : row.title;
     return (
-      <div className={styles.cell}>
-        {row.summary?.therapy_type && title !== row.summary.therapy_type && (
-          <strong>{row.summary.therapy_type}</strong>
-        )}
-        <Button
-          className={styles.orderLink}
-          type="link"
-          size="small"
-          onClick={() => onOpen(row)}
+      <div className={styles.project}>
+        <span
+          className={treatment ? styles.symbol : styles.assessmentSymbol}
+          aria-hidden
         >
-          {title}
-          {row.items.length > 1 ? ` 等 ${row.items.length} 项` : ''}
-        </Button>
+          {treatment ? <MedicineBoxOutlined /> : <FileSearchOutlined />}
+        </span>
+        <div className={styles.cell}>
+          {row.summary?.therapy_type && title !== row.summary.therapy_type && (
+            <strong>{row.summary.therapy_type}</strong>
+          )}
+          <Button
+            className={styles.orderLink}
+            type="link"
+            size="small"
+            onClick={() => onOpen(row)}
+          >
+            {title}
+            {row.items.length > 1 ? ` 等 ${row.items.length} 项` : ''}
+          </Button>
+          {treatment && !separate && (
+            <small>{scheduleText(row.summary).join(' · ')}</small>
+          )}
+        </div>
       </div>
     );
   };
@@ -116,13 +229,16 @@ export function OrderTable({
       </div>
     );
   const state = (row: ListedOrder) => (
-    <Tag color={statusColors[row.status]}>
-      {S.states[row.status] || row.status}
-    </Tag>
+    <div className={styles.stage}>
+      {execution(row)}
+      {row.status === 'Authorized' &&
+        !!row.execution_stage &&
+        !!row.progress && <small>医嘱已下达</small>}
+    </div>
   );
   const info = (row: ListedOrder) =>
     treatment ? (
-      <Progress row={row} />
+      <ExecutionProgress row={row} />
     ) : (
       <span>
         {mobile && '下达或复核医师 '}
@@ -151,25 +267,40 @@ export function OrderTable({
           复核 / 退回
         </Button>
       )}
-      {row.can_cancel && (
+      {!row.can_review && !row.can_edit && (
         <Button
           type="link"
           size="small"
           disabled={locked}
-          onClick={() => onAction({ row, action: 'cancel' })}
+          onClick={() => onOpen(row)}
         >
-          撤销
+          详情
         </Button>
       )}
-      {row.can_stop && (
-        <Button
-          type="link"
-          size="small"
+      {(row.can_cancel || row.can_stop) && (
+        <Dropdown
           disabled={locked}
-          onClick={() => onAction({ row, action: 'stop' })}
+          trigger={['click']}
+          menu={{
+            items: [
+              ...(row.can_cancel
+                ? [{ key: 'cancel', label: '撤销医嘱', danger: true }]
+                : []),
+              ...(row.can_stop
+                ? [{ key: 'stop', label: '停止医嘱', danger: true }]
+                : []),
+            ],
+            onClick: ({ key }) => onAction({ row, action: key }),
+          }}
         >
-          停止
-        </Button>
+          <Button
+            type="text"
+            size="small"
+            disabled={locked}
+            aria-label={`${row.title}更多操作`}
+            icon={<MoreOutlined />}
+          />
+        </Dropdown>
       )}
     </div>
   );
@@ -200,32 +331,48 @@ export function OrderTable({
           render: (_, row) => identity(row),
         },
         {
+          title: '频次与时长',
+          key: 'frequency',
+          width: 155,
+          hideInTable: !treatment || !separate,
+          render: (_, r) => {
+            const [first, second] = scheduleText(r.summary);
+            return (
+              <div className={styles.cell}>
+                <span>{first || '—'}</span>
+                {second && <small>{second}</small>}
+              </div>
+            );
+          },
+        },
+        {
           title: treatment ? '有效期' : '评估阶段 / 要求完成日期',
           key: 'period',
-          width: treatment ? 138 : 172,
+          width: treatment ? 122 : 172,
           render: (_, row) => period(row),
         },
         {
           title: treatment ? '执行进度' : '下达或复核医师',
           key: 'info',
-          width: treatment ? 190 : 164,
+          width: treatment ? 180 : 164,
           render: (_, row) => info(row),
         },
         {
-          title: '状态',
+          title: treatment ? '执行状态' : '状态',
           dataIndex: 'status',
-          width: 116,
+          width: 110,
           render: (_, row) => state(row),
         },
         {
           title: '操作',
           key: 'actions',
-          width: 156,
+          width: 124,
           render: (_, row) => actions(row),
         },
       ];
   return (
     <ProTable<ListedOrder>
+      className={styles.orders}
       rowKey={(row) => `${row.doctype}:${row.name}`}
       cardProps={{ styles: { body: { padding: 0 } } }}
       size="small"
@@ -276,7 +423,7 @@ export function PendingOrders({
   onRemove: (item: PendingItem) => void;
   onSave: (preview: boolean) => void;
 }) {
-  const [expanded, setExpanded] = useState(true);
+  const [expanded, setExpanded] = useState(!Grid.useBreakpoint().md);
   const treatment = rows.filter((row) => row.item.kind === 'Treatment').length;
   return (
     <section aria-label="本次待开清单" className={styles.pending}>
@@ -284,10 +431,11 @@ export function PendingOrders({
         <Button
           type="text"
           aria-expanded={expanded}
-          icon={expanded ? <DownOutlined /> : <UpOutlined />}
+          icon={<ProfileOutlined aria-hidden />}
           onClick={() => setExpanded(!expanded)}
         >
-          本次待开（{rows.length} 条）
+          待开清单 {rows.length} 项{' '}
+          {expanded ? <DownOutlined aria-hidden /> : <UpOutlined aria-hidden />}
         </Button>
         <div className={styles.cell}>
           <span>
@@ -300,6 +448,23 @@ export function PendingOrders({
             </small>
           )}
         </div>
+        {!expanded && (
+          <div className={styles.chips}>
+            {rows.slice(0, 2).map((r) => (
+              <Tooltip key={r.id} title="编辑待开项目">
+                <Button
+                  type="text"
+                  size="small"
+                  disabled={locked}
+                  onClick={() => onEdit(r)}
+                >
+                  {r.item.therapy_type || itemTitle(r.item)}
+                </Button>
+              </Tooltip>
+            ))}
+            {rows.length > 2 && <span>+{rows.length - 2}</span>}
+          </div>
+        )}
         <div className={styles.actions}>
           <Button
             loading={busy}

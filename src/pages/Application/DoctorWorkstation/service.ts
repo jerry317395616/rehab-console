@@ -67,18 +67,30 @@ export type OrderItem = {
   due_date?: string;
   reuse_assessment?: boolean;
 };
-export type OrderSummary = Pick<
-  OrderItem,
-  | 'kind'
-  | 'order_item'
-  | 'therapy_type'
-  | 'start_date'
-  | 'end_date'
-  | 'sessions'
-  | 'template'
-  | 'stage'
-  | 'due_date'
->;
+export type Frequency = Partial<
+  Pick<
+    Prescription,
+    | 'planned_duration'
+    | 'duration_min'
+    | 'duration_max'
+    | 'period_days'
+    | 'period_kind'
+    | 'period_limit'
+  >
+> & { risk_notice?: 'Precautions' | 'Do Not Treat' };
+export type OrderSummary = Frequency &
+  Pick<
+    OrderItem,
+    | 'kind'
+    | 'order_item'
+    | 'therapy_type'
+    | 'start_date'
+    | 'end_date'
+    | 'sessions'
+    | 'template'
+    | 'stage'
+    | 'due_date'
+  >;
 export type OrderRow = {
   name: string;
   doctype: string;
@@ -89,6 +101,18 @@ export type OrderRow = {
   author: string;
   reviewer: string;
   reviewer_name?: string;
+  created_at?: string;
+  execution_stage?:
+    | 'Scheduled'
+    | 'Accepted'
+    | 'Completed'
+    | 'Reserved'
+    | 'Running'
+    | 'Ended'
+    | 'Interrupted'
+    | 'Awaiting Assignment'
+    | 'Awaiting Booking'
+    | null;
   order_items?: OrderSummary[];
   progress?: {
     planned: number;
@@ -128,9 +152,29 @@ export type Context = {
     stage: string;
     status: string;
     assessed_at?: string;
+    template_name_snapshot?: string;
+    total_score?: number | null;
+    scale_min?: number;
+    scale_max?: number;
+    series_key?: string;
+    patient_encounter?: string;
+    inpatient_record?: string;
   }[];
   history_truncated: boolean;
 };
+export type AssessmentPoint = Context['assessment_history'][number];
+export type Goal = {
+  name: string;
+  title: string;
+  target?: string;
+  episode: string;
+  due_on?: string;
+};
+export const courseSummary = (patient: string, encounter_key: string) =>
+  get<{
+    goals: Goal[];
+    episodes: { name: string; status: string; title: string }[];
+  }>('patient_course_console', 'workspace', { patient, encounter_key });
 export type OrderDetail = {
   row: OrderRow;
   content: Record<string, unknown> & { items?: OrderItem[] };

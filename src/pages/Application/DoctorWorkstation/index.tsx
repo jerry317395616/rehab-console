@@ -1,4 +1,12 @@
-import { PlusOutlined, ReloadOutlined, SwapOutlined } from '@ant-design/icons';
+import {
+  PlusOutlined,
+  ReloadOutlined,
+  RetweetOutlined,
+  RightOutlined,
+  SearchOutlined,
+  SwapOutlined,
+  UserOutlined,
+} from '@ant-design/icons';
 import {
   ModalForm,
   ProCard,
@@ -12,11 +20,13 @@ import { history } from '@umijs/max';
 import {
   Alert,
   App,
+  Avatar,
   Button,
   Checkbox,
   Drawer,
   Empty,
   Grid,
+  Input,
   Result,
   Segmented,
   Space,
@@ -24,14 +34,18 @@ import {
   Table,
   Tabs,
   Tag,
+  Timeline,
   Typography,
 } from 'antd';
+import dayjs from 'dayjs';
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { errorMessage } from '../ChargeCatalog/feedback';
 import { VisitIdentity } from '../PatientIntake/PatientIdentity';
+import { states as visitStates } from '../PatientVisits/service';
 import panel from '../QueueWorkspace.module.css';
 import type { ScoreDetails } from '../ScaleBank/service';
 import { ScoreBreakdown } from '../ScaleBank/Trial';
+import ClinicalOverview, { clinicalText } from './ClinicalOverview';
 import OrderEditor from './OrderEditor';
 import {
   type ListedOrder,
@@ -50,17 +64,38 @@ const Interruptions = lazy(() => import('./Interruptions'));
 const clinicalTools = {
   course: '疗程与治疗计划',
   outcome: '患者病历与结案',
+  close: '结案管理',
   interruptions: '中断交接',
 };
 
 type OrderKind = S.OrderItem['kind'];
-type RecordFilter = 'all' | 'mine' | 'review';
+type RecordFilter = 'all' | 'active' | 'mine' | 'review' | 'ended';
 
 const recordFilters = [
   { value: 'all', label: '全部' },
+  { value: 'active', label: '已下达' },
   { value: 'mine', label: '本人草稿' },
   { value: 'review', label: '待本人复核' },
-];
+  { value: 'ended', label: '已结束' },
+] as const;
+function inScope(row: ListedOrder, value: RecordFilter) {
+  if (value === 'review') return row.can_review;
+  if (value === 'mine')
+    return (
+      row.can_edit && (row.kind === 'OrderDraft' || row.status === 'Draft')
+    );
+  if (value === 'ended')
+    return (
+      row.execution_stage === 'Completed' ||
+      ['Completed', 'Cancelled', 'Stopped'].includes(row.status)
+    );
+  if (value === 'active')
+    return (
+      row.execution_stage !== 'Completed' &&
+      ['Authorized', 'Effective'].includes(row.status)
+    );
+  return true;
+}
 
 type Operation = {
   id: string;
@@ -115,6 +150,8 @@ export default function DoctorWorkstation({
   const [context, setContext] = useState<S.Context>();
   const [selectedKey, setSelectedKey] = useState('');
   const [contextLoading, setContextLoading] = useState(false);
+  const [overview, setOverview] = useState(false);
+  const [queries, setQueries] = useState({ Treatment: '', Assessment: '' });
   const [orderKind, setOrderKind] = useState<OrderKind>('Treatment');
   const [patientPicker, setPatientPicker] = useState(
     initialPicker && !initialEncounter,
@@ -324,6 +361,8 @@ export default function DoctorWorkstation({
       setSourceParent(undefined);
       setDetailLoading(false);
       setAssessment(undefined);
+      setOverview(false);
+      setQueries({ Treatment: '', Assessment: '' });
       setOrderKind('Treatment');
       setRecordFiltersByKind({ Treatment: 'all', Assessment: 'all' });
     } catch (e) {
@@ -610,14 +649,8 @@ export default function DoctorWorkstation({
   const patientSources = options.patient_sources ?? [];
   const related = context?.visit.related;
   const recordView = recordFiltersByKind[orderKind];
-  const listedOrders: ListedOrder[] = (context?.records || []).flatMap(
-    (row) => {
-      if (recordView === 'review' && !row.can_review) return [];
-      if (
-        recordView === 'mine' &&
-        !(row.can_edit && (row.kind === 'OrderDraft' || row.status === 'Draft'))
-      )
-        return [];
+  const forKind = (orderKind: OrderKind): ListedOrder[] =>
+    (context?.records || []).flatMap((row) => {
       const items =
         row.order_items?.filter((item) => item.kind === orderKind) || [];
       const nativeKind =
@@ -635,31 +668,33 @@ export default function DoctorWorkstation({
             },
           ]
         : [];
-    },
-  );
+    });
   const patient = context?.visit.row;
+  const diagnosis = clinicalText(context?.visit.values?.diagnosis);
+  const term = queries[orderKind].trim().toLowerCase();
+  const matched = forKind(orderKind).filter(
+    (row) =>
+      !term ||
+      [
+        row.name,
+        row.title,
+        ...row.items.flatMap((i) => [i.therapy_type, i.order_item, i.template]),
+      ].some((v) => v?.toLowerCase().includes(term)),
+  );
+  const listedOrders = matched.filter((row) => inScope(row, recordView));
   return (
     <section className={layout.workspace} aria-label="医生工作站">
       <div className={layout.heading}>
         <h1>医生工作站</h1>
         {context && (
-          <div className={layout.tools}>
-            {(
-              Object.keys(clinicalTools) as Array<keyof typeof clinicalTools>
-            ).map((tool) => (
-              <Button
-                key={tool}
-                type="text"
-                disabled={locked || contextLoading}
-                onClick={() => setClinicalTool(tool)}
-              >
-                {clinicalTools[tool]}
-              </Button>
-            ))}
-            <Button type="text" onClick={() => setReferenceOpen(true)}>
-              诊疗参考
-            </Button>
-          </div>
+          <Button
+            type="text"
+            icon={<RetweetOutlined aria-hidden />}
+            disabled={locked || contextLoading}
+            onClick={() => setClinicalTool('interruptions')}
+          >
+            中断交接
+          </Button>
         )}
         <Button
           type={patient ? 'default' : 'primary'}
@@ -716,13 +751,33 @@ export default function DoctorWorkstation({
           >
             <div className={layout.patientSummary}>
               <div className={layout.identity}>
-                <strong>{patient.patient_name}</strong>
-                <span>
-                  {patient.sex || '—'} · {patient.age ?? '—'} 岁
-                </span>
-                <Tag color="blue">
-                  {patient.kind === 'inpatient' ? '住院' : '门诊'}
-                </Tag>
+                <Avatar
+                  size={38}
+                  icon={<UserOutlined />}
+                  className={layout.patientIcon}
+                />
+                <div className={layout.cell}>
+                  <div className={layout.patientName}>
+                    <strong>{patient.patient_name}</strong>
+                    <Tag color="blue">
+                      {patient.kind === 'inpatient' ? '住院' : '门诊'}
+                    </Tag>
+                    {patient.status && (
+                      <Tag
+                        color={
+                          ['Open', 'Admitted'].includes(patient.status)
+                            ? 'green'
+                            : 'default'
+                        }
+                      >
+                        {visitStates[patient.status] || patient.status}
+                      </Tag>
+                    )}
+                  </div>
+                  <span>
+                    {patient.sex || '—'} · {patient.age ?? '—'} 岁
+                  </span>
+                </div>
               </div>
               <div className={layout.metadata}>
                 <span>患者编号 {patient.patient}</span>
@@ -730,72 +785,158 @@ export default function DoctorWorkstation({
                 {patient.company && <span>{patient.company}</span>}
                 {patient.department && <span>{patient.department}</span>}
               </div>
+              {diagnosis && (
+                <div className={layout.diagnosis} title={diagnosis}>
+                  诊断 <b>{diagnosis}</b>
+                </div>
+              )}
+              <Button
+                type="link"
+                className={layout.reference}
+                onClick={() => setReferenceOpen(true)}
+              >
+                诊疗参考 <RightOutlined aria-hidden />
+              </Button>
             </div>
             {patient.completion_blocker && (
               <Alert type="info" showIcon title={patient.completion_blocker} />
             )}
           </ProCard>
-          <ProCard
-            className={panel.workspacePanel}
-            variant="outlined"
-            styles={{ body: { padding: 0 } }}
-          >
-            <div className={layout.toolbar}>
-              <Tabs
-                size="small"
-                activeKey={orderKind}
-                tabBarGutter={screens.sm ? 24 : 14}
-                onChange={(value) => setOrderKind(value as OrderKind)}
-                items={[
-                  { key: 'Treatment', label: '康复医嘱', disabled: locked },
-                  { key: 'Assessment', label: '评估医嘱', disabled: locked },
-                ]}
-              />
-              <Segmented
-                aria-label="医嘱范围"
-                options={recordFilters}
-                value={recordView}
-                onChange={(value) =>
-                  setRecordFiltersByKind((current) => ({
-                    ...current,
-                    [orderKind]: value as RecordFilter,
-                  }))
-                }
-              />
-              <div className={layout.actions}>
-                <Button
-                  aria-label="刷新医嘱"
-                  title="刷新医嘱"
-                  icon={<ReloadOutlined />}
-                  disabled={locked}
-                  onClick={() => refreshContext().catch(fail)}
-                />
-                {context.can_open && (
-                  <Button
-                    icon={
-                      screens.sm ? (
-                        <PlusOutlined aria-hidden="true" />
-                      ) : undefined
-                    }
-                    type="primary"
-                    disabled={locked}
-                    onClick={() => editItem()}
-                  >
-                    新建{S.kindName(orderKind)}
-                  </Button>
-                )}
-              </div>
-            </div>
-            <OrderTable
-              key={`${selectedKey}:${orderKind}:${recordView}`}
-              kind={orderKind}
-              rows={listedOrders}
-              locked={locked}
-              onOpen={openOrder}
-              onEdit={loadDraft}
-              onAction={setAction}
+          <div className={layout.navigation}>
+            <Tabs
+              activeKey={overview ? 'Overview' : orderKind}
+              tabBarGutter={screens.sm ? 26 : 16}
+              onChange={(key) => {
+                setOverview(key === 'Overview');
+                if (key === 'Treatment' || key === 'Assessment')
+                  setOrderKind(key);
+              }}
+              items={[
+                { key: 'Overview', label: '诊疗概览', disabled: locked },
+                { key: 'Treatment', label: '康复医嘱', disabled: locked },
+                { key: 'Assessment', label: '评估医嘱', disabled: locked },
+              ]}
             />
-          </ProCard>
+            <div className={layout.clinical}>
+              {(['outcome', 'course', 'close'] as const).map((tool) => (
+                <Button
+                  key={tool}
+                  type="text"
+                  aria-label={clinicalTools[tool]}
+                  disabled={locked}
+                  onClick={() => setClinicalTool(tool)}
+                >
+                  {tool === 'outcome'
+                    ? '康复病历'
+                    : tool === 'course'
+                      ? '疗程计划'
+                      : '结案管理'}
+                </Button>
+              ))}
+            </div>
+          </div>
+          {overview ? (
+            <ClinicalOverview
+              key={selectedKey}
+              now={options.site_now}
+              context={context}
+              locked={locked}
+              treatments={forKind('Treatment')}
+              onOpen={openOrder}
+              onAssess={openAssessment}
+              onReference={() => setReferenceOpen(true)}
+              onCreate={(kind) => {
+                setOrderKind(kind);
+                editItem();
+              }}
+              onOrders={() => {
+                setOrderKind('Treatment');
+                setOverview(false);
+                setQueries((q) => ({ ...q, Treatment: '' }));
+                setRecordFiltersByKind((v) => ({ ...v, Treatment: 'all' }));
+              }}
+              onChart={() => setClinicalTool('outcome')}
+            />
+          ) : (
+            <ProCard
+              className={`${panel.workspacePanel} ${layout.tablePanel}`}
+              variant="outlined"
+              styles={{ body: { padding: 0 } }}
+            >
+              <div className={layout.toolbar}>
+                <Segmented
+                  aria-label="医嘱范围"
+                  options={recordFilters.map(({ value, label }) => ({
+                    value,
+                    label: (
+                      <span className={layout.filter}>
+                        <span>
+                          {value === 'active' && orderKind === 'Assessment'
+                            ? '生效中'
+                            : label}
+                        </span>
+                        <small>
+                          {matched.filter((row) => inScope(row, value)).length}
+                        </small>
+                      </span>
+                    ),
+                  }))}
+                  value={recordView}
+                  onChange={(value) =>
+                    setRecordFiltersByKind((current) => ({
+                      ...current,
+                      [orderKind]: value,
+                    }))
+                  }
+                />
+                <div className={layout.actions}>
+                  <Input
+                    prefix={<SearchOutlined aria-hidden />}
+                    aria-label="搜索医嘱"
+                    placeholder={
+                      orderKind === 'Treatment'
+                        ? '项目名称、编码或医嘱号'
+                        : '量表名称或医嘱号'
+                    }
+                    allowClear
+                    maxLength={140}
+                    value={queries[orderKind]}
+                    onChange={(e) =>
+                      setQueries({ ...queries, [orderKind]: e.target.value })
+                    }
+                  />
+                  <Button
+                    aria-label="刷新医嘱"
+                    title="刷新医嘱"
+                    icon={<ReloadOutlined />}
+                    disabled={locked}
+                    onClick={() => refreshContext().catch(fail)}
+                  />
+                  {context.can_open && (
+                    <Button
+                      icon={
+                        screens.sm ? <PlusOutlined aria-hidden /> : undefined
+                      }
+                      type="primary"
+                      disabled={locked}
+                      onClick={() => editItem()}
+                    >
+                      新建{S.kindName(orderKind)}
+                    </Button>
+                  )}
+                </div>
+              </div>
+              <OrderTable
+                key={JSON.stringify([selectedKey, orderKind, recordView, term])}
+                kind={orderKind}
+                rows={listedOrders}
+                locked={locked}
+                onOpen={openOrder}
+                onEdit={loadDraft}
+                onAction={setAction}
+              />
+            </ProCard>
+          )}
           {pending.length > 0 && (
             <PendingOrders
               rows={pending}
@@ -815,7 +956,20 @@ export default function DoctorWorkstation({
         </>
       ) : (
         <ProCard>
-          <Empty description="选择患者及本次就诊后查看医嘱" />
+          <Empty
+            image={Empty.PRESENTED_IMAGE_SIMPLE}
+            description="选择患者及本次就诊后查看医嘱"
+          >
+            {patientSources.length > 0 && (
+              <Button
+                type="primary"
+                disabled={locked}
+                onClick={() => setPatientPicker(true)}
+              >
+                查看接诊患者
+              </Button>
+            )}
+          </Empty>
         </ProCard>
       )}
       {patientPicker && patientSources.length > 0 && (
@@ -855,6 +1009,7 @@ export default function DoctorWorkstation({
               />
             ) : (
               <PatientOutcome
+                initialSection={clinicalTool === 'close' ? 'close' : 'chart'}
                 key={context.context.key}
                 patient={context.context.patient}
                 encounterKey={context.context.key}
@@ -915,7 +1070,7 @@ export default function DoctorWorkstation({
                 </Space>
               ))}
             <Typography.Title level={5}>本次评估任务与结果</Typography.Title>
-            {related?.assessments.available ? (
+            {related?.assessments?.available ? (
               related.assessments.rows.length ? (
                 related.assessments.rows.map((r) => (
                   <Space key={r.name} orientation="vertical" size={0}>
@@ -944,7 +1099,7 @@ export default function DoctorWorkstation({
                 未获评估记录读取权限
               </Typography.Text>
             )}
-            {related?.assessments.truncated && (
+            {related?.assessments?.truncated && (
               <Alert
                 type="warning"
                 title="仅显示前100条评估，请从评估管理查询完整记录。"
@@ -1022,11 +1177,14 @@ export default function DoctorWorkstation({
         {detailLoading ? (
           <Spin />
         ) : record ? (
-          <OrderDetails
-            key={record.row.name}
-            record={record}
-            onOpenSource={(source) => void openOrder(source, record)}
-          />
+          <>
+            {patient && <VisitIdentity row={patient} spaced />}
+            <OrderDetails
+              key={record.row.name}
+              record={record}
+              onOpenSource={(source) => void openOrder(source, record)}
+            />
+          </>
         ) : assessment ? (
           <AssessmentDetails value={assessment.value} />
         ) : null}
@@ -1383,7 +1541,12 @@ function ItemDetails({ item }: { item: S.OrderItem }) {
         column={1}
         dataSource={{
           ...item,
-          quantity: item.kind === 'Treatment' ? `${item.sessions} 次` : '1 项',
+          quantity:
+            item.kind === 'Treatment'
+              ? item.sessions != null
+                ? `${item.sessions} 次`
+                : '—'
+              : '1 项',
           term:
             item.order_term === 'Long Term'
               ? '长期'
@@ -1392,14 +1555,18 @@ function ItemDetails({ item }: { item: S.OrderItem }) {
                 : stageNames[item.stage || ''],
           dates:
             item.kind === 'Treatment'
-              ? `${item.start_date} 至 ${item.end_date}`
+              ? [item.start_date, item.end_date].filter(Boolean).join(' 至 ') ||
+                '—'
               : item.due_date,
         }}
         columns={[
           { title: '类型', dataIndex: 'kind', renderText: S.kindName },
-          { title: '医嘱项目', dataIndex: 'order_item' },
-          { title: '执行治疗项目', dataIndex: 'therapy_type' },
-          { title: '量表', dataIndex: 'template' },
+          ...(item.kind === 'Treatment'
+            ? [
+                { title: '医嘱项目', dataIndex: 'order_item' },
+                { title: '执行治疗项目', dataIndex: 'therapy_type' },
+              ]
+            : [{ title: '量表', dataIndex: 'template' }]),
           { title: '期限 / 阶段', dataIndex: 'term' },
           { title: '计划量', dataIndex: 'quantity' },
           { title: '日期', dataIndex: 'dates' },
@@ -1407,10 +1574,16 @@ function ItemDetails({ item }: { item: S.OrderItem }) {
           ...(item.clinical_reviewer
             ? [{ title: '下达或复核医师账号', dataIndex: 'clinical_reviewer' }]
             : []),
-          { title: '评估执行人', dataIndex: 'assignee' },
-          { title: '接收治疗组', dataIndex: 'team' },
-          { title: '原指定治疗师', dataIndex: 'assigned_therapist' },
-          { title: '重叠新开依据', dataIndex: 'overlap_reason' },
+          ...(item.kind === 'Assessment'
+            ? [{ title: '评估执行人', dataIndex: 'assignee' }]
+            : []),
+          ...(item.team ? [{ title: '接收治疗组', dataIndex: 'team' }] : []),
+          ...(item.assigned_therapist
+            ? [{ title: '原指定治疗师', dataIndex: 'assigned_therapist' }]
+            : []),
+          ...(item.overlap_reason
+            ? [{ title: '重叠新开依据', dataIndex: 'overlap_reason' }]
+            : []),
         ]}
       />
       {item.prescription && (
@@ -1425,7 +1598,11 @@ function ItemDetails({ item }: { item: S.OrderItem }) {
               title: '周期方式',
               dataIndex: 'period_kind',
               renderText: (v) =>
-                v === 'Calendar' ? '固定日历周期' : '滚动时间窗',
+                v === 'Calendar'
+                  ? '固定日历周期'
+                  : v === 'Rolling'
+                    ? '滚动时间窗'
+                    : '—',
             },
             { title: '每周期天数', dataIndex: 'period_days' },
             { title: '每周期上限', dataIndex: 'period_limit' },
@@ -1434,7 +1611,7 @@ function ItemDetails({ item }: { item: S.OrderItem }) {
               title: '允许星期',
               dataIndex: 'weekdays',
               renderText: (v: number[]) =>
-                v
+                (Array.isArray(v) ? v : [])
                   .map(
                     (n) =>
                       ['周一', '周二', '周三', '周四', '周五', '周六', '周日'][
@@ -1525,6 +1702,76 @@ function ItemDetails({ item }: { item: S.OrderItem }) {
   );
 }
 
+function OrderPath({ record }: { record: S.OrderDetail }) {
+  const rows: {
+    key: string;
+    date: string;
+    title: string;
+    description: string;
+  }[] = [];
+  const append = (
+    key: string,
+    date: unknown,
+    title: string,
+    description = '',
+  ) => {
+    if (typeof date === 'string' && dayjs(date).isValid())
+      rows.push({ key, date, title, description });
+  };
+  append('created', record.row.created_at, '创建医嘱');
+  for (const event of record.events || []) {
+    const status = S.states[String(event.to_status)];
+    append(
+      `event-${String(event.name)}`,
+      event.event_time,
+      event.action === 'Booking Confirmed'
+        ? '确认可预约'
+        : status || String(event.action || '医嘱变更'),
+      [event.actor, event.comment].filter(Boolean).join(' · '),
+    );
+  }
+  for (const task of record.tasks || []) {
+    append(
+      `task-${String(task.name)}`,
+      task.starts_at,
+      '预约时段',
+      [
+        S.states[String(task.status)] || task.status,
+        task.assigned_to,
+        task.name,
+      ]
+        .filter(Boolean)
+        .join(' · '),
+    );
+  }
+  rows.sort((a, b) => dayjs(b.date).valueOf() - dayjs(a.date).valueOf());
+  return rows.length ? (
+    <>
+      <Typography.Paragraph type="secondary">
+        按可见记录时间倒序显示，预约时段采用计划开始时间。
+      </Typography.Paragraph>
+      <Timeline
+        items={rows.map((row) => ({
+          key: row.key,
+          content: (
+            <div className={layout.cell}>
+              <strong>
+                {dayjs(row.date).format('YYYY-MM-DD HH:mm')} · {row.title}
+              </strong>
+              {row.description && <small>{row.description}</small>}
+            </div>
+          ),
+        }))}
+      />
+    </>
+  ) : (
+    <Empty
+      image={Empty.PRESENTED_IMAGE_SIMPLE}
+      description="暂无可见的医嘱时间记录"
+    />
+  );
+}
+
 function OrderDetails({
   record,
   onOpenSource,
@@ -1550,6 +1797,8 @@ function OrderDetails({
     : (content.item as S.OrderItem | undefined);
   return (
     <Tabs
+      size="small"
+      tabBarGutter={14}
       items={[
         {
           key: 'content',
@@ -1615,6 +1864,15 @@ function OrderDetails({
               },
             ]
           : []),
+        ...(native
+          ? [
+              {
+                key: 'path',
+                label: '医嘱时间线',
+                children: <OrderPath record={record} />,
+              },
+            ]
+          : []),
         {
           key: 'tasks',
           label: '执行记录',
@@ -1625,7 +1883,11 @@ function OrderDetails({
               dataSource={record.tasks || []}
               columns={[
                 { title: '任务', dataIndex: 'name' },
-                { title: '状态', dataIndex: 'status' },
+                {
+                  title: '状态',
+                  dataIndex: 'status',
+                  render: (v) => S.states[String(v)] || text(v),
+                },
                 { title: '开始', dataIndex: 'starts_at', render: text },
                 { title: '执行人', dataIndex: 'assigned_to' },
               ]}

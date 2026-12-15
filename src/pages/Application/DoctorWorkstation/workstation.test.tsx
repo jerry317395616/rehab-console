@@ -275,3 +275,155 @@ it('keeps a combined treatment and assessment draft together until explicit revi
   });
   expect(write).toHaveBeenCalledTimes(2);
 });
+const datedScore = (n: number, day: string, series = 'a') => ({
+  name: `score${day}`,
+  assessment_template: 'MBI',
+  status: 'Completed',
+  total_score: n,
+  series_key: series,
+  assessed_at: `2026-12-${day} 10:00:00`,
+  patient_encounter: 'V-ONE',
+});
+it('uses only comparable assessments and only this encounter in the activity list', async () => {
+  const orders = [
+    {
+      ...treatment(2),
+      execution_stage: 'Scheduled',
+      order_items: [
+        {
+          ...treatment(2).order_items[0],
+          planned_duration: 30,
+          period_limit: 1,
+          period_kind: 'Calendar',
+          period_days: 1,
+          risk_notice: 'Precautions',
+        },
+      ],
+    },
+    assessment,
+  ];
+  await mount(1366, () => ({
+    ...context(first, orders),
+    assessment_history: [
+      datedScore(10, '12'),
+      datedScore(0, '03'),
+      { ...datedScore(62, '01', 'b'), patient_encounter: 'OTHER' },
+    ],
+  }));
+  await expect.element(page.getByText('每日 ≤ 1 次')).toBeVisible();
+  await expect.element(page.getByText('已预约')).toBeVisible();
+  write.mockResolvedValueOnce({
+    episodes: [{ name: 'EP', status: 'Active' }],
+    goals: [{ name: 'GOAL', episode: 'EP', target: '恢复手部活动' }],
+  });
+  await tab('诊疗概览').click();
+  await expect.element(page.getByText('恢复手部活动')).toBeVisible();
+  await expect.element(page.getByText(/较图中首次.*10/)).toBeVisible();
+  await expect.element(page.getByText(/请查看医嘱注意事项/)).toBeVisible();
+  expect(page.getByText('完成评估', { exact: true }).elements()).toHaveLength(
+    2,
+  );
+  expect(page.getByText(/62 分/).elements()).toHaveLength(0);
+  write.mockResolvedValueOnce({
+    task: { name: 'score03', status: 'Completed', responses: [] },
+  });
+  await button('2026-12-03 10:00 · 0 分').click();
+  await expect.poll(() => write.mock.calls.at(-1)?.[0]).toBe('get_assessment');
+  expect(write.mock.calls.at(-1)?.[1]).toMatchObject({ name: 'score03' });
+});
+it('keeps searches local to the tab and resets them on opening a different visit', async () => {
+  await mount(1366, (key) =>
+    key === second.key
+      ? context(second, [treatment(3)])
+      : context(first, [treatment(1), treatment(2), assessment]),
+  );
+  await page.getByRole('textbox', { name: '搜索医嘱' }).fill('yz-2');
+  await expect.element(button('YZ-1')).not.toBeInTheDocument();
+  await expect.element(button('YZ-2')).toBeVisible();
+  await tab('评估医嘱').click();
+  await expect.element(button('模拟评估量表')).toBeVisible();
+  await tab('康复医嘱').click();
+  await expect
+    .element(page.getByRole('textbox', { name: '搜索医嘱' }))
+    .toHaveValue('yz-2');
+  await button('切换患者').click();
+  await page.getByRole('radio', { name: /隔离患者乙/ }).click();
+  await page.getByRole('radio', { name: /V-TWO/ }).click();
+  await button('进入本次就诊').click();
+  await expect.element(button('YZ-3')).toBeVisible();
+  await expect
+    .element(page.getByRole('textbox', { name: '搜索医嘱' }))
+    .toHaveValue('');
+});
+it('does not treat an unversioned or unreadable score as a chart or enable orders for read-only users', async () => {
+  await mount(390, () => ({
+    ...context(first, [], false),
+    assessment_history: [
+      datedScore(48, '12', ''),
+      datedScore(66, '04', ''),
+      { ...datedScore(31, '05'), total_score: null },
+    ],
+  }));
+  write.mockRejectedValue(new Error('unavailable'));
+  await tab('诊疗概览').click();
+  await expect.element(page.getByText(/仅有一次可比评分/)).toBeVisible();
+  await expect.element(page.getByText(/目标暂不可用/)).toBeVisible();
+  expect(button('开立评估').elements()).toHaveLength(0);
+  expect(button('开立医嘱').elements()).toHaveLength(0);
+  expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(391);
+});
+it('selects a therapy in the wide drawer, loads its scoped defaults and keeps unconfirmed changes', async () => {
+  await mount(1440, () => context(first, []));
+  write.mockImplementation(async (method, params) => {
+    if (method === 'get_review_requirement') return { required: false };
+    if (params?.kind === 'treatment_project')
+      return ['平衡训练', '运动训练'].map((value) => ({
+        label: value,
+        value,
+        duration_defaults: {
+          planned_duration: 30,
+          duration_min: 30,
+          duration_max: 30,
+        },
+      }));
+    if (params?.kind === 'linked_order_item')
+      return [
+        { label: '项目1', value: 'YZ-1', sessions: 6, order_term: 'Long Term' },
+      ];
+    return [];
+  });
+  await button('新建康复医嘱').click();
+  const choices = page.getByRole('complementary', { name: '选择治疗项目' });
+  await choices.getByText('平衡训练', { exact: true }).click();
+  await expect.element(page.getByText('单次预约时长 30 分钟')).toBeVisible();
+  await expect
+    .poll(
+      () =>
+        (
+          page
+            .getByLabelText('计划次数', { exact: true })
+            .element() as HTMLInputElement
+        ).value,
+    )
+    .toBe('6');
+  await page.getByText(/频次与临床风险核对/).click();
+  await button('每日最多 2 次').click();
+  await expect
+    .poll(
+      () =>
+        (
+          page
+            .getByLabelText('每周期次数上限', { exact: true })
+            .element() as HTMLInputElement
+        ).value,
+    )
+    .toBe('2');
+  await choices.getByText('运动训练', { exact: true }).click();
+  await button('继续编辑').click();
+  await expect
+    .element(page.getByLabelText('治疗项目', { exact: true }))
+    .toHaveValue('平衡训练');
+  expect(write.mock.calls.map(([method]) => method)).not.toContain(
+    'save_draft',
+  );
+});

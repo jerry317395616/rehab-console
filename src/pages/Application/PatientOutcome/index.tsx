@@ -30,6 +30,7 @@ import { compareAssessments } from './comparisons';
 import * as S from './service';
 
 export type OutcomeProps = {
+  initialSection?: 'chart' | 'close';
   patient: string;
   encounterKey: string;
   onActivityChange?: (state: S.Activity) => void;
@@ -92,6 +93,7 @@ export default function PatientOutcome(props: OutcomeProps) {
 }
 
 function EpisodePicker({
+  initialSection,
   patient,
   encounterKey,
   onActivityChange,
@@ -168,6 +170,7 @@ function EpisodePicker({
       </ClinicalSection>
       {selected && (
         <Work
+          initialSection={initialSection}
           key={selected}
           patient={patient}
           encounter={encounterKey}
@@ -182,11 +185,13 @@ function EpisodePicker({
 }
 
 type WorkProps = S.Context & {
+  initialSection?: OutcomeProps['initialSection'];
   activity: S.Activity;
   report: (s: S.Activity) => void;
   switchTo: (fn: () => void) => void;
 };
 function Work({
+  initialSection,
   patient,
   encounter,
   episode,
@@ -197,7 +202,7 @@ function Work({
   const { message } = App.useApp();
   const [value, setValue] = useState<S.Workspace>();
   const [error, setError] = useState('');
-  const [tab, setTab] = useState('chart');
+  const [tab, setTab] = useState<string>(initialSection ?? 'chart');
   const [revision, reload] = useState(0);
   const [loading, setLoading] = useState(true);
   const [id, setId] = useState('');
