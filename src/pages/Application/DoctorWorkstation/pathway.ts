@@ -164,6 +164,19 @@ export const decisions: Record<string, string> = {
   'Not Achieved': '未达成',
 };
 const api = 'doctor_pathway';
+export const linkReassessment = (
+  bound: Bound,
+  episode: string,
+  name: string,
+  request: string,
+) =>
+  post<{ name: string; episode: string }>(api, 'link_reassessment', {
+    ...bound,
+    episode,
+    name,
+    request,
+    confirmed: true,
+  });
 export const workspace = (bound: Bound, episode?: string) =>
   get<Pathway>(api, 'workspace', { ...bound, episode });
 export const tracking = (bound: Bound, name: string) =>

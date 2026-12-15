@@ -10,6 +10,7 @@ import {
   Button,
   Drawer,
   Empty,
+  Popconfirm,
   Select,
   Space,
   Spin,
@@ -47,6 +48,74 @@ const titles = {
   closure: '康复小结与结案',
   completion: '接诊与随访',
 };
+function ReassessmentLink({
+  actions,
+  report,
+}: {
+  actions: P.Actions;
+  report: P.Report;
+}) {
+  const { data, bound, activity, onActivity, reload } = actions;
+  const { course } = P.status(data);
+  const { message } = App.useApp();
+  const [request] = useState(() => crypto.randomUUID());
+  const [error, setError] = useState('');
+  if (data.closure?.assessments.includes(report.name))
+    return <Tag color="success">已关联当前疗程</Tag>;
+  if (
+    report.status === 'Completed' ||
+    !bound.key.startsWith('pe:') ||
+    report.stage === 'Initial'
+  )
+    return null;
+  if (!course)
+    return <Button onClick={() => actions.jump('course')}>先建立疗程</Button>;
+  if (!data.editable || !data.closure)
+    return <span>请由有权医师核对有效疗程</span>;
+  const busy = activity === 'saving';
+  async function link() {
+    if (!course || busy) return;
+    onActivity('saving');
+    setError('');
+    try {
+      const saved = await P.linkReassessment(
+        bound,
+        course.name,
+        report.name,
+        request,
+      );
+      if (!saved?.name || saved.episode !== course.name)
+        throw new Error('关联回执未核实');
+      message.success('评估任务已关联本疗程');
+      reload();
+    } catch (e) {
+      onActivity('idle');
+      setError(errorMessage(e));
+    }
+  }
+  return (
+    <div>
+      {error && <Alert showIcon type="error" title={error} />}
+      <Popconfirm
+        title="确认将这项评估关联至当前疗程？"
+        description={
+          <>
+            {report.template_name_snapshot || report.assessment_template} ·{' '}
+            {report.name}
+            <br />
+            {course.title} · {course.starts_on} 至 {course.ends_on}
+          </>
+        }
+        okText="确认关联"
+        cancelText="取消"
+        onConfirm={link}
+      >
+        <Button disabled={busy}>关联当前疗程</Button>
+      </Popconfirm>
+    </div>
+  );
+}
+
 function StagePanel({
   step,
   actions,
@@ -78,6 +147,11 @@ function StagePanel({
           showIcon
           type="info"
           title="已有评估任务待完成，开立前请核对量表与评估安排。"
+          description={
+            step !== 'Initial' && actions.bound.key.startsWith('pe:')
+              ? '门诊跨日复评前，请先关联本次就诊的有效疗程。实际评估日期须在疗程起止日期内。'
+              : undefined
+          }
         />
       )}
       {!reports ? (
@@ -103,6 +177,7 @@ function StagePanel({
               {r.total_score != null && ` · ${r.total_score} 分`}
             </div>
             {r.conclusion && <p>{r.conclusion}</p>}
+            <ReassessmentLink actions={actions} report={r} />
             {r.status === 'Completed' && (
               <Button type="link" size="small" onClick={() => assess(r.name)}>
                 查看评估结果

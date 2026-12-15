@@ -1369,6 +1369,12 @@ export default function OrderEditor({
                   <Col span={24}>
                     <Form.Item
                       label="评估阶段"
+                      extra={
+                        patient.kind === 'outpatient' &&
+                        (stage === 'Interim' || stage === 'Final')
+                          ? '跨日评估须在下达后进入「诊疗概览」对应的评估阶段，先将任务关联到本次就诊的有效疗程。'
+                          : undefined
+                      }
                       name="stage"
                       rules={[{ required: true }]}
                     >

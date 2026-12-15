@@ -307,3 +307,25 @@ it('requires a new impact check and reviewer when resubmitting a revision', asyn
       modified: 'm1',
     });
 });
+it('only binds an open outpatient reassessment after explicit confirmation', async () => {
+  change.mockResolvedValueOnce({ name: 'link', episode: 'ep' });
+  await start({
+    reports: [
+      {
+        stage: 'Final',
+        status: 'Assigned',
+        assessment_template: '运动功能量表',
+        name: 'a3',
+      },
+    ],
+  });
+  await step('终期评估').click();
+  await button('关联当前疗程').click();
+  expect(change).not.toHaveBeenCalled();
+  await button('确认关联').click();
+  await expect.poll(() => change.mock.calls.length).toBe(1);
+  expect(change.mock.calls[0]).toMatchObject([
+    'link_reassessment',
+    { ...bound, episode: 'ep', name: 'a3', confirmed: true },
+  ]);
+});
