@@ -24,6 +24,7 @@ import {
 } from 'antd';
 import { useEffect, useMemo, useState } from 'react';
 import { errorMessage } from '../ChargeCatalog/feedback';
+import { dialogProps, popProps, SurfaceTitle } from './ClinicalSurface';
 import css from './ProjectBrowser.module.css';
 import * as S from './service';
 
@@ -224,6 +225,7 @@ function Directory({
                   编辑
                 </Button>
                 <Popconfirm
+                  {...popProps}
                   title="删除这个个人套餐？"
                   onConfirm={() => save({ action: 'remove', id: bundle.id })}
                 >
@@ -437,9 +439,17 @@ function Directory({
           width={500}
           name="doctor-personal-bundle"
           submitter={{ searchConfig: { submitText: '保存套餐' } }}
-          title={editing.id ? '编辑个人套餐' : '新建个人套餐'}
+          title={
+            <SurfaceTitle kind="team">
+              {editing.id ? '编辑个人套餐' : '新建个人套餐'}
+            </SurfaceTitle>
+          }
           initialValues={editing}
-          modalProps={{ mask: { closable: false }, destroyOnHidden: true }}
+          modalProps={{
+            ...dialogProps,
+            mask: { closable: false },
+            destroyOnHidden: true,
+          }}
           onOpenChange={(open) => {
             if (!open) edit(undefined);
           }}

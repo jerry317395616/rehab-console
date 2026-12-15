@@ -1,3 +1,4 @@
+import { UnorderedListOutlined } from '@ant-design/icons';
 import {
   ProCard,
   ProForm,
@@ -16,7 +17,7 @@ import {
   Checkbox,
   Col,
   Collapse,
-  Drawer,
+  Dropdown,
   Form,
   Grid,
   Input,
@@ -32,7 +33,12 @@ import { useEffect, useRef, useState } from 'react';
 import { errorMessage } from '../ChargeCatalog/feedback';
 import { ClinicalFormGroup } from '../PatientIntake/ClinicalSection';
 import styles from '../PatientIntake/clinical.module.css';
-import { VisitIdentity } from '../PatientIntake/PatientIdentity';
+import {
+  ClinicalDrawer,
+  confirmProps,
+  dialogProps,
+  SurfaceTitle,
+} from './ClinicalSurface';
 import { checkOrders } from './orderChecks';
 import ProjectBrowser from './ProjectBrowser';
 import browser from './ProjectBrowser.module.css';
@@ -214,6 +220,26 @@ export default function OrderEditor({
   const loadingLinks = Boolean(selectedTherapy && !currentLinks);
   const validOrderItem = orderItems.some((row) => row.value === selectedItem);
   const formId = 'doctor-order-editor';
+  const shortcuts = treatment
+    ? [
+        { key: 'project', label: '治疗项目与关联医嘱' },
+        { key: 'period', label: '疗程与执行安排' },
+        { key: 'risk', label: '频次与临床风险' },
+        { key: 'clinical', label: '开立依据与复核' },
+      ]
+    : [
+        { key: 'project', label: '评估内容与时限' },
+        { key: 'period', label: '评估执行安排' },
+        { key: 'clinical', label: '开立依据与复核' },
+      ];
+  function locate(key: string) {
+    if (key === 'risk') setExpanded(['rules']);
+    requestAnimationFrame(() => {
+      const group = document.getElementById(`${formId}-${key}`);
+      group?.focus({ preventScroll: true });
+      group?.scrollIntoView({ block: 'start' });
+    });
+  }
   function chooseTherapy(choice?: S.Choice) {
     setLabel(choice?.label || '');
     setDurationDefaults(choice?.duration_defaults);
@@ -353,6 +379,7 @@ export default function OrderEditor({
       return;
     }
     modal.confirm({
+      ...confirmProps,
       title: '切换治疗项目？',
       content: `将清除当前表单的疗程安排、临床说明和风险核对${queue.length ? '，并退出当前套餐' : ''}，已加入待开清单的项目会保留。`,
       okText: '切换项目',
@@ -495,11 +522,29 @@ export default function OrderEditor({
         therapy_type: seed?.choice.value,
       };
   return (
-    <Drawer
+    <ClinicalDrawer
+      visit={patient}
+      kind={treatment ? 'treatment' : 'assessment'}
+      extra={
+        <Dropdown
+          trigger={['click']}
+          menu={{ items: shortcuts, onClick: ({ key }) => locate(key) }}
+        >
+          <Button
+            type="text"
+            size="small"
+            icon={<UnorderedListOutlined aria-hidden />}
+          >
+            快速定位
+          </Button>
+        </Dropdown>
+      }
+      identityLabel="本次就诊"
+      identityExtra={<small>医院时间 {timezone}</small>}
       open
       title={`${initial ? '编辑' : '新建'}${S.kindName(kind)}`}
       size={wide ? 'min(1190px, 100vw)' : 'min(880px, 100vw)'}
-      classNames={wide ? { body: browser.body } : undefined}
+      bodyClass={wide ? browser.body : undefined}
       mask={{ closable: false }}
       keyboard={!disabled}
       closable={{ disabled }}
@@ -545,9 +590,6 @@ export default function OrderEditor({
         </div>
       }
     >
-      <VisitIdentity row={patient} label="本次就诊" spaced>
-        <small>医院时间 {timezone}</small>
-      </VisitIdentity>
       <div className={wide ? browser.split : undefined}>
         {wide && directory}
         {!wide && treatment && !initial && (
@@ -555,7 +597,8 @@ export default function OrderEditor({
             open={chooser}
             footer={null}
             onCancel={() => setChooser(false)}
-            title="项目目录"
+            {...dialogProps}
+            title={<SurfaceTitle kind="treatment">项目目录</SurfaceTitle>}
             destroyOnHidden
           >
             <div className={browser.mobile}>{directory}</div>
@@ -572,6 +615,7 @@ export default function OrderEditor({
                 disabled={disabled}
                 onClick={() =>
                   modal.confirm({
+                    ...confirmProps,
                     title: '跳过当前项目？',
                     content: '当前表单将清空，已加入待开清单的项目保留。',
                     okText: '跳过',
@@ -801,6 +845,7 @@ export default function OrderEditor({
                     <Alert
                       showIcon
                       type="info"
+                      className={browser.quick}
                       title={`方案参考 · ${seed.title}`}
                       description={
                         <>
@@ -812,7 +857,10 @@ export default function OrderEditor({
                     />
                   </Col>
                 )}
-                <ClinicalFormGroup title="治疗项目与关联医嘱">
+                <ClinicalFormGroup
+                  anchorId={`${formId}-project`}
+                  title="治疗项目与关联医嘱"
+                >
                   {!initial ? (
                     <Col xs={24} md={12}>
                       <Form.Item
@@ -975,7 +1023,10 @@ export default function OrderEditor({
                     </Col>
                   )}
                 </ClinicalFormGroup>
-                <ClinicalFormGroup title="疗程与执行安排">
+                <ClinicalFormGroup
+                  anchorId={`${formId}-period`}
+                  title="疗程与执行安排"
+                >
                   <ProFormSelect
                     name="order_term"
                     label="医嘱期限"
@@ -1121,6 +1172,7 @@ export default function OrderEditor({
                         }
                         form.setFieldValue('care_setting', careSetting);
                         modal.confirm({
+                          ...confirmProps,
                           title: '切换执行场景？',
                           content:
                             '当前项目、套餐队列和已填内容将清空。已加入清单的项目保留。',
@@ -1150,7 +1202,12 @@ export default function OrderEditor({
                     </Col>
                   )}
                 </ClinicalFormGroup>
-                <Col span={24} className={styles.formGroup}>
+                <Col
+                  span={24}
+                  className={styles.formGroup}
+                  id={`${formId}-risk`}
+                  tabIndex={-1}
+                >
                   <Collapse
                     activeKey={expanded}
                     onChange={(keys) =>
@@ -1365,7 +1422,10 @@ export default function OrderEditor({
               </>
             ) : (
               <>
-                <ClinicalFormGroup title="评估内容与时限">
+                <ClinicalFormGroup
+                  anchorId={`${formId}-project`}
+                  title="评估内容与时限"
+                >
                   <Col span={24}>
                     <Form.Item
                       label="评估阶段"
@@ -1439,7 +1499,10 @@ export default function OrderEditor({
                     </div>
                   </Col>
                 </ClinicalFormGroup>
-                <ClinicalFormGroup title="评估执行安排">
+                <ClinicalFormGroup
+                  anchorId={`${formId}-period`}
+                  title="评估执行安排"
+                >
                   <ProFormSelect<string, S.Choice>
                     name="assignee"
                     label="评估执行人"
@@ -1514,7 +1577,10 @@ export default function OrderEditor({
                 </ClinicalFormGroup>
               </>
             )}
-            <ClinicalFormGroup title="开立依据与复核">
+            <ClinicalFormGroup
+              anchorId={`${formId}-clinical`}
+              title="开立依据与复核"
+            >
               {ruleReady && (
                 <Col span={24} style={{ marginBottom: 16 }}>
                   <Alert
@@ -1585,6 +1651,6 @@ export default function OrderEditor({
           </ProForm>
         </div>
       </div>
-    </Drawer>
+    </ClinicalDrawer>
   );
 }

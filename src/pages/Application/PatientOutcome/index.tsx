@@ -23,6 +23,8 @@ import {
 } from 'antd';
 import { useEffect, useRef, useState } from 'react';
 import { errorMessage } from '../ChargeCatalog/feedback';
+import { confirmProps, popProps } from '../DoctorWorkstation/ClinicalSurface';
+import ui from '../DoctorWorkstation/ClinicalSurface.module.css';
 import { ClinicalRows } from '../PatientIntake/ClinicalRows';
 import { ClinicalSection } from '../PatientIntake/ClinicalSection';
 import styles from '../PatientIntake/clinical.module.css';
@@ -136,6 +138,7 @@ function EpisodePicker({
     if (activity === 'saving') return;
     if (activity === 'dirty') {
       modal.confirm({
+        ...confirmProps,
         title: '放弃尚未保存的修改？',
         okText: '放弃修改',
         cancelText: '继续编辑',
@@ -464,6 +467,7 @@ function Work({
         />
       )}
       <Tabs
+        className={ui.tabs}
         activeKey={tab}
         onChange={(k) =>
           switchTo(() => {
@@ -487,7 +491,7 @@ function Work({
         {value.episode.close_reason && (
           <p>结案原因 · {value.episode.close_reason}</p>
         )}
-        <Form layout="vertical" disabled={disabled}>
+        <Form layout="vertical" disabled={disabled} className={ui.outcomeForm}>
           {tab === 'chart' && (
             <>
               {selectRecord(
@@ -526,6 +530,7 @@ function Work({
                   )}
                   {signed.can_sign && (
                     <Popconfirm
+                      {...popProps}
                       title="确认已核对当前版本的医患沟通正文，以本人院内账号确认？"
                       onConfirm={() =>
                         submit('sign_document', {
@@ -548,6 +553,7 @@ function Work({
                     signed.archive_ready &&
                     signed.archive === 'Not Archived' && (
                       <Popconfirm
+                        {...popProps}
                         title="确认向医院病案系统提交本版本正文和确认记录？"
                         onConfirm={() =>
                           submit('archive_document', {
@@ -638,7 +644,7 @@ function Work({
                     ))}
                   </div>
                   {docEdit && (
-                    <Space wrap>
+                    <Space wrap className={ui.actions}>
                       <Button
                         type="primary"
                         disabled={disabled || !text.communication_target.trim()}
@@ -744,6 +750,7 @@ function Work({
                         '本疗程'
                       ) : value.can_manage && a.validity === 'Current' ? (
                         <Popconfirm
+                          {...popProps}
                           title="确认将本次就诊的这份评估关联到当前疗程？"
                           onConfirm={() =>
                             submit('link_assessment', {
@@ -775,9 +782,10 @@ function Work({
               )}
               {note || noteEdit ? (
                 <>
-                  <Form.Item label="小结标题">
+                  <Form.Item label="小结标题" required={noteEdit}>
                     <Input
                       aria-label="小结标题"
+                      placeholder="填写本疗程的小结标题"
                       value={draft.title}
                       readOnly={!noteEdit}
                       onChange={(e) => {
@@ -828,7 +836,7 @@ function Work({
                     <p>参与人员　{note.payload.participants.join('、')}</p>
                   )}
                   {noteEdit && (
-                    <Space wrap>
+                    <Space wrap className={ui.actions}>
                       <Button
                         type="primary"
                         disabled={disabled || !draft.title.trim()}
@@ -876,9 +884,50 @@ function Work({
           {tab === 'close' &&
             (value.can_manage ? (
               <>
-                <Form.Item label="结案原因">
+                <div className={ui.facts}>
+                  <div>
+                    <span>待结案疗程</span>
+                    <strong>{value.episode.title}</strong>
+                  </div>
+                  <div
+                    data-ready={Boolean(
+                      value.assessments?.some(
+                        (a) =>
+                          a.linked &&
+                          a.stage === 'Final' &&
+                          a.validity === 'Current',
+                      ),
+                    )}
+                  >
+                    <span>已关联的现行终评</span>
+                    <strong>
+                      {value.assessments
+                        ? `${value.assessments.filter((a) => a.linked && a.stage === 'Final' && a.validity === 'Current').length} 份`
+                        : '无权读取'}
+                    </strong>
+                  </div>
+                  <div
+                    data-ready={value.summaries.some(
+                      (n) => n.status === 'Archived',
+                    )}
+                  >
+                    <span>已归档小结</span>
+                    <strong>
+                      {
+                        value.summaries.filter((n) => n.status === 'Archived')
+                          .length
+                      }{' '}
+                      份
+                    </strong>
+                  </div>
+                </div>
+                <div className={ui.note}>
+                  以上仅显示有权查看的资料。提交时系统会核验关联医嘱、未完成任务和结案材料。
+                </div>
+                <Form.Item label="结案原因" required>
                   <Input.TextArea
                     aria-label="结案原因"
+                    placeholder="记录本次结案的原因和后续安排"
                     rows={3}
                     value={reason}
                     onChange={(e) => {
@@ -887,7 +936,7 @@ function Work({
                     }}
                   />
                 </Form.Item>
-                <Space wrap>
+                <Space wrap className={ui.actions}>
                   <Checkbox
                     checked={verified}
                     onChange={(e) => verify(e.target.checked)}
@@ -895,7 +944,10 @@ function Work({
                     已核对关联医嘱、治疗任务、末评和归档小结
                   </Checkbox>
                   <Popconfirm
+                    {...popProps}
                     title="确认结束本次康复疗程？"
+                    description={`${value.episode.title} · 结案后不能再向本疗程添加评估和治疗记录。`}
+                    okText="确认结案"
                     onConfirm={() =>
                       submit('close', {
                         expected: value.episode.modified,
@@ -904,7 +956,10 @@ function Work({
                       })
                     }
                   >
-                    <Button disabled={disabled || !reason.trim() || !verified}>
+                    <Button
+                      type="primary"
+                      disabled={disabled || !reason.trim() || !verified}
+                    >
                       确认结案
                     </Button>
                   </Popconfirm>
@@ -1014,25 +1069,27 @@ function Work({
                         }}
                       />
                     </Form.Item>
-                    <Button
-                      type="primary"
-                      disabled={
-                        disabled ||
-                        Object.values(followForm).some((v) => !v.trim())
-                      }
-                      onClick={() => {
-                        const { assignee, ...fields } = followForm;
-                        const [assigned_to, assigned_role] =
-                          JSON.parse(assignee);
-                        submit('handoff', {
-                          ...fields,
-                          assigned_to,
-                          assigned_role,
-                        });
-                      }}
-                    >
-                      建立出院随访草稿
-                    </Button>
+                    <div className={ui.actions}>
+                      <Button
+                        type="primary"
+                        disabled={
+                          disabled ||
+                          Object.values(followForm).some((v) => !v.trim())
+                        }
+                        onClick={() => {
+                          const { assignee, ...fields } = followForm;
+                          const [assigned_to, assigned_role] =
+                            JSON.parse(assignee);
+                          submit('handoff', {
+                            ...fields,
+                            assigned_to,
+                            assigned_role,
+                          });
+                        }}
+                      >
+                        建立出院随访草稿
+                      </Button>
+                    </div>
                   </>
                 )}
               </>

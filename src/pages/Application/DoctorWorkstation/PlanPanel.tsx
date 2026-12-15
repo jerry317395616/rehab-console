@@ -11,6 +11,7 @@ import {
 import { Alert, App, Button, Empty, Form, Space, Tag } from 'antd';
 import { useEffect, useRef, useState } from 'react';
 import { errorMessage } from '../ChargeCatalog/feedback';
+import { confirmProps } from './ClinicalSurface';
 import styles from './Pathway.module.css';
 import * as P from './pathway';
 import * as S from './service';
@@ -640,6 +641,7 @@ export default function PlanPanel({
     };
     if (activity === 'dirty')
       modal.confirm({
+        ...confirmProps,
         title: '放弃未保存的填写内容？',
         okText: '放弃',
         cancelText: '继续编辑',

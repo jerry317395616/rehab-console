@@ -116,7 +116,7 @@
 }
 .entry {
   border-radius: 9px;
-  background: #f5f9fb;
+  background: #fff;
   padding: 14px 16px;
   border: 1px solid #e1ebf0;
 }
@@ -141,8 +141,11 @@
   width: 100%;
 }
 .footer {
+  position: sticky;
+  bottom: -18px;
+  z-index: 3;
   margin-top: 12px;
-  padding: 14px 0;
+  padding: 12px;
   justify-content: flex-end;
   border-top: 1px solid #e5edf2;
   background: #fff;
@@ -179,5 +182,29 @@
   }
   .body [class~="ant-pro-card-body"] {
     padding-inline: 12px;
+  }
+}
+.body > .meta:first-child {
+  background: #ebf4f5;
+  padding: 9px 13px;
+  border-radius: 8px;
+  color: #2a5c66;
+  margin: 0;
+}
+.body > .list {
+  background: white;
+  padding: 14px 16px;
+  border-radius: 10px;
+  border: 1px solid #dce7ec;
+}
+.body .entry .heading > strong {
+  color: #15394b;
+}
+.body .entry .meta {
+  line-height: 1.65;
+}
+@media (max-width: 660px) {
+  .footer {
+    bottom: -12px;
   }
 }

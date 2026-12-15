@@ -8,7 +8,6 @@ import {
   Alert,
   App,
   Button,
-  Drawer,
   Empty,
   Popconfirm,
   Select,
@@ -18,7 +17,7 @@ import {
 } from 'antd';
 import { useEffect, useState } from 'react';
 import { errorMessage } from '../ChargeCatalog/feedback';
-import { VisitIdentity } from '../PatientIntake/PatientIdentity';
+import { ClinicalDrawer, confirmProps, popProps } from './ClinicalSurface';
 import type { ListedOrder } from './OrderTables';
 import styles from './Pathway.module.css';
 import { Closure, Completion, Tracking } from './PathwayFollowThrough';
@@ -97,6 +96,7 @@ function ReassessmentLink({
     <div>
       {error && <Alert showIcon type="error" title={error} />}
       <Popconfirm
+        {...popProps}
         title="确认将这项评估关联至当前疗程？"
         description={
           <>
@@ -285,6 +285,7 @@ export default function ClinicalPathway({
     if (activity === 'saving' || busy) return;
     if (activity === 'dirty')
       modal.confirm({
+        ...confirmProps,
         title: '放弃尚未保存的填写内容？',
         okText: '放弃并继续',
         cancelText: '继续编辑',
@@ -500,7 +501,19 @@ export default function ClinicalPathway({
         </nav>
       )}
       {panel && (
-        <Drawer
+        <ClinicalDrawer
+          visit={visit}
+          kind={
+            panel === 'plans'
+              ? 'plan'
+              : panel === 'trace'
+                ? 'trace'
+                : panel === 'completion'
+                  ? 'handoff'
+                  : panel === 'closure'
+                    ? 'close'
+                    : 'assessment'
+          }
           open
           title={titles[panel]}
           size={panel === 'plans' ? 'min(920px,100vw)' : 'min(760px,100vw)'}
@@ -509,7 +522,6 @@ export default function ClinicalPathway({
           keyboard={activity !== 'saving'}
           onClose={() => leave()}
         >
-          <VisitIdentity row={visit} spaced />
           <div className={styles.body}>
             {error ? (
               <Alert
@@ -559,7 +571,7 @@ export default function ClinicalPathway({
               </>
             )}
           </div>
-        </Drawer>
+        </ClinicalDrawer>
       )}
     </ProCard>
   );

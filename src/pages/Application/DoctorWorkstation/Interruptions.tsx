@@ -32,6 +32,8 @@ import { get } from '../ChargeCatalog/service';
 import { ClinicalSection } from '../PatientIntake/ClinicalSection';
 import styles from '../PatientIntake/clinical.module.css';
 import { taskPost } from '../TherapyCatalog/taskService';
+import { confirmProps } from './ClinicalSurface';
+import ui from './ClinicalSurface.module.css';
 
 const api = 'doctor_workstation';
 const decisions = {
@@ -287,6 +289,7 @@ function Handoff({
       return;
     }
     modal.confirm({
+      ...confirmProps,
       title: retry
         ? '提交结果尚未核实，放弃本次重试？'
         : '放弃未保存的交接内容？',
@@ -387,7 +390,7 @@ function Handoff({
         />
       )}
       {detail && !action && (
-        <Space wrap>
+        <Space wrap className={ui.actions}>
           {detail.can_receive && (
             <Button onClick={() => setAction('receive')}>接收交接</Button>
           )}
@@ -475,7 +478,7 @@ function Handoff({
               已核对患者、实际起止时间、完成量、患者反应及现场处理
               {review && detail.can_receive ? '，并同时接收交接' : ''}
             </ProFormCheckbox>
-            <Space wrap>
+            <Space wrap className={ui.actions}>
               <Button disabled={busy} onClick={() => leave(reset)}>
                 取消办理
               </Button>

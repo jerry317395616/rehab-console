@@ -1,7 +1,6 @@
 import {
   Alert,
   Button,
-  Divider,
   Empty,
   Flex,
   Input,
@@ -18,6 +17,7 @@ import {
 import { type ReactNode, useCallback, useEffect, useState } from 'react';
 import { errorMessage } from '../ChargeCatalog/feedback';
 import { states } from '../PatientVisits/service';
+import { dialogProps, SurfaceTitle } from './ClinicalSurface';
 import styles from './PatientPicker.module.css';
 import * as S from './service';
 
@@ -180,9 +180,10 @@ export default function PatientPicker({
 
   return (
     <Modal
+      {...dialogProps}
       open
       centered
-      title="选择患者及就诊"
+      title={<SurfaceTitle kind="patient">选择患者及就诊</SurfaceTitle>}
       width={1080}
       okText="进入本次就诊"
       cancelText="取消"
@@ -209,7 +210,7 @@ export default function PatientPicker({
         </Flex>
       )}
     >
-      <Flex wrap gap={12}>
+      <Flex wrap gap={12} className={styles.filter}>
         {sources.length === 1 ? (
           <Typography.Text type="secondary" style={{ alignSelf: 'center' }}>
             当前可查询{sourceLabels[kind]}患者
@@ -269,11 +270,16 @@ export default function PatientPicker({
           }}
         />
       </Flex>
-      <Divider />
+
       <div className={styles.results}>
         <section aria-label="患者清单">
           <Flex vertical gap={12}>
-            <Typography.Text strong>患者</Typography.Text>
+            <Typography.Text strong>
+              <span className={styles.step} aria-hidden>
+                1
+              </span>
+              选择患者
+            </Typography.Text>
             <Input.Search
               aria-label="姓名或患者号"
               placeholder="姓名或患者号"
@@ -339,6 +345,9 @@ export default function PatientPicker({
           <Flex vertical gap={12} style={{ minHeight: 280 }}>
             <Space wrap>
               <Typography.Text strong>
+                <span className={styles.step} aria-hidden>
+                  2
+                </span>
                 {patient ? `${patient.patient_name}的就诊记录` : '就诊记录'}
               </Typography.Text>
               {patient && <Tag>{patient.patient}</Tag>}

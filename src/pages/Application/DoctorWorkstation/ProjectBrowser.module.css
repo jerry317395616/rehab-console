@@ -1,16 +1,16 @@
 .split {
   display: grid;
   grid-template-columns: 322px minmax(0, 1fr);
-  gap: 18px;
+  gap: 14px;
   min-height: 0;
   flex: 1;
 }
-.body {
+.body[class] {
   display: flex;
   flex-direction: column;
   overflow: hidden;
   background: #f5f8fa;
-  padding: 16px 18px;
+  padding: 14px 16px;
 }
 .browser {
   display: flex;
@@ -163,7 +163,7 @@
   .split {
     min-height: 330px;
   }
-  .body {
+  .body[class] {
     overflow: auto;
   }
 }

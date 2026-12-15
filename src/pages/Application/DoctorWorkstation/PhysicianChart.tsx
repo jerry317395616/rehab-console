@@ -25,6 +25,8 @@ import { useEffect, useRef, useState } from 'react';
 import { errorMessage } from '../ChargeCatalog/feedback';
 import PatientOutcome from '../PatientOutcome';
 import css from './Chart.module.css';
+import { confirmProps } from './ClinicalSurface';
+import ui from './ClinicalSurface.module.css';
 import * as S from './chartService';
 import WriterFrame, { ReadOnly } from './WriterFrame';
 
@@ -78,6 +80,7 @@ export default function PhysicianChart({
   return (
     <>
       <Tabs
+        className={ui.tabs}
         activeKey={tab}
         size="small"
         items={[
@@ -383,6 +386,7 @@ function Chart({
       return;
     }
     modal.confirm({
+      ...confirmProps,
       title: '用模板替换当前正文？',
       content: '保留引用资料及已保存的历史版本。',
       okText: '套用模板',
@@ -434,7 +438,13 @@ function Chart({
           )}
           {editable ? (
             <>
-              <small aria-live="polite">{status}</small>
+              <small
+                className={css.saveState}
+                data-dirty={dirty}
+                aria-live="polite"
+              >
+                {status}
+              </small>
               <Button
                 icon={<SaveOutlined />}
                 disabled={locked || !ready || blocked || !dirty}
@@ -448,6 +458,7 @@ function Chart({
                 disabled={locked || blocked || !ready || !text(draft.html)}
                 onClick={() =>
                   modal.confirm({
+                    ...confirmProps,
                     title: '确认完成并锁定本份病历？',
                     content: (
                       <>
@@ -504,6 +515,7 @@ function Chart({
                       disabled={locked}
                       onClick={() =>
                         modal.confirm({
+                          ...confirmProps,
                           title: '将该版本恢复为新草稿？',
                           content:
                             '保留所有已保存版本。保存时会再次核对引用资料。',
@@ -541,12 +553,30 @@ function Chart({
         {editable && !draft.title.trim() && (
           <Alert type="warning" title="填写标题后继续自动保存" />
         )}
-        <div className={css.banner}>
-          <b>{details(base)}</b>
-          <span>
-            {base.company} · 患者 {base.patient} · 就诊 {base.name}
-            {base.time ? ` · ${base.time.slice(0, 5)}` : ''}
-          </span>
+        <div className={css.banner} data-history={Boolean(selected)}>
+          {selected && (
+            <strong>正在查阅已保存版本 · V{selected.revision}</strong>
+          )}
+          {selected ? (
+            <>
+              <b>{details(base)}</b>
+              <span>
+                {base.company} · 患者 {base.patient} · 来源就诊 {base.name}
+                {base.time ? ` · ${base.time.slice(0, 5)}` : ''}
+              </span>
+            </>
+          ) : (
+            <span>
+              {[
+                base.company,
+                base.date?.slice(0, 10),
+                base.time?.slice(0, 5),
+                base.practitioner_name && `接诊 ${base.practitioner_name}`,
+              ]
+                .filter(Boolean)
+                .join(' · ')}
+            </span>
+          )}
           {metadata && (
             <span>
               模板 · {metadata.title} V{metadata.revision}

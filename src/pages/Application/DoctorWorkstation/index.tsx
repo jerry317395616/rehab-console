@@ -12,7 +12,7 @@ import {
   ProCard,
   ProDescriptions,
   ProFormDateTimePicker,
-  ProFormSelect,
+  ProFormRadio,
   ProFormTextArea,
   ProTable,
 } from '@ant-design/pro-components';
@@ -23,7 +23,6 @@ import {
   Avatar,
   Button,
   Checkbox,
-  Drawer,
   Empty,
   Grid,
   Input,
@@ -40,13 +39,23 @@ import {
 import dayjs from 'dayjs';
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { errorMessage } from '../ChargeCatalog/feedback';
-import { VisitIdentity } from '../PatientIntake/PatientIdentity';
 import { states as visitStates } from '../PatientVisits/service';
 import panel from '../QueueWorkspace.module.css';
 import type { ScoreDetails } from '../ScaleBank/service';
 import { ScoreBreakdown } from '../ScaleBank/Trial';
 import ClinicalOverview, { clinicalText } from './ClinicalOverview';
 import ClinicalPathway from './ClinicalPathway';
+import {
+  Block,
+  ClinicalDrawer,
+  confirmProps,
+  dialogProps,
+  PatientBar,
+  StateTag,
+  type SurfaceKind,
+  SurfaceTitle,
+} from './ClinicalSurface';
+import ui from './ClinicalSurface.module.css';
 import OrderEditor from './OrderEditor';
 import {
   type ListedOrder,
@@ -74,6 +83,15 @@ const clinicalTools = {
   interruptions: '中断交接',
 };
 
+const toolSkins: Record<keyof typeof clinicalTools, SurfaceKind> = {
+  course: 'plan',
+  outcome: 'chart',
+  close: 'close',
+  interruptions: 'interruptions',
+  summary: 'chart',
+  compare: 'assessment',
+  handoff: 'handoff',
+};
 type OrderKind = S.OrderItem['kind'];
 type RecordFilter = 'all' | 'active' | 'mine' | 'review' | 'ended';
 
@@ -114,6 +132,76 @@ const actionNames: Record<string, string> = {
   cancel: '撤销医嘱',
   stop: '停止医嘱',
 };
+const actionLabels: Record<string, string> = {
+  review: '复核意见',
+  revise: '补充说明',
+  stop: '停止原因',
+  cancel: '撤销原因',
+};
+const actionHints: Record<string, string> = {
+  review: '请根据本次就诊和医嘱内容选择结论。退回时请写明需要补充的内容。',
+  revise: '将创建补充草稿，修改后需重新核对并提交。',
+  stop: '预览时将列出受影响的任务，请在确认前逐项核对。',
+  cancel: '请核对医嘱编号和撤销原因。预览后仍需确认。',
+};
+function actionKind(action: string): SurfaceKind {
+  return action === 'cancel' ||
+    action === 'stop' ||
+    action === 'revise' ||
+    action === 'review'
+    ? action
+    : 'confirm';
+}
+function confirmName(value: S.Preview) {
+  switch (value.action) {
+    case 'submit':
+      return S.submitLabel(value.summary.rows);
+    case 'review':
+      return value.summary.decision === 'reject'
+        ? '确认退回补充'
+        : '确认复核通过';
+    case 'stop':
+      return '确认停止医嘱';
+    case 'cancel':
+      return '确认撤销医嘱';
+    default:
+      return '确认办理';
+  }
+}
+function OrderTarget({ row }: { row: S.OrderRow }) {
+  const item = row.order_items?.[0];
+  return (
+    <div className={ui.target}>
+      <div className={ui.targetName}>
+        <strong>{item?.therapy_type || item?.template || row.title}</strong>
+        <StateTag
+          state={row.status}
+          label={S.states[row.status] || row.status}
+        />
+      </div>
+      <div className={ui.meta}>
+        <span>医嘱编号 {row.name}</span>
+        {item?.therapy_type && row.title !== item.therapy_type && (
+          <span>{row.title}</span>
+        )}
+        {row.author && <span>开立人 {row.author}</span>}
+      </div>
+      {item && (
+        <div className={ui.meta}>
+          {item.stage && <span>{stageNames[item.stage] || item.stage}</span>}
+          {item.sessions != null && <span>计划 {item.sessions} 次</span>}
+          {item.start_date && (
+            <span>
+              {[item.start_date, item.end_date].filter(Boolean).join(' 至 ')}
+            </span>
+          )}
+          {item.due_date && <span>要求完成 {item.due_date}</span>}
+        </div>
+      )}
+    </div>
+  );
+}
+
 const planNames: Record<string, string> = {
   New: '新开康复医嘱',
   'New Assessment Order': '新开评估医嘱',
@@ -189,7 +277,12 @@ export default function DoctorWorkstation({
     name: string;
     value: Record<string, unknown>;
   }>();
-  const [action, setAction] = useState<{ row: S.OrderRow; action: string }>();
+  const [action, setAction] = useState<{
+    row: S.OrderRow;
+    action: string;
+    values?: Record<string, unknown>;
+  }>();
+  const backAction = useRef<typeof action>(undefined);
   const [recordFiltersByKind, setRecordFiltersByKind] = useState<
     Record<OrderKind, RecordFilter>
   >({
@@ -255,6 +348,7 @@ export default function DoctorWorkstation({
       if (dialogOpen) return;
       dialogOpen = true;
       modal.confirm({
+        ...confirmProps,
         title: '离开医生工作站并放弃未保存内容？',
         content: '已保存的服务器草稿会保留。',
         okText: '放弃并离开',
@@ -290,6 +384,7 @@ export default function DoctorWorkstation({
     if (!discard) return true;
     return new Promise<boolean>((resolve) => {
       modal.confirm({
+        ...confirmProps,
         title,
         content,
         okText: '放弃未保存内容',
@@ -310,6 +405,7 @@ export default function DoctorWorkstation({
     if (!dirty || editorDirty || !pending.length) return confirmLeave();
     return new Promise<'save' | boolean>((resolve) => {
       const dialog = modal.confirm({
+        ...confirmProps,
         title: '切换前如何处理未保存的医嘱？',
         content: '可以保存本次待开清单为草稿，或放弃未保存的修改。',
         okText: '放弃并切换',
@@ -368,6 +464,7 @@ export default function DoctorWorkstation({
       resetEditor();
       setPreview(undefined);
       setAction(undefined);
+      backAction.current = undefined;
       setRecord(undefined);
       setSourceParent(undefined);
       setDetailLoading(false);
@@ -407,6 +504,7 @@ export default function DoctorWorkstation({
     };
     if (clinicalActivity === 'dirty') {
       modal.confirm({
+        ...confirmProps,
         title: '放弃未保存的内容并关闭？',
         okText: '放弃并关闭',
         cancelText: '继续编辑',
@@ -1032,9 +1130,25 @@ export default function DoctorWorkstation({
         />
       )}
       {context && clinicalTool && (
-        <Drawer
+        <ClinicalDrawer
           open
-          title={`${clinicalTools[clinicalTool]} · ${context.visit.row.patient_name} · ${context.visit.row.name}`}
+          title={
+            clinicalTool === 'outcome'
+              ? '康复病历'
+              : clinicalTools[clinicalTool]
+          }
+          kind={toolSkins[clinicalTool]}
+          visit={context.visit.row}
+          identityExtra={
+            clinicalActivity === 'idle' ? null : (
+              <Tag
+                color={clinicalActivity === 'saving' ? 'processing' : 'warning'}
+              >
+                {clinicalActivity === 'saving' ? '保存中' : '有未保存修改'}
+              </Tag>
+            )
+          }
+          mask={{ closable: clinicalActivity === 'idle' }}
           size={
             clinicalTool === 'outcome'
               ? 'min(1440px,100vw)'
@@ -1044,7 +1158,6 @@ export default function DoctorWorkstation({
           closable={clinicalActivity !== 'saving'}
           onClose={closeClinicalTool}
         >
-          <VisitIdentity row={context.visit.row} spaced />
           <Suspense fallback={<Spin />}>
             {clinicalTool === 'interruptions' ? (
               <Interruptions
@@ -1080,10 +1193,12 @@ export default function DoctorWorkstation({
               />
             )}
           </Suspense>
-        </Drawer>
+        </ClinicalDrawer>
       )}
-      <Drawer
+      <ClinicalDrawer
         title="诊疗参考"
+        kind="reference"
+        visit={patient}
         open={referenceOpen}
         size="min(560px, 100vw)"
         onClose={() => setReferenceOpen(false)}
@@ -1091,115 +1206,156 @@ export default function DoctorWorkstation({
         {!context ? (
           <Empty description="选择患者后显示" />
         ) : (
-          <Space orientation="vertical" size="middle" style={{ width: '100%' }}>
-            <VisitIdentity row={context.visit.row} />
-            <ProDescriptions
-              column={1}
-              size="small"
-              dataSource={context.visit.values}
-              columns={[
-                { title: '就诊原因', dataIndex: 'rehab_visit_reason' },
-                {
-                  title: '主诉',
-                  dataIndex: 'symptoms',
-                  renderText: (value) =>
-                    Array.isArray(value) ? value.join('、') : text(value),
-                },
-                {
-                  title: '诊断',
-                  dataIndex: 'diagnosis',
-                  renderText: (value) =>
-                    Array.isArray(value) ? value.join('、') : text(value),
-                },
-                { title: '接诊说明', dataIndex: 'encounter_comment' },
-              ]}
-            />
-            <Typography.Title level={5}>本次已有医嘱</Typography.Title>
-            {context.records
-              .filter((r) => r.kind !== 'OrderDraft')
-              .slice(0, 8)
-              .map((r) => (
-                <Space key={r.name} orientation="vertical" size={0}>
-                  <Button
-                    type="link"
-                    onClick={() => {
-                      setReferenceOpen(false);
-                      void openOrder(r);
-                    }}
-                  >
-                    {r.title}
-                  </Button>
-                  <Tag>{S.states[r.status] || r.status}</Tag>
-                </Space>
-              ))}
-            <Typography.Title level={5}>本次评估任务与结果</Typography.Title>
-            {related?.assessments?.available ? (
-              related.assessments.rows.length ? (
-                related.assessments.rows.map((r) => (
-                  <Space key={r.name} orientation="vertical" size={0}>
-                    <Button
-                      type="link"
+          <div className={ui.stack}>
+            <Block title="就诊信息">
+              <ProDescriptions
+                column={1}
+                size="small"
+                dataSource={context.visit.values}
+                columns={[
+                  { title: '就诊原因', dataIndex: 'rehab_visit_reason' },
+                  {
+                    title: '主诉',
+                    dataIndex: 'symptoms',
+                    renderText: clinicalText,
+                  },
+                  {
+                    title: '诊断',
+                    dataIndex: 'diagnosis',
+                    renderText: clinicalText,
+                  },
+                  { title: '接诊说明', dataIndex: 'encounter_comment' },
+                ]}
+              />
+            </Block>
+            <Block
+              title="本次已有医嘱"
+              extra={
+                <Tag>
+                  {
+                    context.records.filter((r) => r.kind !== 'OrderDraft')
+                      .length
+                  }{' '}
+                  条
+                </Tag>
+              }
+            >
+              {context.records.some((r) => r.kind !== 'OrderDraft') ? (
+                context.records
+                  .filter((r) => r.kind !== 'OrderDraft')
+                  .map((r) => (
+                    <button
+                      key={r.name}
+                      className={ui.linkRow}
+                      type="button"
+                      onClick={() => {
+                        setReferenceOpen(false);
+                        void openOrder(r);
+                      }}
+                    >
+                      <span>
+                        <b>
+                          {r.order_items?.[0]?.therapy_type ||
+                            r.order_items?.[0]?.template ||
+                            r.title}
+                        </b>
+                        <small>
+                          {r.title} · {r.name}
+                        </small>
+                      </span>
+                      <StateTag
+                        state={r.status}
+                        label={S.states[r.status] || r.status}
+                      />
+                      <RightOutlined aria-hidden />
+                    </button>
+                  ))
+              ) : (
+                <Typography.Text type="secondary">暂无可见医嘱</Typography.Text>
+              )}
+            </Block>
+            <Block title="本次评估任务与结果">
+              {related?.assessments?.available ? (
+                related.assessments.rows.length ? (
+                  related.assessments.rows.map((r) => (
+                    <button
+                      key={r.name}
+                      className={ui.linkRow}
+                      type="button"
                       onClick={() => {
                         setReferenceOpen(false);
                         void openAssessment(r.name);
                       }}
                     >
-                      {r.name}
-                    </Button>
-                    <Typography.Text type="secondary">
-                      {r.status} · {stageNames[r.stage || ''] || r.stage}
-                    </Typography.Text>
-                  </Space>
-                ))
+                      <span>
+                        <b>{r.name}</b>
+                        <small>{stageNames[r.stage || ''] || r.stage}</small>
+                      </span>
+                      {r.status && (
+                        <StateTag
+                          state={r.status}
+                          label={S.states[r.status] || r.status}
+                        />
+                      )}
+                      <RightOutlined aria-hidden />
+                    </button>
+                  ))
+                ) : (
+                  <Typography.Text type="secondary">
+                    本次就诊暂无评估任务
+                  </Typography.Text>
+                )
               ) : (
-                <Empty
-                  image={Empty.PRESENTED_IMAGE_SIMPLE}
-                  description="本次就诊暂无评估任务"
+                <Typography.Text type="secondary">
+                  未获评估记录读取权限
+                </Typography.Text>
+              )}
+              {related?.assessments?.truncated && (
+                <Alert
+                  type="warning"
+                  title="仅显示前100条评估，请从评估管理查询完整记录。"
                 />
-              )
-            ) : (
-              <Typography.Text type="secondary">
-                未获评估记录读取权限
-              </Typography.Text>
-            )}
-            {related?.assessments?.truncated && (
-              <Alert
-                type="warning"
-                title="仅显示前100条评估，请从评估管理查询完整记录。"
-              />
-            )}
-            <Typography.Title level={5}>历次已完成评估</Typography.Title>
-            {(context.assessment_history || []).length ? (
-              context.assessment_history.map((row) => (
-                <Space key={row.name} orientation="vertical" size={0}>
-                  <Button
-                    type="link"
+              )}
+            </Block>
+            <Block title="历次已完成评估">
+              {context.assessment_history?.length ? (
+                context.assessment_history.map((r) => (
+                  <button
+                    key={r.name}
+                    className={ui.linkRow}
+                    type="button"
                     onClick={() => {
                       setReferenceOpen(false);
-                      void openAssessment(row.name);
+                      void openAssessment(r.name);
                     }}
                   >
-                    {row.assessment_template}
-                  </Button>
-                  <Typography.Text type="secondary">
-                    {row.assessed_at || '未记录实际时间'} ·{' '}
-                    {stageNames[row.stage] || row.stage}
-                  </Typography.Text>
-                </Space>
-              ))
-            ) : (
-              <Typography.Text type="secondary">
-                暂无本机构获授权的已完成评估
-              </Typography.Text>
-            )}
-            {context.history_truncated && (
-              <Typography.Text type="secondary">
-                仅显示最近20条，完整记录请从评估管理查询。
-              </Typography.Text>
-            )}
-          </Space>
+                    <span>
+                      <b>{r.template_name_snapshot || r.assessment_template}</b>
+                      <small>
+                        {r.assessed_at || '未记录实际时间'} ·{' '}
+                        {stageNames[r.stage] || r.stage}
+                      </small>
+                    </span>
+                    {r.total_score != null && (
+                      <strong>{r.total_score} 分</strong>
+                    )}
+                    <RightOutlined aria-hidden />
+                  </button>
+                ))
+              ) : (
+                <Typography.Text type="secondary">
+                  暂无本机构获授权的已完成评估
+                </Typography.Text>
+              )}
+              {context.history_truncated && (
+                <Typography.Text type="secondary">
+                  仅显示最近20条，完整记录请从评估管理查询。
+                </Typography.Text>
+              )}
+            </Block>
+          </div>
         )}
-      </Drawer>
+      </ClinicalDrawer>
       {context && editorOpen && (
         <OrderEditor
           context={context}
@@ -1218,8 +1374,18 @@ export default function DoctorWorkstation({
           onDirty={setEditorDirty}
         />
       )}
-      <Drawer
-        title={record?.row.title || assessment?.name || '读取详情'}
+      <ClinicalDrawer
+        title={
+          record
+            ? record.row.kind === 'OrderDraft'
+              ? '医嘱清单详情'
+              : '医嘱详情'
+            : assessment
+              ? '评估结果'
+              : '读取详情'
+        }
+        kind={assessment ? 'assessment' : 'source'}
+        visit={record ? patient : undefined}
         open={Boolean(record || assessment || detailLoading)}
         size={screens.md ? 820 : '100%'}
         extra={
@@ -1247,7 +1413,18 @@ export default function DoctorWorkstation({
           <Spin />
         ) : record ? (
           <>
-            {patient && <VisitIdentity row={patient} spaced />}
+            <div className={ui.recordHeading}>
+              <strong>{record.row.title}</strong>
+              <StateTag
+                state={record.row.status}
+                label={
+                  record.row.kind === 'OrderDraft' &&
+                  record.row.status === 'Completed'
+                    ? '开单清单已处理'
+                    : S.states[record.row.status] || record.row.status
+                }
+              />
+            </div>
             <OrderDetails
               key={record.row.name}
               record={record}
@@ -1255,15 +1432,28 @@ export default function DoctorWorkstation({
             />
           </>
         ) : assessment ? (
-          <AssessmentDetails value={assessment.value} />
+          <AssessmentDetails value={assessment.value} id={assessment.name} />
         ) : null}
-      </Drawer>
+      </ClinicalDrawer>
       <ModalForm<Record<string, unknown>>
         scrollToFirstError={{ focus: true, block: 'center' }}
         key={`${action?.row.name}:${action?.action}`}
-        title={action ? actionNames[action.action] : ''}
+        title={
+          action ? (
+            <SurfaceTitle kind={actionKind(action.action)}>
+              {actionNames[action.action]}
+            </SurfaceTitle>
+          ) : (
+            ''
+          )
+        }
+        initialValues={action?.values}
+        width={640}
         open={Boolean(action)}
         modalProps={{
+          ...dialogProps,
+          closable: !locked,
+          keyboard: !locked,
           destroyOnHidden: true,
           onCancel: () => {
             actionGeneration.current++;
@@ -1271,7 +1461,14 @@ export default function DoctorWorkstation({
           },
           mask: { closable: false },
         }}
-        submitter={{ searchConfig: { submitText: '预览核对' } }}
+        submitter={{
+          searchConfig: {
+            submitText:
+              action?.action === 'revise' ? '创建补充草稿' : '预览核对',
+          },
+          submitButtonProps: { disabled: locked },
+          resetButtonProps: { disabled: locked },
+        }}
         onFinish={async (values) => {
           if (!action) return false;
           const currentAction = ++actionGeneration.current;
@@ -1310,6 +1507,7 @@ export default function DoctorWorkstation({
               action: action.action,
             });
             if (currentAction !== actionGeneration.current) return false;
+            backAction.current = { ...action, values };
             setPreview(checked);
             setAck(false);
             setAction(undefined);
@@ -1320,61 +1518,87 @@ export default function DoctorWorkstation({
           }
         }}
       >
-        {context && <VisitIdentity row={context.visit.row} spaced />}
-        <ProDescriptions
-          size="small"
-          column={{ xs: 1, sm: 2 }}
-          dataSource={action?.row}
-          columns={[
-            { title: '医嘱', dataIndex: 'title' },
-            { title: '编号', dataIndex: 'name' },
-            {
-              title: '状态',
-              dataIndex: 'status',
-              renderText: (v) => S.states[v] || v,
-            },
-          ]}
-        />
-        {action?.action === 'review' && (
-          <ProFormSelect
-            name="decision"
-            label="复核结论"
-            valueEnum={{ accept: '复核通过', reject: '退回补充' }}
-            rules={[{ required: true }]}
-          />
+        {context && <PatientBar row={context.visit.row} />}
+        {action && <OrderTarget row={action.row} />}
+        {action && (
+          <div className={ui.hint} data-intent={action.action}>
+            {actionHints[action.action]}
+          </div>
         )}
-        {action?.action === 'stop' && action.row.doctype === 'Rehab Order' && (
-          <ProFormDateTimePicker
-            name="effective_at"
-            label="停止生效时间（医院时间）"
-            rules={[{ required: true }]}
+        <div className={ui.fieldSet}>
+          {action?.action === 'review' && (
+            <ProFormRadio.Group
+              name="decision"
+              label="复核结论"
+              options={[
+                { value: 'accept', label: '复核通过' },
+                { value: 'reject', label: '退回补充' },
+              ]}
+              fieldProps={{ optionType: 'button', buttonStyle: 'solid' }}
+              rules={[{ required: true }]}
+            />
+          )}
+          {action?.action === 'stop' &&
+            action.row.doctype === 'Rehab Order' && (
+              <ProFormDateTimePicker
+                name="effective_at"
+                label="停止生效时间（医院时间）"
+                extra={options.timezone}
+                rules={[{ required: true }]}
+              />
+            )}
+          <ProFormTextArea
+            name="reason"
+            label={action && actionLabels[action.action]}
+            placeholder={action ? `请填写${actionLabels[action.action]}` : ''}
+            fieldProps={{
+              maxLength: 2000,
+              showCount: true,
+              autoSize: { minRows: 3, maxRows: 6 },
+            }}
+            rules={[{ required: true, whitespace: true, max: 2000 }]}
           />
-        )}
-        <ProFormTextArea
-          name="reason"
-          label="意见 / 原因"
-          rules={[{ required: true, whitespace: true, max: 2000 }]}
-        />
+        </div>
       </ModalForm>
       <ModalForm
-        title="核对本次医嘱办理"
+        title={
+          <SurfaceTitle kind={actionKind(preview?.action || '')}>
+            核对本次医嘱办理
+          </SurfaceTitle>
+        }
         open={Boolean(preview)}
         modalProps={{
+          ...dialogProps,
+          closable: !locked,
+          keyboard: !locked,
           destroyOnHidden: true,
           mask: { closable: false },
           onCancel: () => {
-            if (!locked) setPreview(undefined);
+            if (locked) return;
+            if (preview?.action !== 'submit' && backAction.current)
+              setAction(backAction.current);
+            backAction.current = undefined;
+            setAck(false);
+            setPreview(undefined);
           },
           width: 900,
         }}
         submitter={{
           searchConfig: {
-            submitText:
-              preview?.action === 'submit'
-                ? S.submitLabel(preview.summary.rows)
-                : '确认办理',
+            submitText: preview ? confirmName(preview) : '确认办理',
+            resetText:
+              preview?.action !== 'submit' && backAction.current
+                ? '返回修改'
+                : '取消',
           },
-          submitButtonProps: { disabled: !ack || locked, loading: busy },
+          submitButtonProps: {
+            disabled: !ack || locked,
+            loading: busy,
+            danger:
+              preview?.action === 'stop' ||
+              preview?.action === 'cancel' ||
+              preview?.summary.decision === 'reject',
+          },
           resetButtonProps: { disabled: locked },
         }}
         onFinish={async () => {
@@ -1386,6 +1610,7 @@ export default function DoctorWorkstation({
             execute: () => S.confirm({ token: captured.token, request_id: id }),
             success: async (value) => {
               const receipt = value as S.Receipt;
+              backAction.current = undefined;
               setPreview(undefined);
               if (captured.action === 'submit') {
                 setPending([]);
@@ -1405,116 +1630,160 @@ export default function DoctorWorkstation({
         }}
       >
         {preview && (
-          <Space orientation="vertical" size="middle" style={{ width: '100%' }}>
-            <Alert type="info" showIcon title={preview.notice} />
-            {context && <VisitIdentity row={context.visit.row} />}
-            <ProDescriptions
-              size="small"
-              column={{ xs: 1, sm: 2 }}
-              dataSource={{
-                action:
-                  preview.action === 'submit'
-                    ? S.submitLabel(preview.summary.rows)
-                    : actionNames[preview.action],
-                reason: preview.summary.reason,
-              }}
-              columns={[
-                { title: '办理动作', dataIndex: 'action' },
-                { title: '意见 / 原因', dataIndex: 'reason' },
-              ]}
+          <div className={ui.stack}>
+            {context && <PatientBar row={context.visit.row} />}
+            {preview.summary.row && <OrderTarget row={preview.summary.row} />}
+            <Alert
+              type={
+                preview.action === 'stop' ||
+                preview.action === 'cancel' ||
+                preview.summary.decision === 'reject'
+                  ? 'warning'
+                  : 'info'
+              }
+              showIcon
+              title={preview.notice}
             />
-            {preview.summary.rows && (
-              <Table<S.PreviewRow>
-                rowKey="index"
-                pagination={false}
-                scroll={{ x: 500 }}
-                dataSource={preview.summary.rows}
-                columns={[
-                  {
-                    title: '项目',
-                    render: (_, r) => r.item.order_item || r.item.template,
-                  },
-                  {
-                    title: '本次处理',
-                    render: (_, row) => {
-                      if (
-                        row.action !== 'New' &&
-                        row.action !== 'New Assessment Order'
-                      )
-                        return planNames[row.action] || row.action;
-                      if (row.review_required === false) return '医生本人下达';
-                      if (row.review_required === true)
-                        return (
-                          <Space orientation="vertical" size={0}>
-                            <span>提交复核 · {row.item.clinical_reviewer}</span>
-                            {row.review_reason && (
-                              <Typography.Text type="secondary">
-                                {row.review_reason}
-                              </Typography.Text>
-                            )}
-                          </Space>
-                        );
-                      return planNames[row.action];
+            <Block
+              title={
+                preview.action === 'submit'
+                  ? '本次开立'
+                  : actionNames[preview.action]
+              }
+              extra={
+                <Tag
+                  color={
+                    preview.summary.decision === 'reject' ? 'orange' : 'cyan'
+                  }
+                >
+                  {preview.summary.decision
+                    ? preview.summary.decision === 'accept'
+                      ? '复核通过'
+                      : '退回补充'
+                    : preview.summary.rows
+                      ? `${preview.summary.rows.length} 项`
+                      : '待确认'}
+                </Tag>
+              }
+            >
+              {preview.summary.effective_at && (
+                <p className={ui.effective}>
+                  停止生效时间　<strong>{preview.summary.effective_at}</strong>{' '}
+                  · {options.timezone}
+                </p>
+              )}
+              {preview.summary.reason && (
+                <div className={ui.reason}>
+                  <span>{actionLabels[preview.action] || '意见 / 原因'}</span>
+                  {preview.summary.reason}
+                </div>
+              )}
+              {preview.summary.rows && (
+                <Table<S.PreviewRow>
+                  rowKey="index"
+                  pagination={false}
+                  scroll={{ x: 500 }}
+                  dataSource={preview.summary.rows}
+                  columns={[
+                    {
+                      title: '项目',
+                      render: (_, r) => (
+                        <div className={ui.previewItem}>
+                          <strong>
+                            {r.item.therapy_type ||
+                              r.item.template ||
+                              r.item.order_item}
+                          </strong>
+                          <small>
+                            {r.item.kind === 'Treatment'
+                              ? [
+                                  r.item.order_item,
+                                  r.item.sessions && `${r.item.sessions} 次`,
+                                  r.item.start_date,
+                                ]
+                                  .filter(Boolean)
+                                  .join(' · ')
+                              : [
+                                  stageNames[r.item.stage || ''],
+                                  r.item.due_date,
+                                ]
+                                  .filter(Boolean)
+                                  .join(' · ')}
+                          </small>
+                        </div>
+                      ),
                     },
-                  },
-                  {
-                    title: '已有相关记录',
-                    render: (_, r) =>
-                      r.candidates.map((c) => c.name).join('、') || '无',
-                  },
-                ]}
-                expandable={{
-                  expandedRowRender: (row) => <ItemDetails item={row.item} />,
-                }}
-              />
-            )}
-            {preview.summary.row && (
-              <ProDescriptions
-                column={1}
-                dataSource={preview.summary.row}
-                columns={[
-                  { title: '医嘱', dataIndex: 'title' },
-                  { title: '编号', dataIndex: 'name' },
-                  {
-                    title: '原状态',
-                    dataIndex: 'status',
-                    renderText: (value) => S.states[value] || value,
-                  },
-                ]}
-              />
-            )}
-            {preview.summary.booking_order && (
-              <ProDescriptions
-                column={2}
-                dataSource={preview.summary.booking_order}
-                columns={[
-                  { title: '患者', dataIndex: 'patient_name' },
-                  { title: '治疗项目', dataIndex: 'therapy_type' },
-                  { title: '计划次数', dataIndex: 'sessions_planned' },
-                  {
-                    title: '有效期',
-                    render: (_, row) =>
-                      `${row.start_date} 至 ${row.end_date || '未设结束日期'}`,
-                  },
-                  {
-                    title: '医嘱注意事项',
-                    dataIndex: 'clinical_notes',
-                    span: 2,
-                  },
-                ]}
-              />
-            )}
-            {preview.summary.plan && (
-              <PlanDetails value={preview.summary.plan} />
-            )}
+                    {
+                      title: '本次处理',
+                      render: (_, row) => {
+                        if (
+                          row.action !== 'New' &&
+                          row.action !== 'New Assessment Order'
+                        )
+                          return planNames[row.action] || row.action;
+                        if (row.review_required === false)
+                          return '医生本人下达';
+                        if (row.review_required === true)
+                          return (
+                            <Space orientation="vertical" size={0}>
+                              <span>
+                                提交复核 · {row.item.clinical_reviewer}
+                              </span>
+                              {row.review_reason && (
+                                <Typography.Text type="secondary">
+                                  {row.review_reason}
+                                </Typography.Text>
+                              )}
+                            </Space>
+                          );
+                        return planNames[row.action];
+                      },
+                    },
+                    {
+                      title: '已有相关记录',
+                      render: (_, r) =>
+                        r.candidates.map((c) => c.name).join('、') || '无',
+                    },
+                  ]}
+                  expandable={{
+                    expandedRowRender: (row) => <ItemDetails item={row.item} />,
+                  }}
+                />
+              )}
+              {preview.summary.booking_order && (
+                <ProDescriptions
+                  column={2}
+                  dataSource={preview.summary.booking_order}
+                  columns={[
+                    { title: '患者', dataIndex: 'patient_name' },
+                    { title: '治疗项目', dataIndex: 'therapy_type' },
+                    { title: '计划次数', dataIndex: 'sessions_planned' },
+                    {
+                      title: '有效期',
+                      render: (_, row) =>
+                        `${row.start_date} 至 ${row.end_date || '未设结束日期'}`,
+                    },
+                    {
+                      title: '医嘱注意事项',
+                      dataIndex: 'clinical_notes',
+                      span: 2,
+                    },
+                  ]}
+                />
+              )}
+              {preview.summary.plan && (
+                <PlanDetails value={preview.summary.plan} />
+              )}
+            </Block>
             <Checkbox
+              className={ui.ack}
               checked={ack}
               disabled={locked}
               onChange={(e) => setAck(e.target.checked)}
             >
               我已核对患者、本次就诊和逐项医嘱内容
             </Checkbox>
-          </Space>
+          </div>
         )}
       </ModalForm>
     </section>
@@ -1535,9 +1804,9 @@ function PlanDetails({ value }: { value: Record<string, unknown> }) {
     <Space orientation="vertical" style={{ width: '100%' }}>
       {affected && (
         <>
-          <Typography.Text>
-            涉及的未完成任务：{affected.length} 条
-          </Typography.Text>
+          <div className={ui.impact}>
+            涉及的未完成任务 <b>{affected.length} 条</b>
+          </div>
           <Table
             rowKey="name"
             pagination={false}
@@ -1607,7 +1876,8 @@ function ItemDetails({ item }: { item: S.OrderItem }) {
   return (
     <Space orientation="vertical" style={{ width: '100%' }}>
       <ProDescriptions
-        column={1}
+        size="small"
+        column={{ xs: 1, sm: 2 }}
         dataSource={{
           ...item,
           quantity:
@@ -1639,7 +1909,7 @@ function ItemDetails({ item }: { item: S.OrderItem }) {
           { title: '期限 / 阶段', dataIndex: 'term' },
           { title: '计划量', dataIndex: 'quantity' },
           { title: '日期', dataIndex: 'dates' },
-          { title: '临床要求', dataIndex: 'notes' },
+          { title: '临床要求', dataIndex: 'notes', span: 2 },
           ...(item.clinical_reviewer
             ? [{ title: '下达或复核医师账号', dataIndex: 'clinical_reviewer' }]
             : []),
@@ -1866,30 +2136,25 @@ function OrderDetails({
     : (content.item as S.OrderItem | undefined);
   return (
     <Tabs
+      className={ui.details}
       size="small"
-      tabBarGutter={14}
+      tabBarGutter={20}
       items={[
         {
           key: 'content',
           label: '医嘱内容',
           children: (
             <Space orientation="vertical" style={{ width: '100%' }}>
-              <ProDescriptions
-                column={1}
-                dataSource={record.row}
-                columns={[
-                  { title: '编号', dataIndex: 'name' },
-                  {
-                    title: '状态',
-                    dataIndex: 'status',
-                    renderText: (v) =>
-                      record.row.kind === 'OrderDraft' && v === 'Completed'
-                        ? '开单清单已处理'
-                        : S.states[v] || v,
-                  },
-                  { title: '开立人', dataIndex: 'author' },
-                ]}
-              />
+              <div className={ui.detailSummary}>
+                <ProDescriptions
+                  column={{ xs: 1, sm: 2 }}
+                  dataSource={record.row}
+                  columns={[
+                    { title: '编号', dataIndex: 'name' },
+                    { title: '开立人', dataIndex: 'author' },
+                  ]}
+                />
+              </div>
               {(content.items || (item ? [item] : [])).map((row, i) => (
                 <ProCard
                   key={JSON.stringify(row)}
@@ -1993,53 +2258,89 @@ function OrderDetails({
   );
 }
 
-function AssessmentDetails({ value }: { value: Record<string, unknown> }) {
+function AssessmentDetails({
+  value,
+  id,
+}: {
+  value: Record<string, unknown>;
+  id: string;
+}) {
   const task = (value.task || value) as Record<string, unknown>;
   const rules = task.rule_result as ScoreDetails | undefined;
   return (
-    <Space orientation="vertical" style={{ width: '100%' }}>
-      <ProDescriptions
-        column={1}
-        dataSource={task}
-        columns={[
-          { title: '患者', dataIndex: 'patient_name' },
-          { title: '量表', dataIndex: 'assessment_template' },
-          { title: '状态', dataIndex: 'status' },
-          {
-            title: '阶段',
-            dataIndex: 'stage',
-            renderText: (v) => stageNames[v] || v,
-          },
-          { title: '评估人', dataIndex: 'assigned_to' },
-          { title: '实际评估时间', dataIndex: 'assessed_at' },
-          { title: '总分', dataIndex: 'total_score' },
-          { title: '结论', dataIndex: 'conclusion' },
-          { title: '建议', dataIndex: 'recommendations' },
-        ]}
-      />
-      {rules ? (
-        <ScoreBreakdown value={rules} />
-      ) : (
-        <Table
-          rowKey="idx"
-          pagination={false}
-          scroll={{ x: 500 }}
-          dataSource={(task.responses || []) as Record<string, unknown>[]}
+    <div className={ui.stack}>
+      <div className={ui.target}>
+        <div className={ui.targetName}>
+          <strong>
+            {text(task.template_name_snapshot || task.assessment_template)}
+          </strong>
+          <StateTag
+            state={String(task.status)}
+            label={S.states[String(task.status)] || text(task.status)}
+          />
+        </div>
+        <div className={ui.meta}>
+          <span>评估编号 {id}</span>
+          {task.patient_encounter || task.inpatient_record ? (
+            <span>
+              来源就诊 {text(task.patient_encounter || task.inpatient_record)}
+            </span>
+          ) : null}
+        </div>
+      </div>
+      <Block
+        title="评估概况"
+        extra={
+          task.total_score != null ? (
+            <strong className={ui.score}>{text(task.total_score)} 分</strong>
+          ) : undefined
+        }
+      >
+        <ProDescriptions
+          column={{ xs: 1, sm: 2 }}
+          dataSource={task}
           columns={[
-            { title: '评估项目', dataIndex: 'parameter' },
+            { title: '患者', dataIndex: 'patient_name' },
+            { title: '量表', dataIndex: 'assessment_template' },
             {
-              title: '是否已评',
-              dataIndex: 'answered',
-              render: (v) => (v ? '已评' : '未评'),
+              title: '阶段',
+              dataIndex: 'stage',
+              renderText: (v) => stageNames[v] || v,
             },
-            {
-              title: '分值',
-              dataIndex: 'score',
-              render: (v, row) => (row.answered ? text(v) : '未评'),
-            },
+            { title: '评估人', dataIndex: 'assigned_to' },
+            { title: '实际评估时间', dataIndex: 'assessed_at' },
+            { title: '结论', dataIndex: 'conclusion', span: 2 },
+            { title: '建议', dataIndex: 'recommendations', span: 2 },
           ]}
         />
-      )}
-    </Space>
+      </Block>
+      <Block title="评分明细">
+        {rules ? (
+          <ScoreBreakdown value={rules} />
+        ) : (
+          <Table
+            rowKey="idx"
+            pagination={false}
+            size="small"
+            tableLayout="fixed"
+            dataSource={(task.responses || []) as Record<string, unknown>[]}
+            columns={[
+              { title: '评估项目', dataIndex: 'parameter' },
+              {
+                title: '是否已评',
+                width: 92,
+                dataIndex: 'answered',
+                render: (v) => (v ? '已评' : '未评'),
+              },
+              {
+                title: '分值',
+                dataIndex: 'score',
+                render: (v, row) => (row.answered ? text(v) : '未评'),
+              },
+            ]}
+          />
+        )}
+      </Block>
+    </div>
   );
 }

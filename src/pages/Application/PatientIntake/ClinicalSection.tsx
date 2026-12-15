@@ -48,12 +48,19 @@ export function ClinicalSection({
 export function ClinicalFormGroup({
   title,
   children,
+  anchorId,
 }: {
   title: string;
+  anchorId?: string;
   children: ReactNode;
 }) {
   return (
-    <Col span={24} className={styles.formGroup}>
+    <Col
+      span={24}
+      className={styles.formGroup}
+      id={anchorId}
+      tabIndex={anchorId ? -1 : undefined}
+    >
       <ClinicalSection title={title} icon={<FormOutlined />}>
         <Row gutter={[16, 0]}>{children}</Row>
       </ClinicalSection>

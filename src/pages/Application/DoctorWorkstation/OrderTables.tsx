@@ -19,6 +19,7 @@ import {
   Typography,
 } from 'antd';
 import { useState } from 'react';
+import { popProps } from './ClinicalSurface';
 import * as S from './service';
 import styles from './Workstation.module.css';
 
@@ -507,6 +508,7 @@ export function PendingOrders({
                   编辑
                 </Button>
                 <Popconfirm
+                  {...popProps}
                   title="从本次待开清单移除？"
                   onConfirm={() => onRemove(r)}
                 >

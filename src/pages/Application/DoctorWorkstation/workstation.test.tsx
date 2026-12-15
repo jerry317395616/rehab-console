@@ -1,6 +1,6 @@
 import { App, ConfigProvider } from 'antd';
 import { expect, it, vi } from 'vitest';
-import { page } from 'vitest/browser';
+import { page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-react';
 import DoctorWorkstation from './index';
 
@@ -454,4 +454,122 @@ it('selects a therapy in the wide drawer, loads its scoped defaults and keeps un
   expect(write.mock.calls.map(([method]) => method)).not.toContain(
     'save_draft',
   );
+});
+it('keeps the suggested review decision and comment on return, with a fresh acknowledgement before submission', async () => {
+  await mount(1366, () => context(first, [assessment]));
+  write.mockImplementation((method, params) => {
+    if (method === 'preview_action')
+      return {
+        token: 'reviewed',
+        action: 'review',
+        notice: '核对复核内容',
+        summary: {
+          row: assessment,
+          decision: params.data.decision,
+          reason: params.data.reason,
+          plan: {},
+        },
+      };
+    if (method === 'confirm') return { message: '已退回' };
+    throw Error(method);
+  });
+  await tab('评估医嘱').click();
+  await button('复核 / 退回').click();
+  await page.getByText('退回补充', { exact: true }).click();
+  await page.getByLabelText('复核意见').fill('请补充评估目的');
+  await button('预览核对').click();
+  await expect.element(button('确认退回补充')).toBeDisabled();
+  const ack = () => page.getByRole('checkbox', { name: /我已核对患者/ });
+  await ack().click();
+  await button('返回修改').click();
+  await expect
+    .element(page.getByLabelText('复核意见'))
+    .toHaveValue('请补充评估目的');
+  await expect
+    .element(page.getByRole('radio', { name: '退回补充' }))
+    .toBeChecked();
+  await button('预览核对').click();
+  await expect.element(button('确认退回补充')).toBeDisabled();
+  await ack().click();
+  await button('确认退回补充').click();
+  await expect
+    .poll(() => write.mock.calls.map((c) => c[0]))
+    .toEqual(['preview_action', 'preview_action', 'confirm']);
+  expect(write.mock.calls.at(-1)?.[1].data.token).toBe('reviewed');
+});
+it('previews revocation against the exact patient and order, never confirming on dismiss', async () => {
+  const row = { ...treatment(1), can_stop: false, can_cancel: true };
+  await mount(390, () => context(first, [row]));
+  write.mockResolvedValueOnce({
+    action: 'cancel',
+    token: 'cancel1',
+    notice: '核对撤销',
+    summary: { row, reason: '填写有误' },
+  });
+  await button('YZ-1更多操作').click();
+  await page.getByRole('menuitem', { name: '撤销医嘱' }).click();
+  await page.getByLabelText('撤销原因').fill('填写有误');
+  await button('预览核对').click();
+  await expect.element(button('确认撤销医嘱')).toBeDisabled();
+  const dialog = page.getByRole('dialog', { name: '核对本次医嘱办理' });
+  await expect.element(dialog.getByText('本次就诊 V-ONE')).toBeVisible();
+  await expect.element(dialog.getByText(/医嘱编号 O-1/)).toBeVisible();
+  await button('返回修改').click();
+  await expect.element(page.getByLabelText('撤销原因')).toHaveValue('填写有误');
+  expect(write.mock.calls.map((c) => c[0])).toEqual(['preview_action']);
+});
+it('shows the hospital effective time and affected task list when stopping an order', async () => {
+  const row = treatment(3);
+  await mount(1366, () => context(first, [row]));
+  await button('YZ-3更多操作').click();
+  await page.getByRole('menuitem', { name: '停止医嘱' }).click();
+  await page.getByLabelText('停止原因').fill('调整疗程');
+  await button('预览核对').click();
+  expect(write).not.toHaveBeenCalled();
+  const date = page.getByLabelText('停止生效时间（医院时间）');
+  await date.fill('2026-12-15 15:00:00');
+  await userEvent.keyboard('{Enter}');
+  write.mockResolvedValueOnce({
+    action: 'stop',
+    token: 's1',
+    notice: '核对停止',
+    summary: {
+      row,
+      reason: '调整疗程',
+      effective_at: '2026-12-15 15:00:00',
+      plan: {
+        affected: [
+          {
+            name: 'TASK-1',
+            status: 'Scheduled',
+            starts_at: '2026-12-15 16:00',
+            ends_at: '2026-12-15 16:30',
+          },
+        ],
+      },
+    },
+  });
+  await button('预览核对').click();
+  await expect.element(button('确认停止医嘱')).toBeDisabled();
+  await expect
+    .element(page.getByText('2026-12-15 15:00:00', { exact: true }))
+    .toBeVisible();
+  await expect.element(page.getByText('TASK-1', { exact: true })).toBeVisible();
+  await button('返回修改').click();
+  await expect.element(date).toHaveValue('2026-12-15 15:00:00');
+});
+it('keeps the active visit visible while jumping to required risk checks in the order drawer', async () => {
+  await mount(1366, () => context(first, []));
+  write.mockImplementation(async (method) =>
+    method === 'picker'
+      ? { projects: [], favorites: [], recent: [], bundles: [] }
+      : [],
+  );
+  await button('新建康复医嘱').click();
+  await button('快速定位').click();
+  await page.getByRole('menuitem', { name: '频次与临床风险' }).click();
+  await expect.element(page.getByLabelText('频次计算方式')).toBeVisible();
+  const region = page.getByRole('region', { name: '本次就诊' });
+  await expect.element(region.getByText('患者编号 TEST-ONE')).toBeVisible();
+  expect(region.element().getBoundingClientRect().top).toBeGreaterThan(0);
 });

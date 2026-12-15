@@ -8,6 +8,7 @@ import { Alert, Button, Empty, Form, Input, Select, Space, Tag } from 'antd';
 import { useEffect, useRef, useState } from 'react';
 import { errorMessage } from '../ChargeCatalog/feedback';
 import { get, post } from '../ChargeCatalog/service';
+import ui from '../DoctorWorkstation/ClinicalSurface.module.css';
 import { ClinicalRows } from '../PatientIntake/ClinicalRows';
 import { ClinicalSection } from '../PatientIntake/ClinicalSection';
 import styles from '../PatientIntake/clinical.module.css';
@@ -233,16 +234,34 @@ function CourseView({
               )}
             </div>
             {episode && (
-              <div style={{ marginTop: 12 }}>
-                {' '}
-                <div>
-                  计划日期　{episode.starts_on || '未登记'} 至{' '}
-                  {episode.ends_on || '未登记'}
+              <>
+                <div className={ui.facts}>
+                  <div>
+                    <span>计划日期</span>
+                    <strong>
+                      {episode.starts_on || '未登记'} 至{' '}
+                      {episode.ends_on || '未登记'}
+                    </strong>
+                  </div>
+                  <div>
+                    <span>本疗程目标</span>
+                    <strong>
+                      {data.goals.filter((g) => g.episode === selected).length}{' '}
+                      项
+                    </strong>
+                  </div>
+                  <div>
+                    <span>可见关联医嘱</span>
+                    <strong>
+                      {data.orders.filter((o) => o.episode === selected).length}{' '}
+                      条
+                    </strong>
+                  </div>
                 </div>
                 {episode.indication && (
-                  <div>康复指征　{episode.indication}</div>
+                  <div className={ui.note}>康复指征　{episode.indication}</div>
                 )}
-              </div>
+              </>
             )}
             {!data.episodes.length && !mode && (
               <Empty
@@ -272,7 +291,7 @@ function CourseView({
                 description={`${data.can_read_plan ? '有符合条件的已有计划时，仍可关联。' : '读取和关联已有计划也需要读取权限。'}请联系医院管理员核对授权，授权后点击「刷新」。`}
               />
             )}
-          {episode && (
+          {episode && !mode && (
             <>
               <ClinicalSection
                 title="康复目标"
@@ -367,7 +386,10 @@ function CourseView({
                 {mode === 'create' && (
                   <>
                     <Form.Item name="title" label="疗程名称" rules={required}>
-                      <Input maxLength={140} />
+                      <Input
+                        maxLength={140}
+                        placeholder="填写便于识别的疗程名称"
+                      />
                     </Form.Item>
                     <Form.Item name="team" label="责任治疗组" rules={required}>
                       <Select
@@ -492,7 +514,7 @@ function CourseView({
                     </Form.Item>
                   </>
                 )}
-                <Space wrap className={styles.formActions}>
+                <Space wrap className={ui.actions}>
                   <Button disabled={busy} onClick={() => open(undefined)}>
                     取消编辑
                   </Button>
