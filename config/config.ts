@@ -296,6 +296,7 @@ export default defineConfig({
   requestRecord: {},
   exportStatic: {},
   define: {
+    'process.env.REHAB_WRITER_URL': `${PUBLIC_PATH}physician-writer.js`,
     'process.env.CI': process.env.CI,
     'process.env.COMMIT_HASH': commitHash,
     __APP_VERSION__: require('./../package.json').version,

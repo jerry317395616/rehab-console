@@ -3,6 +3,7 @@ import { get, post } from '../ChargeCatalog/service';
 
 const api = 'medical_templates';
 export const kinds = {
+  Chart: '康复病历',
   Communication: '医患沟通',
   Plan: '诊疗计划',
   Consent: '知情告知',

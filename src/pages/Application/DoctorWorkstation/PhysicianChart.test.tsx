@@ -1,0 +1,169 @@
+import { App } from 'antd';
+import { expect, it, vi } from 'vitest';
+import { page } from 'vitest/browser';
+import { render } from 'vitest-browser-react';
+import PhysicianChart from './PhysicianChart';
+
+const api = vi.hoisted(() => vi.fn());
+vi.mock('@umijs/max', () => ({ request: api }));
+vi.mock('./WriterFrame', async () => {
+  const { useEffect } = await import('react');
+  return {
+    ReadOnly: ({ html }: { html: string }) => <section>{html}</section>,
+    default: ({
+      initial,
+      onChange,
+      onReady,
+    }: {
+      initial: string;
+      onChange: (s: string) => void;
+      onReady: (r: boolean) => void;
+    }) => {
+      useEffect(() => {
+        onReady(true);
+      }, [onReady]);
+      return (
+        <textarea
+          aria-label="模拟病历正文"
+          defaultValue={initial}
+          onChange={(event) => onChange(event.target.value)}
+        />
+      );
+    },
+  };
+});
+const identity = {
+  patient: 'PATIENT',
+  patient_name: '隔离示例',
+  company: '测试机构',
+  department: '康复科',
+  name: 'VISIT',
+  kind: 'outpatient',
+};
+const bound = { patient: 'PATIENT', key: 'pe:VISIT' };
+const summary = {
+  note_key: 'N1',
+  encounter_key: bound.key,
+  patient: bound.patient,
+  status: 'Draft',
+  revision: 2,
+  creation: '2026-12-15 08:00:00',
+  author: '医师甲',
+  title: '本人上次记录',
+};
+const versions = [summary, { ...summary, revision: 1 }];
+const detail = {
+  ...summary,
+  identity,
+  editable: true,
+  client_id: '1'.repeat(32),
+  html: '第二版',
+  refs: [],
+  versions,
+};
+const source = {
+  kind: 'assessment',
+  title: '运动功能',
+  name: 'T1',
+  body: '示例评分',
+  stamp: 'source1',
+};
+const mount = async (
+  write: (data: Record<string, unknown>) => Promise<unknown>,
+  withHistory = false,
+) => {
+  await page.viewport(1366, 850);
+  api.mockReset().mockImplementation(async (url: string, { params, data }) => {
+    const method = url.split('.').at(-1);
+    if (method === 'workspace')
+      return {
+        message: {
+          ...bound,
+          identity,
+          history: withHistory ? [summary] : [],
+          templates: [],
+          episodes: [],
+          writable: true,
+        },
+      };
+    if (method === 'references') return { message: { rows: [source] } };
+    if (method === 'detail')
+      return {
+        message:
+          params.revision === 1
+            ? { ...detail, revision: 1, html: '第一版' }
+            : detail,
+      };
+    if (method === 'save') return { message: await write(data.data) };
+    throw new Error('unexpected');
+  });
+  await render(
+    <App>
+      <PhysicianChart
+        patient={bound.patient}
+        encounter={bound.key}
+        onActivityChange={() => {}}
+      />
+    </App>,
+  );
+};
+const editor = () => page.getByLabelText('模拟病历正文');
+const save = () => page.getByRole('button', { name: /保存草稿/ });
+it('retains unsaved edits on failure and sends only authorized reference pointers on retry', async () => {
+  const write = vi
+    .fn()
+    .mockRejectedValueOnce(new Error('network'))
+    .mockResolvedValue({ ...summary, revision: 1 });
+  await mount(write);
+  await editor().fill('保留此病历正文');
+  await page.getByRole('tab', { name: '引用资料' }).click();
+  await page.getByRole('button', { name: /运动功能.*引用/ }).click();
+  await save().click();
+  await expect.element(page.getByText(/本次编辑仍在当前窗口/)).toBeVisible();
+  await expect.element(editor()).toHaveValue('保留此病历正文');
+  await save().click();
+  await expect.element(page.getByText(/已保存 · V1/)).toBeVisible();
+  expect(write.mock.calls[1][0]).toEqual(write.mock.calls[0][0]);
+  expect(write.mock.calls[1][0].refs).toEqual([
+    { kind: 'assessment', name: 'T1', stamp: 'source1' },
+  ]);
+});
+it('serializes autosaves and sends changes made while the first request is in flight against its revision', async () => {
+  let resolve: (v: unknown) => void = () => {};
+  const pending = new Promise((r) => {
+    resolve = r;
+  });
+  const write = vi
+    .fn()
+    .mockReturnValueOnce(pending)
+    .mockResolvedValueOnce(summary);
+  await mount(write);
+  await editor().fill('第一次');
+  await expect.poll(() => write.mock.calls.length, { timeout: 6000 }).toBe(1);
+  await editor().fill('后续输入');
+  resolve({ ...summary, revision: 1 });
+  await expect.poll(() => write.mock.calls.length, { timeout: 6000 }).toBe(2);
+  expect(write.mock.calls[1][0]).toMatchObject({
+    expected: 1,
+    html: '后续输入',
+    complete: false,
+  });
+  await expect.element(page.getByText(/已保存 · V2/)).toBeVisible();
+});
+it('restores an older snapshot by appending to the latest revision', async () => {
+  const write = vi.fn().mockResolvedValue({ ...summary, revision: 3 });
+  await mount(write, true);
+  await page.getByRole('button', { name: /本人上次记录/ }).click();
+  await page.getByLabelText('选择病历版本').click();
+  await page.getByTitle(/V1 ·/).click();
+  await page.getByRole('button', { name: '恢复此版本' }).click();
+  await page.getByRole('button', { name: '恢复为新版本' }).click();
+  await expect.element(editor()).toHaveValue('第一版');
+  await save().click();
+  await expect.poll(() => write.mock.calls.length).toBe(1);
+  expect(write.mock.calls[0][0]).toMatchObject({
+    client_id: detail.client_id,
+    expected: 2,
+    html: '第一版',
+  });
+});

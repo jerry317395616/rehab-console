@@ -19,5 +19,6 @@
       "@root/*": ["./*"]
     }
   },
+  "exclude": ["node_modules","writer"],
   "include": ["./**/*.d.ts", "./**/*.ts", "./**/*.tsx"]
 }

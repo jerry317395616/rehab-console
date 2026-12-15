@@ -9,6 +9,11 @@
   },
   "scripts": {
     "analyze": "cross-env ANALYZE=1 max build",
+    "prebuild": "node scripts/build-writer.mjs",
+    "predev": "node scripts/build-writer.mjs",
+    "prestart": "node scripts/build-writer.mjs",
+    "prestart:no-mock": "node scripts/build-writer.mjs",
+    "prepreview:build": "node scripts/build-writer.mjs",
     "build": "max build",
     "package:release": "node scripts/package-rehab-console.mjs",
     "dev": "cross-env UMI_ENV=dev MOCK=none max dev",

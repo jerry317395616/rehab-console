@@ -298,6 +298,7 @@ it('keeps both clinical tools on the selected visit and protects an unsaved cour
     .click();
   await page.getByRole('button', { name: '放弃并关闭' }).click();
   await page.getByRole('button', { name: '患者病历与结案' }).click();
+  await page.getByRole('tab', { name: '医患沟通与疗程小结' }).click();
   await expect
     .element(page.getByText(/本次就诊尚无可查看的康复疗程/))
     .toBeVisible();

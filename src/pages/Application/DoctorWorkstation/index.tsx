@@ -59,6 +59,7 @@ import * as S from './service';
 import layout from './Workstation.module.css';
 
 const PatientCourse = lazy(() => import('../PatientCourse'));
+const PhysicianChart = lazy(() => import('./PhysicianChart'));
 const PatientOutcome = lazy(() => import('../PatientOutcome'));
 const Interruptions = lazy(() => import('./Interruptions'));
 const clinicalTools = {
@@ -985,7 +986,11 @@ export default function DoctorWorkstation({
         <Drawer
           open
           title={`${clinicalTools[clinicalTool]} · ${context.visit.row.patient_name} · ${context.visit.row.name}`}
-          size="min(960px, 100vw)"
+          size={
+            clinicalTool === 'outcome'
+              ? 'min(1440px,100vw)'
+              : 'min(960px, 100vw)'
+          }
           keyboard={clinicalActivity !== 'saving'}
           closable={clinicalActivity !== 'saving'}
           onClose={closeClinicalTool}
@@ -1007,9 +1012,16 @@ export default function DoctorWorkstation({
                 encounterName={context.visit.row.name}
                 onActivityChange={setClinicalActivity}
               />
+            ) : clinicalTool === 'outcome' ? (
+              <PhysicianChart
+                key={context.context.key}
+                patient={context.context.patient}
+                encounter={context.context.key}
+                onActivityChange={setClinicalActivity}
+              />
             ) : (
               <PatientOutcome
-                initialSection={clinicalTool === 'close' ? 'close' : 'chart'}
+                initialSection="close"
                 key={context.context.key}
                 patient={context.context.patient}
                 encounterKey={context.context.key}

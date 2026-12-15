@@ -62,3 +62,4 @@ e2e-out
 .env
 .env.*
 !.env.example
+/public/physician-writer.js

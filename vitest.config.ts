@@ -3,6 +3,9 @@ import { playwright } from '@vitest/browser-playwright';
 import { defineConfig } from 'vitest/config';
 
 export default defineConfig({
+  define: {
+    'process.env.REHAB_WRITER_URL': JSON.stringify('/physician-writer.js'),
+  },
   plugins: [
     {
       name: 'vitest-md-raw-loader',
