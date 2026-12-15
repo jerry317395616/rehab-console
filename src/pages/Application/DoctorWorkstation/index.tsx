@@ -627,14 +627,14 @@ export default function DoctorWorkstation({
       if (current === generation.current) setDraftLoading(false);
     }
   };
-  const add = (item: S.OrderItem) => {
+  const add = (item: S.OrderItem, again = false) => {
     if (editingItem)
       setPending((rows) =>
         rows.map((r) => (r.id === editingItem.id ? { ...r, item } : r)),
       );
     else setPending((rows) => [...rows, { id: crypto.randomUUID(), item }]);
     setChanged(true);
-    resetEditor();
+    if (!again || editingItem) resetEditor();
   };
   if (error)
     return (
@@ -1142,6 +1142,10 @@ export default function DoctorWorkstation({
           context={context}
           kind={orderKind}
           initial={editingItem?.item}
+          siteNow={options.site_now}
+          pending={pending
+            .filter((row) => row.id !== editingItem?.id)
+            .map((row) => row.item)}
           timezone={options.timezone}
           disabled={locked}
           onAdd={add}

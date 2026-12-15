@@ -9,6 +9,8 @@ export type Choice = {
   value: string;
   label: string;
   roles?: string[];
+  category?: string;
+  search_code?: string;
   sessions?: number;
   order_term?: string;
   duration?: number;
@@ -352,3 +354,65 @@ export const editOriginal = (
   });
 export const assessment = (name: string) =>
   get<Record<string, unknown>>(api, 'get_assessment', { name });
+
+export type Bundle = {
+  id: string;
+  title: string;
+  projects: string[];
+  unavailable?: boolean;
+  version?: number;
+};
+export type Preferences = {
+  version: string;
+  favorites: string[];
+  bundles: Bundle[];
+};
+export type Library = Preferences & { projects: Choice[]; recent: string[] };
+export type Prior = Required<
+  Pick<
+    OrderItem,
+    | 'therapy_type'
+    | 'order_item'
+    | 'sessions'
+    | 'start_date'
+    | 'end_date'
+    | 'order_term'
+  >
+> & {
+  name: string;
+  schedule: Pick<
+    Prescription,
+    | 'period_days'
+    | 'period_limit'
+    | 'period_kind'
+    | 'gap_minutes'
+    | 'equipment'
+    | 'weekdays'
+  >;
+};
+export type PreferenceChange =
+  | { action: 'favorite' | 'unfavorite'; project: string }
+  | { action: 'save'; id?: string; title: string; projects: string[] }
+  | { action: 'remove'; id: string };
+const library = 'doctor_library';
+export const picker = (key: string, care_setting: string) =>
+  get<Library>(library, 'picker', { key, care_setting });
+export const preference = (
+  key: string,
+  care_setting: string,
+  version: string,
+  change: PreferenceChange,
+) =>
+  post<Preferences>(library, 'preference', {
+    key,
+    care_setting,
+    version,
+    ...change,
+  });
+export const priorOrders = (key: string, care_setting: string) =>
+  get<Prior[]>(library, 'history', { key, care_setting });
+export const published = (key: string, care_setting: string) =>
+  get<{ available: boolean; bundles: Bundle[] }>(library, 'packages', {
+    key,
+    care_setting,
+  });

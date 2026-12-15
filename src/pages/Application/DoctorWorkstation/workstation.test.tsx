@@ -376,16 +376,22 @@ it('selects a therapy in the wide drawer, loads its scoped defaults and keeps un
   await mount(1440, () => context(first, []));
   write.mockImplementation(async (method, params) => {
     if (method === 'get_review_requirement') return { required: false };
-    if (params?.kind === 'treatment_project')
-      return ['平衡训练', '运动训练'].map((value) => ({
-        label: value,
-        value,
-        duration_defaults: {
-          planned_duration: 30,
-          duration_min: 30,
-          duration_max: 30,
-        },
-      }));
+    if (method === 'picker')
+      return {
+        favorites: [],
+        recent: [],
+        bundles: [],
+        version: '1',
+        projects: ['平衡训练', '运动训练'].map((value) => ({
+          label: value,
+          value,
+          duration_defaults: {
+            planned_duration: 30,
+            duration_min: 30,
+            duration_max: 30,
+          },
+        })),
+      };
     if (params?.kind === 'linked_order_item')
       return [
         { label: '项目1', value: 'YZ-1', sessions: 6, order_term: 'Long Term' },

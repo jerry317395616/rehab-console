@@ -5,6 +5,7 @@ import {
   ProFormDatePicker,
   ProFormDateTimePicker,
   ProFormDigit,
+  ProFormRadio,
   ProFormSelect,
   ProFormTextArea,
 } from '@ant-design/pro-components';
@@ -19,17 +20,20 @@ import {
   Form,
   Grid,
   Input,
+  Modal,
+  Radio,
   Row,
   Select,
   Space,
   Typography,
 } from 'antd';
 import dayjs from 'dayjs';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { errorMessage } from '../ChargeCatalog/feedback';
 import { ClinicalFormGroup } from '../PatientIntake/ClinicalSection';
 import styles from '../PatientIntake/clinical.module.css';
 import { VisitIdentity } from '../PatientIntake/PatientIdentity';
+import { checkOrders } from './orderChecks';
 import ProjectBrowser from './ProjectBrowser';
 import browser from './ProjectBrowser.module.css';
 import * as S from './service';
@@ -88,6 +92,8 @@ export default function OrderEditor({
   kind,
   initial,
   timezone,
+  siteNow,
+  pending = [],
   disabled,
   onClose,
   onAdd,
@@ -97,9 +103,11 @@ export default function OrderEditor({
   kind: 'Treatment' | 'Assessment';
   initial?: S.OrderItem;
   timezone: string;
+  siteNow?: string;
+  pending?: S.OrderItem[];
   disabled: boolean;
   onClose: () => void;
-  onAdd: (item: S.OrderItem) => void;
+  onAdd: (item: S.OrderItem, again?: boolean) => void;
   onDirty: (dirty: boolean) => void;
 }) {
   const { message, modal } = App.useApp();
@@ -200,6 +208,7 @@ export default function OrderEditor({
   const validOrderItem = orderItems.some((row) => row.value === selectedItem);
   const formId = 'doctor-order-editor';
   function chooseTherapy(choice?: S.Choice) {
+    setLabel(choice?.label || '');
     setDurationDefaults(choice?.duration_defaults);
     setDurationError(choice?.duration_error);
     setAdjustDuration(false);
@@ -212,30 +221,152 @@ export default function OrderEditor({
     });
     onDirty(true);
   }
-  function chooseProject(choice: S.Choice) {
-    if (selectedTherapy === choice.value) return;
-    const apply = () => {
-      if (selectedTherapy) {
-        form.resetFields();
-        form.setFieldsValue({ care_setting: careSetting });
-        setRisk([{ key: 'clinical_check', label: '适应证、禁忌及注意事项' }]);
-      }
-      chooseTherapy(choice);
-    };
-    if (!selectedTherapy) {
+  const [continuous, setContinuous] = useState(false);
+  const [queue, setQueue] = useState<S.Choice[]>([]);
+  const [chooser, setChooser] = useState(false);
+  const [prior, setPrior] = useState<S.Prior>();
+  const [label, setLabel] = useState('');
+  const edited = useRef(false);
+  const generation = useRef(0);
+  const formPane = useRef<HTMLDivElement>(null);
+  const start = Form.useWatch('start_date', form);
+  const end = Form.useWatch('end_date', form);
+  const stage = Form.useWatch('stage', form);
+  const sessions = Form.useWatch('sessions', form);
+  const periodDays = Form.useWatch('period_days', form);
+  const periodLimit = Form.useWatch('period_limit', form);
+  const periodKind = Form.useWatch('period_kind', form);
+  const dueDate = Form.useWatch('due_date', form);
+  const asDate = (v?: string | dayjs.Dayjs) =>
+    v && dayjs(v).isValid() ? dayjs(v).format('YYYY-MM-DD') : undefined;
+  const conflicts = checkOrders(
+    {
+      kind,
+      therapy_type: selectedTherapy,
+      order_item: selectedItem,
+      sessions,
+      start_date: asDate(start),
+      end_date: asDate(end),
+      template,
+      stage,
+    },
+    pending,
+    context.records,
+  );
+  const full = !initial && pending.length >= 30;
+  const blocker = full
+    ? '清单已达 30 项，请先处理待开清单。'
+    : !treatment && conflicts.length
+      ? '本次清单或待复核申请中已有同量表、同阶段的评估，请核对原申请。'
+      : treatment && conflicts.some((r) => r.exact && r.pending)
+        ? '待开清单中已有同项目、同医嘱、同日期和次数的安排，请核对已加入的项目。'
+        : undefined;
+  const needsReason = !!(
+    treatment &&
+    conflicts.length &&
+    !blocker &&
+    !initial?.reuse_order
+  );
+  const alerts =
+    blocker || conflicts.length ? (
+      <Col span={24} className={browser.quick}>
+        <Alert
+          type="warning"
+          showIcon
+          title={
+            blocker ||
+            (conflicts.some((r) => r.exact)
+              ? '已有同项目、同医嘱、同日期和次数的安排，请核对是否仍需新开'
+              : '同一治疗项目的有效期有重叠，请核对是否仍需新开')
+          }
+          description={conflicts.map((hit) => (
+            <div key={hit.source}>
+              {hit.source} · {hit.detail}
+            </div>
+          ))}
+        />
+      </Col>
+    ) : null;
+  const previousAssessment = template
+    ? context.assessment_history?.find(
+        (r) => r.assessment_template === template && r.status === 'Completed',
+      )
+    : undefined;
+  const hospitalDate = siteNow ? dayjs(siteNow.slice(0, 10)) : undefined;
+  function preset(fields: Record<string, unknown>) {
+    edited.current = true;
+    if ('start_date' in fields || 'end_date' in fields)
+      form.setFieldValue('overlap_reason', undefined);
+    form.setFieldsValue(fields);
+    onDirty(true);
+  }
+  function prepare(
+    choice?: S.Choice,
+    history?: S.Prior,
+    rest: S.Choice[] = [],
+    care = careSetting,
+  ) {
+    generation.current++;
+    edited.current = false;
+    form.resetFields();
+    form.setFieldsValue({ care_setting: care });
+    setExpanded([]);
+    setPrior(history);
+    setQueue(rest);
+    setRuleAttempt((n) => n + 1);
+    setLinkAttempt((n) => n + 1);
+    setRisk([{ key: 'clinical_check', label: '适应证、禁忌及注意事项' }]);
+    chooseTherapy(choice);
+    onDirty(!!choice);
+    setChooser(false);
+    const pane = formPane.current;
+    if (wide) pane?.scrollTo({ top: 0 });
+    else pane?.scrollIntoView({ block: 'start' });
+  }
+  function chooseProject(
+    choice: S.Choice,
+    history?: S.Prior,
+    rest?: S.Choice[],
+  ) {
+    if (selectedTherapy === choice.value && !history && !rest) {
+      setChooser(false);
+      return;
+    }
+    if (pending.length + 1 + (rest?.length || 0) > 30) {
+      message.warning('加入后将超过 30 项，请先处理待开清单。');
+      return;
+    }
+    const apply = () => prepare(choice, history, rest);
+    if (
+      !selectedTherapy &&
+      !edited.current &&
+      !risk.some((row) => row.finding || row.result)
+    ) {
       apply();
       return;
     }
     modal.confirm({
       title: '切换治疗项目？',
-      content:
-        '将清除当前表单的疗程安排、临床说明和风险核对，已加入待开清单的项目会保留。',
+      content: `将清除当前表单的疗程安排、临床说明和风险核对${queue.length ? '，并退出当前套餐' : ''}，已加入待开清单的项目会保留。`,
       okText: '切换项目',
       cancelText: '继续编辑',
       onOk: apply,
     });
   }
+  const directory = (
+    <ProjectBrowser
+      visit={visit.key}
+      care={careSetting}
+      value={selectedTherapy}
+      onChoose={chooseProject}
+      disabled={disabled}
+    />
+  );
+  const next = queue[0];
+  const again =
+    treatment && !initial && pending.length < 29 && Boolean(next || continuous);
   function updateRisk(key: string, updates: Partial<Risk>) {
+    edited.current = true;
     setRisk((previous) =>
       previous.map((row) => (row.key === key ? { ...row, ...updates } : row)),
     );
@@ -292,15 +423,24 @@ export default function OrderEditor({
         if (!active) return;
         setLinkedItems({ ...request, options });
         if (
-          options.length === 1 &&
+          (options.length === 1 ||
+            (prior && options.some((r) => r.value === prior.order_item))) &&
           form.getFieldValue('therapy_type') === selectedTherapy &&
           form.getFieldValue('care_setting') === careSetting &&
           !form.getFieldValue('order_item')
         ) {
-          const item = options[0];
+          const item =
+            options.find((r) => r.value === prior?.order_item) ?? options[0];
           form.setFieldsValue({
             order_item: item.value,
             ...itemDefaults(item),
+            ...(prior && item.value === prior.order_item
+              ? {
+                  ...prior.schedule,
+                  order_term: prior.order_term,
+                  sessions: prior.sessions,
+                }
+              : {}),
           });
         }
       },
@@ -316,7 +456,15 @@ export default function OrderEditor({
     return () => {
       active = false;
     };
-  }, [treatment, selectedTherapy, careSetting, form, visit.key, linkAttempt]);
+  }, [
+    treatment,
+    selectedTherapy,
+    careSetting,
+    form,
+    visit.key,
+    linkAttempt,
+    prior,
+  ]);
   const values = initial
     ? {
         ...initial,
@@ -342,48 +490,111 @@ export default function OrderEditor({
     <Drawer
       open
       title={`${initial ? '编辑' : '新建'}${S.kindName(kind)}`}
-      size={wide ? 'min(1130px, 100vw)' : 'min(880px, 100vw)'}
+      size={wide ? 'min(1190px, 100vw)' : 'min(880px, 100vw)'}
       classNames={wide ? { body: browser.body } : undefined}
       mask={{ closable: false }}
       keyboard={!disabled}
       closable={{ disabled }}
       onClose={onClose}
       footer={
-        <Space style={{ width: '100%', justifyContent: 'flex-end' }}>
-          <Button disabled={disabled} onClick={onClose}>
-            取消
-          </Button>
-          <Button
-            type="primary"
-            htmlType="submit"
-            form={formId}
-            disabled={
-              disabled ||
-              !currentRule?.rule ||
-              (!treatment &&
-                Boolean(assignee && (!selectedAssessor || roleNotice))) ||
-              (treatment && (!validOrderItem || !durationDefaults))
-            }
-          >
-            {initial ? '更新待开项目' : '加入待开清单'}
-          </Button>
-        </Space>
+        <div className={browser.footer}>
+          {treatment && !initial && (
+            <Checkbox
+              checked={continuous}
+              disabled={disabled || pending.length >= 29}
+              onChange={(e) => setContinuous(e.target.checked)}
+            >
+              连续开立
+            </Checkbox>
+          )}
+          <small>待开 {pending.length + (initial ? 1 : 0)} / 30</small>
+          <Space style={{ marginLeft: 'auto' }}>
+            <Button disabled={disabled} onClick={onClose}>
+              取消
+            </Button>
+            <Button
+              type="primary"
+              htmlType="submit"
+              form={formId}
+              disabled={
+                disabled ||
+                !!blocker ||
+                !currentRule?.rule ||
+                (!treatment &&
+                  Boolean(assignee && (!selectedAssessor || roleNotice))) ||
+                (treatment && (!validOrderItem || !durationDefaults))
+              }
+            >
+              {initial
+                ? '更新待开项目'
+                : next
+                  ? '加入并开下一项'
+                  : again
+                    ? '加入并继续'
+                    : '加入待开清单'}
+            </Button>
+          </Space>
+        </div>
       }
     >
       <VisitIdentity row={patient} label="本次就诊" spaced>
         <small>医院时间 {timezone}</small>
       </VisitIdentity>
       <div className={wide ? browser.split : undefined}>
-        {wide && (
-          <ProjectBrowser
-            visit={visit.key}
-            care={careSetting}
-            value={selectedTherapy}
-            onChoose={chooseProject}
-            disabled={disabled}
-          />
+        {wide && directory}
+        {!wide && treatment && !initial && (
+          <Modal
+            open={chooser}
+            footer={null}
+            onCancel={() => setChooser(false)}
+            title="项目目录"
+            destroyOnHidden
+          >
+            <div className={browser.mobile}>{directory}</div>
+          </Modal>
         )}
-        <div className={wide ? browser.form : undefined}>
+        <div ref={formPane} className={wide ? browser.form : undefined}>
+          {next && (
+            <div className={browser.sequence}>
+              <div>
+                套餐余下 {queue.length} 项 · 下一项 {next.label}
+              </div>
+              <Button
+                size="small"
+                disabled={disabled}
+                onClick={() =>
+                  modal.confirm({
+                    title: '跳过当前项目？',
+                    content: '当前表单将清空，已加入待开清单的项目保留。',
+                    okText: '跳过',
+                    cancelText: '继续编辑',
+                    onOk: () => prepare(next, undefined, queue.slice(1)),
+                  })
+                }
+              >
+                跳过当前
+              </Button>
+            </div>
+          )}
+          {prior && (
+            <Alert
+              className={browser.quick}
+              type={
+                currentLinks &&
+                !orderItems.some((r) => r.value === prior.order_item)
+                  ? 'warning'
+                  : 'info'
+              }
+              showIcon
+              title={`引用既往医嘱 · ${prior.name}`}
+              description={
+                currentLinks &&
+                !orderItems.some((r) => r.value === prior.order_item)
+                  ? '原关联医嘱已不可用，仅带入治疗项目。请重新核对关联、次数和频次。'
+                  : '只沿用原项目、期限类型、次数和频次安排。请重新核对设备、日期、风险与临床依据。'
+              }
+            />
+          )}
           <ProForm<Record<string, unknown>>
             form={form}
             name={formId}
@@ -394,7 +605,16 @@ export default function OrderEditor({
             rowProps={{ gutter: 16 }}
             colProps={{ xs: 24, md: 12 }}
             onValuesChange={(changes) => {
+              edited.current = true;
               onDirty(true);
+              if ('stage' in changes || 'template' in changes)
+                form.setFieldValue('reuse_assessment', false);
+              if (
+                'start_date' in changes ||
+                'end_date' in changes ||
+                'order_item' in changes
+              )
+                form.setFieldValue('overlap_reason', undefined);
               if (
                 'therapy_type' in changes ||
                 'order_item' in changes ||
@@ -414,6 +634,10 @@ export default function OrderEditor({
             }}
             submitter={false}
             onFinish={async (v) => {
+              if (blocker) {
+                message.warning(blocker);
+                return false;
+              }
               if (
                 !currentRule?.rule ||
                 (treatment
@@ -551,29 +775,52 @@ export default function OrderEditor({
                     due_date: String(v.due_date),
                     reuse_assessment: Boolean(v.reuse_assessment),
                   };
-              onAdd(item);
-              onDirty(false);
+              if (again) {
+                onAdd(item, true);
+                prepare(next, undefined, queue.slice(1));
+                message.success('已加入待开清单，请核对下一项。');
+              } else {
+                onAdd(item);
+                onDirty(false);
+              }
               return true;
             }}
           >
             {treatment ? (
               <>
                 <ClinicalFormGroup title="治疗项目与关联医嘱">
-                  {wide ? (
-                    <Col span={24}>
+                  {!initial ? (
+                    <Col xs={24} md={12}>
                       <Form.Item
                         name="therapy_type"
+                        getValueProps={(id) => ({ value: label || id })}
                         label="治疗项目"
                         rules={[{ required: true }]}
                       >
-                        <Input readOnly placeholder="请从左侧选择治疗项目" />
+                        <Input
+                          readOnly
+                          placeholder={
+                            wide ? '请从左侧选择治疗项目' : '点击选择治疗项目'
+                          }
+                          onClick={() => !wide && setChooser(true)}
+                          suffix={
+                            !wide && (
+                              <Button
+                                type="link"
+                                size="small"
+                                onClick={() => setChooser(true)}
+                              >
+                                项目目录
+                              </Button>
+                            )
+                          }
+                        />
                       </Form.Item>
                     </Col>
                   ) : (
                     <ProFormSelect
                       name="therapy_type"
                       label="治疗项目"
-                      colProps={{ span: 24 }}
                       rules={[{ required: true }]}
                       showSearch
                       params={{
@@ -594,13 +841,61 @@ export default function OrderEditor({
                       }}
                     />
                   )}
+                  <ProFormSelect
+                    name="order_item"
+                    label="医嘱项目"
+                    rules={[{ required: true }]}
+                    options={orderItems}
+                    showSearch
+                    fieldProps={{
+                      loading: loadingLinks,
+                      disabled:
+                        disabled ||
+                        !orderItems.length ||
+                        (orderItems.length === 1 && validOrderItem),
+                      placeholder: selectedTherapy
+                        ? '选择关联的医嘱项目'
+                        : '先选择治疗项目',
+                      showSearch: { optionFilterProp: 'label' },
+                      onChange: (value) => {
+                        form.setFieldsValue(
+                          itemDefaults(
+                            orderItems.find((row) => row.value === value),
+                          ),
+                        );
+                      },
+                    }}
+                    extra={
+                      currentLinks?.error ? (
+                        <Space wrap>
+                          <Typography.Text type="danger">
+                            {currentLinks.error}
+                          </Typography.Text>
+                          <Button
+                            type="link"
+                            size="small"
+                            disabled={disabled}
+                            onClick={() => {
+                              setLinkedItems(undefined);
+                              setLinkAttempt((value) => value + 1);
+                            }}
+                          >
+                            重试
+                          </Button>
+                        </Space>
+                      ) : currentLinks && !orderItems.length ? (
+                        '没有可用的关联医嘱项目，请核对项目关联、启用状态和权限。'
+                      ) : currentLinks && selectedItem && !validOrderItem ? (
+                        '原医嘱项目已不在可用关联中，请重新选择。'
+                      ) : orderItems.length === 1 && validOrderItem ? (
+                        '已带出此治疗项目唯一可用的医嘱项目。'
+                      ) : undefined
+                    }
+                  />
                   {selectedTherapy && (
                     <Col span={24}>
                       {durationDefaults ? (
-                        <Space
-                          orientation="vertical"
-                          style={{ width: '100%', marginBottom: 16 }}
-                        >
+                        <Space wrap style={{ width: '100%', marginBottom: 12 }}>
                           <Typography.Text>
                             单次预约时长 {durationDefaults.planned_duration}{' '}
                             分钟
@@ -655,57 +950,6 @@ export default function OrderEditor({
                       )}
                     </Col>
                   )}
-                  <ProFormSelect
-                    name="order_item"
-                    label="医嘱项目"
-                    colProps={{ span: 24 }}
-                    rules={[{ required: true }]}
-                    options={orderItems}
-                    showSearch
-                    fieldProps={{
-                      loading: loadingLinks,
-                      disabled:
-                        disabled ||
-                        !orderItems.length ||
-                        (orderItems.length === 1 && validOrderItem),
-                      placeholder: selectedTherapy
-                        ? '选择关联的医嘱项目'
-                        : '先选择治疗项目',
-                      showSearch: { optionFilterProp: 'label' },
-                      onChange: (value) =>
-                        form.setFieldsValue(
-                          itemDefaults(
-                            orderItems.find((row) => row.value === value),
-                          ),
-                        ),
-                    }}
-                    extra={
-                      currentLinks?.error ? (
-                        <Space wrap>
-                          <Typography.Text type="danger">
-                            {currentLinks.error}
-                          </Typography.Text>
-                          <Button
-                            type="link"
-                            size="small"
-                            disabled={disabled}
-                            onClick={() => {
-                              setLinkedItems(undefined);
-                              setLinkAttempt((value) => value + 1);
-                            }}
-                          >
-                            重试
-                          </Button>
-                        </Space>
-                      ) : currentLinks && !orderItems.length ? (
-                        '没有可用的关联医嘱项目，请核对项目关联、启用状态和权限。'
-                      ) : currentLinks && selectedItem && !validOrderItem ? (
-                        '原医嘱项目已不在可用关联中，请重新选择。'
-                      ) : orderItems.length === 1 && validOrderItem ? (
-                        '已带出此治疗项目唯一可用的医嘱项目。'
-                      ) : undefined
-                    }
-                  />
                 </ClinicalFormGroup>
                 <ClinicalFormGroup title="疗程与执行安排">
                   <ProFormSelect
@@ -746,7 +990,122 @@ export default function OrderEditor({
                       },
                     ]}
                   />
+                  {alerts}
+                  <Col span={24} className={browser.quick}>
+                    <div className={browser.presets}>
+                      <small>开始</small>
+                      {['今天', '明天'].map((title, i) => (
+                        <Button
+                          autoInsertSpace={false}
+                          size="small"
+                          key={title}
+                          disabled={disabled || !hospitalDate?.isValid()}
+                          onClick={() => {
+                            const date = hospitalDate?.add(i, 'day');
+                            const span =
+                              start && end
+                                ? dayjs(end).diff(dayjs(start), 'day')
+                                : 0;
+                            preset({
+                              start_date: date,
+                              end_date: date?.add(Math.max(span, 0), 'day'),
+                            });
+                          }}
+                        >
+                          {title}
+                        </Button>
+                      ))}
+                      <small>疗程</small>
+                      {[1, 7, 14, 28].map((n) => (
+                        <Button
+                          key={n}
+                          autoInsertSpace={false}
+                          size="small"
+                          disabled={
+                            disabled || (!start && !hospitalDate?.isValid())
+                          }
+                          onClick={() => {
+                            const date = start ? dayjs(start) : hospitalDate;
+                            preset({
+                              start_date: date,
+                              end_date: date?.add(n - 1, 'day'),
+                            });
+                          }}
+                        >
+                          {n === 1 ? '当天' : `${n} 天`}
+                        </Button>
+                      ))}
+                    </div>
+                    <div className={browser.presets}>
+                      <small>频次</small>
+                      {[
+                        [1, 1],
+                        [1, 2],
+                        [7, 3],
+                        [7, 5],
+                      ].map(([days, cap]) => (
+                        <Button
+                          key={`${days}-${cap}`}
+                          size="small"
+                          type={
+                            periodKind === 'Calendar' &&
+                            periodDays === days &&
+                            periodLimit === cap
+                              ? 'primary'
+                              : 'default'
+                          }
+                          disabled={disabled}
+                          onClick={() =>
+                            preset({
+                              period_kind: 'Calendar',
+                              period_days: days,
+                              period_limit: cap,
+                            })
+                          }
+                        >
+                          {days === 1 ? '每日' : '每 7 天'}最多 {cap} 次
+                        </Button>
+                      ))}
+                    </div>
+                    <div className={browser.summary}>
+                      {asDate(start) &&
+                      asDate(end) &&
+                      dayjs(end).diff(dayjs(start), 'day') >= 0
+                        ? `共 ${dayjs(end).diff(dayjs(start), 'day') + 1} 天`
+                        : '请选择有效期'}{' '}
+                      · 计划 {sessions || '—'} 次 ·{' '}
+                      {periodLimit && periodDays
+                        ? `${periodKind === 'Rolling' ? '滚动' : '固定'}每 ${periodDays} 天最多 ${periodLimit} 次`
+                        : '请设置频次上限'}
+                    </div>
+                  </Col>
+                  {needsReason && (
+                    <ProFormTextArea
+                      name="overlap_reason"
+                      label="相同项目仍需新开时的临床依据"
+                      colProps={{ span: 24 }}
+                      rules={[{ required: true, whitespace: true, max: 2000 }]}
+                    />
+                  )}
                   <ProFormSelect
+                    fieldProps={{
+                      allowClear: false,
+                      onChange: (care: string) => {
+                        if (initial) return;
+                        if (!selectedTherapy) {
+                          return;
+                        }
+                        form.setFieldValue('care_setting', careSetting);
+                        modal.confirm({
+                          title: '切换执行场景？',
+                          content:
+                            '当前项目、套餐队列和已填内容将清空。已加入清单的项目保留。',
+                          okText: '切换场景',
+                          cancelText: '继续编辑',
+                          onOk: () => prepare(undefined, undefined, [], care),
+                        });
+                      },
+                    }}
                     name="care_setting"
                     label="执行场景"
                     options={
@@ -780,34 +1139,6 @@ export default function OrderEditor({
                         forceRender: true,
                         children: (
                           <Row gutter={16}>
-                            <Col span={24} className={browser.quick}>
-                              <Space wrap>
-                                <small>快捷设置频次上限</small>
-                                {[
-                                  [1, 1],
-                                  [1, 2],
-                                  [7, 3],
-                                  [7, 5],
-                                ].map(([days, cap]) => (
-                                  <Button
-                                    key={`${days}-${cap}`}
-                                    size="small"
-                                    disabled={disabled}
-                                    onClick={() => {
-                                      form.setFieldsValue({
-                                        period_kind: 'Calendar',
-                                        period_days: days,
-                                        period_limit: cap,
-                                      });
-                                      onDirty(true);
-                                    }}
-                                  >
-                                    {days === 1 ? '每日' : '每 7 天'}最多 {cap}{' '}
-                                    次
-                                  </Button>
-                                ))}
-                              </Space>
-                            </Col>
                             <ProFormSelect
                               name="period_kind"
                               label="频次计算方式"
@@ -943,7 +1274,8 @@ export default function OrderEditor({
                                 </ProCard>
                               ))}
                             </Col>
-                            <ProFormSelect
+                            <ProFormRadio.Group
+                              colProps={{ span: 24 }}
                               name="risk_disposition"
                               label="风险核对结论"
                               valueEnum={{
@@ -954,18 +1286,22 @@ export default function OrderEditor({
                               rules={[{ required: true }]}
                             />
                             <ProFormDateTimePicker
+                              colProps={{ xs: 24, md: 12 }}
                               name="risk_assessed_at"
                               label="实际核对时间（医院时间）"
                               rules={[{ required: true }]}
                             />
-                            <Col span={24}>
-                              <Space>
+                            <Col xs={24} md={12}>
+                              <Space wrap className={browser.dateButtons}>
                                 <Button
                                   size="small"
                                   disabled={disabled}
                                   onClick={async () => {
                                     try {
+                                      const active = generation.current;
                                       const v = await S.options();
+                                      if (active !== generation.current) return;
+                                      edited.current = true;
                                       form.setFieldValue(
                                         'risk_assessed_at',
                                         dayjs(v.site_now),
@@ -988,12 +1324,14 @@ export default function OrderEditor({
                               label="注意及处置方案"
                               colProps={{ span: 24 }}
                             />
-                            <ProFormTextArea
-                              name="overlap_reason"
-                              label="相同项目仍需新开时的临床依据"
-                              colProps={{ span: 24 }}
-                              extra="存在重叠医嘱时由服务端校验，不能只通过重复点击继续。"
-                            />
+                            {!needsReason && (
+                              <ProFormTextArea
+                                name="overlap_reason"
+                                label="相同项目仍需新开时的临床依据"
+                                colProps={{ span: 24 }}
+                                extra="存在重叠医嘱时由服务端校验，不能只通过重复点击继续。"
+                              />
+                            )}
                           </Row>
                         ),
                       },
@@ -1002,99 +1340,149 @@ export default function OrderEditor({
                 </Col>
               </>
             ) : (
-              <ClinicalFormGroup title="量表与评估安排">
-                <ProFormSelect
-                  name="template"
-                  label="评估量表"
-                  colProps={{ span: 24 }}
-                  showSearch
-                  request={async ({ keyWords }) => lookup('template', keyWords)}
-                  rules={[{ required: true }]}
-                />
-                <ProFormSelect
-                  name="stage"
-                  label="评估阶段"
-                  valueEnum={{
-                    Initial: '初期评估',
-                    Interim: '中期评估',
-                    Final: '出院 / 终期评估',
-                  }}
-                  rules={[{ required: true }]}
-                />
-                <ProFormDatePicker
-                  name="due_date"
-                  label="要求完成日期"
-                  rules={[{ required: true }]}
-                />
-                <ProFormSelect<string, S.Choice>
-                  name="assignee"
-                  label="评估执行人"
-                  placeholder="搜索姓名或账号"
-                  showSearch
-                  request={({ keyWords }) => loadAssessors(keyWords)}
-                  fieldProps={{
-                    filterOption: false,
-                    notFoundContent:
-                      '未找到可选执行人。请核对姓名、账号、评估岗位及患者和机构的授权范围。',
-                    onChange: (value, option) => {
-                      const person =
-                        value && !Array.isArray(option) ? option : undefined;
-                      const choices = assessorRoles(person);
-                      setAssessor(person);
-                      form.setFieldValue(
-                        'role',
-                        choices.length === 1 ? choices[0].value : undefined,
-                      );
-                    },
-                  }}
-                  rules={[{ required: true, message: '请选择评估执行人。' }]}
-                />
-                <ProFormSelect
-                  name="role"
-                  label="评估执行岗位"
-                  placeholder={
-                    assignee ? '请选择本次评估岗位' : '请先选择评估执行人'
-                  }
-                  disabled={
-                    disabled ||
-                    !roleOptions.length ||
-                    (roleOptions.length === 1 && role === roleOptions[0].value)
-                  }
-                  options={
-                    role && obsoleteRole
-                      ? [
-                          {
-                            value: role,
-                            label: roles[role] || role,
-                            disabled: true,
-                          },
-                          ...roleOptions,
-                        ]
-                      : roleOptions
-                  }
-                  extra={
-                    roleNotice && (
-                      <Typography.Text type="warning">
-                        {roleNotice}
-                      </Typography.Text>
-                    )
-                  }
-                  rules={[{ required: true, message: '请选择本次评估岗位。' }]}
-                />
-                <ProFormCheckbox
-                  name="reuse_assessment"
-                  colProps={{ span: 24 }}
-                >
-                  同次就诊、同阶段、同量表已有有效待办时，明确引用已有任务
-                </ProFormCheckbox>
-                <Col span={24}>
-                  <Alert
-                    type="info"
-                    showIcon
-                    title="评估医嘱下达后形成评估待办，并锁定本次使用的量表和评分版本。"
+              <>
+                <ClinicalFormGroup title="评估内容与时限">
+                  <Col span={24}>
+                    <Form.Item
+                      label="评估阶段"
+                      name="stage"
+                      rules={[{ required: true }]}
+                    >
+                      <Radio.Group
+                        buttonStyle="solid"
+                        optionType="button"
+                        options={[
+                          { value: 'Initial', label: '初期评估' },
+                          { value: 'Interim', label: '中期评估' },
+                          { value: 'Final', label: '出院 / 终期' },
+                        ]}
+                      />
+                    </Form.Item>
+                  </Col>
+                  <ProFormSelect
+                    name="template"
+                    label="评估量表"
+                    placeholder="输入名称检索可用量表"
+                    colProps={{ span: 24 }}
+                    showSearch
+                    request={async ({ keyWords }) =>
+                      lookup('template', keyWords)
+                    }
+                    rules={[{ required: true }]}
                   />
-                </Col>
-              </ClinicalFormGroup>
+                  {template && (
+                    <Col span={24} className={browser.quick}>
+                      <div className={browser.summary}>
+                        {previousAssessment
+                          ? `最近一次完成 · ${previousAssessment.assessed_at?.slice(0, 10) || '日期未记录'} · ${previousAssessment.template_name_snapshot || template}${previousAssessment.total_score != null ? ` · ${previousAssessment.total_score} 分` : ''}`
+                          : '可见的近期记录中没有此量表的已完成评估'}
+                      </div>
+                    </Col>
+                  )}
+                  {alerts}
+                  <ProFormDatePicker
+                    name="due_date"
+                    label="要求完成日期"
+                    fieldProps={{ style: { width: '100%' } }}
+                    rules={[{ required: true }]}
+                  />
+                  <Col xs={24} md={12}>
+                    <div className={browser.dateButtons}>
+                      {[0, 1, 3, 7].map((n, i) => {
+                        const date = hospitalDate?.add(n, 'day');
+                        return (
+                          <Button
+                            key={n}
+                            size="small"
+                            disabled={disabled || !date?.isValid()}
+                            type={
+                              dueDate && date?.isSame(dueDate, 'day')
+                                ? 'primary'
+                                : 'default'
+                            }
+                            onClick={() => preset({ due_date: date })}
+                          >
+                            {['今天', '明天', '3 天后', '7 天后'][i]}
+                          </Button>
+                        );
+                      })}
+                    </div>
+                  </Col>
+                </ClinicalFormGroup>
+                <ClinicalFormGroup title="评估执行安排">
+                  <ProFormSelect<string, S.Choice>
+                    name="assignee"
+                    label="评估执行人"
+                    placeholder="搜索姓名或账号"
+                    showSearch
+                    request={({ keyWords }) => loadAssessors(keyWords)}
+                    fieldProps={{
+                      filterOption: false,
+                      notFoundContent:
+                        '未找到可选执行人。请核对姓名、账号、评估岗位及患者和机构的授权范围。',
+                      onChange: (value, option) => {
+                        const person =
+                          value && !Array.isArray(option) ? option : undefined;
+                        const choices = assessorRoles(person);
+                        setAssessor(person);
+                        form.setFieldValue(
+                          'role',
+                          choices.length === 1 ? choices[0].value : undefined,
+                        );
+                      },
+                    }}
+                    rules={[{ required: true, message: '请选择评估执行人。' }]}
+                  />
+                  <ProFormSelect
+                    name="role"
+                    label="评估执行岗位"
+                    placeholder={
+                      assignee ? '请选择本次评估岗位' : '请先选择评估执行人'
+                    }
+                    disabled={
+                      disabled ||
+                      !roleOptions.length ||
+                      (roleOptions.length === 1 &&
+                        role === roleOptions[0].value)
+                    }
+                    options={
+                      role && obsoleteRole
+                        ? [
+                            {
+                              value: role,
+                              label: roles[role] || role,
+                              disabled: true,
+                            },
+                            ...roleOptions,
+                          ]
+                        : roleOptions
+                    }
+                    extra={
+                      roleNotice && (
+                        <Typography.Text type="warning">
+                          {roleNotice}
+                        </Typography.Text>
+                      )
+                    }
+                    rules={[
+                      { required: true, message: '请选择本次评估岗位。' },
+                    ]}
+                  />
+                  <ProFormCheckbox
+                    name="reuse_assessment"
+                    colProps={{ span: 24 }}
+                  >
+                    同次就诊、同阶段、同量表已有有效待办时，明确引用已有任务
+                  </ProFormCheckbox>
+                  <Col span={24}>
+                    <Alert
+                      type="info"
+                      showIcon
+                      title="评估医嘱下达后形成评估待办，并锁定本次使用的量表和评分版本。"
+                    />
+                  </Col>
+                </ClinicalFormGroup>
+              </>
             )}
             <ClinicalFormGroup title="开立依据与复核">
               {ruleReady && (

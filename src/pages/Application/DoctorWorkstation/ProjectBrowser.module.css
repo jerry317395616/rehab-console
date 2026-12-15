@@ -1,6 +1,6 @@
 .split {
   display: grid;
-  grid-template-columns: 255px minmax(0, 1fr);
+  grid-template-columns: 322px minmax(0, 1fr);
   gap: 18px;
   min-height: 0;
   flex: 1;
@@ -15,13 +15,13 @@
 .browser {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 10px;
   min-width: 0;
   min-height: 0;
   background: white;
   border: 1px solid #dce6ec;
   border-radius: 10px;
-  padding: 14px 10px 10px;
+  padding: 16px 12px 10px;
 }
 .browser h3 {
   margin: 0;
@@ -34,6 +34,7 @@
   color: #08786f;
 }
 .browser small {
+  display: block;
   font-size: 12px;
   color: #536a78;
   grid-column: 1 / -1;
@@ -44,29 +45,104 @@
   flex: 1;
   overscroll-behavior: contain;
 }
-.list button {
-  display: grid;
-  width: 100%;
-  gap: 3px;
-  align-items: center;
-  grid-template-columns: 1fr auto;
-  cursor: pointer;
-  overflow-wrap: anywhere;
-  background: none;
+.entry,
+.group {
   border: 1px solid transparent;
-  text-align: start;
-  border-radius: 7px;
-  color: #16354b;
-  padding: 9px 10px;
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 8px;
+  overflow-wrap: anywhere;
+  color: #14324b;
+}
+.entry + .entry {
+  margin-top: 3px;
+}
+.entry:hover {
+  background: #f2f7fa;
+}
+.entry[data-selected="true"] {
+  background: #e7f6f3;
+  color: #056c65;
+  border-color: #80cabe;
+}
+.pick {
+  background: none;
+  border: none;
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  gap: 3px;
   font: inherit;
+  color: inherit;
+  text-align: start;
+  padding: 9px 0;
+  cursor: pointer;
 }
-.list button:hover {
-  background: #f0f6f6;
+.group {
+  flex-direction: column;
+  align-items: stretch;
+  background: #f8fafc;
+  border-color: #e3ecf2;
+  padding: 10px;
+  margin: 8px 0;
 }
-.list button[aria-pressed="true"] {
-  color: #046e64;
-  border-color: #8acdc2;
-  background: #e5f5f1;
+.tools,
+.presets,
+.dateButtons,
+.sequence,
+.footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.tools {
+  justify-content: space-between;
+}
+.sequence,
+.summary {
+  background: #eff8f6;
+  color: #14665e;
+  padding: 9px 12px;
+  border-radius: 6px;
+  font-size: 13px;
+}
+.sequence {
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+.presets {
+  margin-bottom: 9px;
+}
+.dateButtons {
+  min-height: 32px;
+  margin: 30px 0 16px;
+}
+.footer small {
+  color: #526879;
+}
+.mobile {
+  display: grid;
+  height: min(65vh, 620px);
+}
+.group + small {
+  margin-top: 6px;
+}
+.browser h4 {
+  margin: 18px 0 6px;
+}
+@media (max-width: 767px) {
+  .dateButtons {
+    margin: -10px 0 14px;
+  }
+  .footer {
+    gap: 4px;
+  }
+  .footer small {
+    font-size: 12px;
+  }
 }
 .form {
   min-width: 0;
