@@ -30,7 +30,8 @@ import { compareAssessments } from './comparisons';
 import * as S from './service';
 
 export type OutcomeProps = {
-  initialSection?: 'chart' | 'close';
+  initialSection?: 'chart' | 'close' | 'compare' | 'summary' | 'handoff';
+  initialEpisode?: string;
   patient: string;
   encounterKey: string;
   onActivityChange?: (state: S.Activity) => void;
@@ -93,6 +94,7 @@ export default function PatientOutcome(props: OutcomeProps) {
 }
 
 function EpisodePicker({
+  initialEpisode,
   initialSection,
   patient,
   encounterKey,
@@ -111,7 +113,13 @@ function EpisodePicker({
       .then((rows) => {
         if (!alive) return;
         setEpisodes(rows);
-        setSelected(rows.length === 1 ? rows[0].name : '');
+        setSelected(
+          initialEpisode && rows.some((e) => e.name === initialEpisode)
+            ? initialEpisode
+            : rows.length === 1
+              ? rows[0].name
+              : '',
+        );
       })
       .catch((e) => {
         if (alive) setError(errorMessage(e));
@@ -119,7 +127,7 @@ function EpisodePicker({
     return () => {
       alive = false;
     };
-  }, [patient, encounterKey, version]);
+  }, [patient, encounterKey, version, initialEpisode]);
   function report(next: S.Activity) {
     setActivity(next);
     onActivityChange?.(next);

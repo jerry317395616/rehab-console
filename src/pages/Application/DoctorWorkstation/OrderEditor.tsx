@@ -36,6 +36,7 @@ import { VisitIdentity } from '../PatientIntake/PatientIdentity';
 import { checkOrders } from './orderChecks';
 import ProjectBrowser from './ProjectBrowser';
 import browser from './ProjectBrowser.module.css';
+import type { Seed, Stage } from './pathway';
 import * as S from './service';
 
 type Risk = { key: string; label: string; result?: string; finding?: string };
@@ -91,6 +92,8 @@ export default function OrderEditor({
   context,
   kind,
   initial,
+  stagePreset,
+  seed,
   timezone,
   siteNow,
   pending = [],
@@ -102,6 +105,8 @@ export default function OrderEditor({
   context: S.Context;
   kind: 'Treatment' | 'Assessment';
   initial?: S.OrderItem;
+  stagePreset?: Stage;
+  seed?: Seed;
   timezone: string;
   siteNow?: string;
   pending?: S.OrderItem[];
@@ -125,6 +130,7 @@ export default function OrderEditor({
   const [durationDefaults, setDurationDefaults] = useState<
     S.OrderDuration | undefined
   >(() => {
+    if (seed) return seed.choice.duration_defaults;
     const value = initial?.prescription;
     return (
       value && {
@@ -153,6 +159,7 @@ export default function OrderEditor({
   const patient = context.visit.row;
   const initialCare =
     initial?.care_setting ||
+    seed?.care ||
     (patient.kind === 'inpatient' ? 'Inpatient' : 'Outpatient');
   const careSetting = Form.useWatch('care_setting', form) || initialCare;
   const selectedTherapy: string | undefined = Form.useWatch(
@@ -225,7 +232,7 @@ export default function OrderEditor({
   const [queue, setQueue] = useState<S.Choice[]>([]);
   const [chooser, setChooser] = useState(false);
   const [prior, setPrior] = useState<S.Prior>();
-  const [label, setLabel] = useState('');
+  const [label, setLabel] = useState(seed?.choice.label || '');
   const edited = useRef(false);
   const generation = useRef(0);
   const formPane = useRef<HTMLDivElement>(null);
@@ -484,7 +491,8 @@ export default function OrderEditor({
         period_kind: 'Calendar',
         period_days: 1,
         gap_minutes: 0,
-        stage: 'Initial',
+        stage: stagePreset || 'Initial',
+        therapy_type: seed?.choice.value,
       };
   return (
     <Drawer
@@ -788,6 +796,22 @@ export default function OrderEditor({
           >
             {treatment ? (
               <>
+                {seed && selectedTherapy === seed.choice.value && (
+                  <Col span={24}>
+                    <Alert
+                      showIcon
+                      type="info"
+                      title={`方案参考 · ${seed.title}`}
+                      description={
+                        <>
+                          {seed.line.purpose} ｜ {seed.line.frequency}，共{' '}
+                          {seed.line.sessions} 次 ｜ {seed.line.starts_on} 至{' '}
+                          {seed.line.ends_on}。请逐项核对并填写本次医嘱。
+                        </>
+                      }
+                    />
+                  </Col>
+                )}
                 <ClinicalFormGroup title="治疗项目与关联医嘱">
                   {!initial ? (
                     <Col xs={24} md={12}>

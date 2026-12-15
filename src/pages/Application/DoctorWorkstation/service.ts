@@ -165,18 +165,6 @@ export type Context = {
   history_truncated: boolean;
 };
 export type AssessmentPoint = Context['assessment_history'][number];
-export type Goal = {
-  name: string;
-  title: string;
-  target?: string;
-  episode: string;
-  due_on?: string;
-};
-export const courseSummary = (patient: string, encounter_key: string) =>
-  get<{
-    goals: Goal[];
-    episodes: { name: string; status: string; title: string }[];
-  }>('patient_course_console', 'workspace', { patient, encounter_key });
 export type OrderDetail = {
   row: OrderRow;
   content: Record<string, unknown> & { items?: OrderItem[] };

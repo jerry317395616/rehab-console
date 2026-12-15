@@ -1,0 +1,205 @@
+import { get, post } from '../ChargeCatalog/service';
+import type { Choice } from './service';
+export type Bound = { patient: string; key: string };
+export type Stage = 'Initial' | 'Interim' | 'Final';
+export type Activity = 'idle' | 'dirty' | 'saving';
+export type Report = {
+  name: string;
+  stage: Stage;
+  status: string;
+  assessment_template: string;
+  template_name_snapshot?: string;
+  due_date?: string;
+  assessed_at?: string;
+  total_score?: number | null;
+  conclusion?: string;
+};
+export type PlanLine = {
+  therapy_type: string;
+  team: string;
+  purpose: string;
+  frequency: string;
+  resource: string;
+  responsible_role: string;
+  sessions: number;
+  starts_on: string;
+  ends_on: string;
+  review_on?: string;
+  reuse_order?: string;
+};
+export type PlanForm = {
+  title: string;
+  starts_on: string;
+  ends_on: string;
+  review_on: string;
+  goals: string[];
+  items: PlanLine[];
+  assessment?: string;
+  reason?: string;
+  clinical_note?: string;
+};
+export type Plan = {
+  name: string;
+  title: string;
+  revision: number;
+  modified: string;
+  status: string;
+  author: string;
+  reviewer?: string;
+  reviewable: boolean;
+  own: boolean;
+  previous?: string;
+  content: PlanForm;
+  editable: boolean;
+  can_revise: boolean;
+  decision_note?: string;
+};
+export type Goal = {
+  name: string;
+  modified: string;
+  title: string;
+  target: string;
+  due_on: string;
+  baseline: string;
+  method: string;
+  baseline_observation: string;
+  outcome?: string;
+  evaluation?: {
+    outcome: string;
+    observation: string;
+    recommendations: string;
+    reason: string;
+    observed_at: string;
+  };
+};
+export type Pathway = Bound & {
+  now: string;
+  chart?: { drafts: number; completed: number } | null;
+  goals: Goal[];
+  plans: Plan[];
+  reports: Report[] | null;
+  focus?: string;
+  editable: boolean;
+  teams: Choice[];
+  episodes:
+    | {
+        name: string;
+        title: string;
+        status: string;
+        responsible_team?: string;
+        starts_on?: string;
+        ends_on?: string;
+      }[]
+    | null;
+  closure?: {
+    assessments: string[];
+    summaries: {
+      name: string;
+      status: string;
+      title: string;
+      followup?: string;
+    }[];
+  } | null;
+  orders: { name: string; plans: string[]; episode?: string }[];
+  plan_rights?: string[];
+};
+export type Trace = Bound & {
+  name: string;
+  assignments:
+    | {
+        name: string;
+        action: string;
+        team?: string;
+        therapist?: string;
+        effective: string;
+        active: boolean;
+      }[]
+    | null;
+  tasks:
+    | {
+        name: string;
+        status: string;
+        starts: string;
+        ends: string;
+        therapist: string;
+      }[]
+    | null;
+  sessions: { name: string; body: string; title: string }[] | null;
+};
+export type Launch =
+  | 'outcome'
+  | 'course'
+  | 'compare'
+  | 'summary'
+  | 'close'
+  | 'handoff'
+  | 'Treatment'
+  | 'Assessment'
+  | Stage;
+export type Seed = {
+  choice: Choice;
+  line: PlanLine;
+  title: string;
+  care: string;
+};
+export type Panel = 'plans' | 'trace' | 'completion' | 'closure' | Stage;
+export type Actions = {
+  data: Pathway;
+  bound: Bound;
+  activity: Activity;
+  onActivity: (state: Activity) => void;
+  reload: () => void;
+  jump: (action: Launch, seed?: Seed) => void;
+  panel: (key: Panel) => void;
+  assess: (name: string) => void;
+};
+export const stages = {
+  Initial: '初期评估',
+  Interim: '中期评估',
+  Final: '终期评估',
+};
+export const decisions: Record<string, string> = {
+  Achieved: '已达成',
+  'Partially Achieved': '部分达成',
+  'Not Achieved': '未达成',
+};
+const api = 'doctor_pathway';
+export const workspace = (bound: Bound, episode?: string) =>
+  get<Pathway>(api, 'workspace', { ...bound, episode });
+export const tracking = (bound: Bound, name: string) =>
+  get<Trace>(api, 'tracking', { ...bound, name });
+export const reviewers = (
+  bound: Bound,
+  episode: string,
+  name: string,
+  keyword = '',
+) => get<Choice[]>(api, 'reviewers', { ...bound, episode, name, keyword });
+export const impact = (bound: Bound, episode: string, name: string) =>
+  get<{ modified: string; notice: string; token: string }>(api, 'impact', {
+    ...bound,
+    episode,
+    name,
+  });
+export const change = (
+  bound: Bound,
+  episode: string,
+  request: string,
+  values: Record<string, unknown>,
+) =>
+  post<{ name: string; status: string; request_id: string }>(api, 'change', {
+    ...values,
+    ...bound,
+    episode,
+    request,
+  });
+export function status(data?: Pathway) {
+  const course = data?.episodes?.find((e) => e.name === data.focus);
+  const signed = data?.plans.filter((p) => p.status === 'Effective') ?? [];
+  const summary = data?.closure?.summaries.find((s) => s.status === 'Archived');
+  const submitted = data?.reports?.filter((r) => r.status === 'Completed');
+  const finals = submitted?.filter((r) => r.stage === 'Final') ?? [];
+  const linked = finals.some((r) =>
+    data?.closure?.assessments.includes(r.name),
+  );
+  return { course, signed, summary, submitted, linked };
+}

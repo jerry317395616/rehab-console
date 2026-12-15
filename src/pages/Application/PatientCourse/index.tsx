@@ -15,6 +15,7 @@ import { PatientIdentity } from '../PatientIntake/PatientIdentity';
 
 type Activity = 'idle' | 'dirty' | 'saving';
 type Props = {
+  initialEpisode?: string;
   patient: string;
   encounterKey: string;
   encounterName: string;
@@ -61,13 +62,14 @@ const api = 'patient_course_console';
 const required = [{ required: true, message: '请填写此项' }];
 
 function CourseView({
+  initialEpisode,
   patient,
   encounterKey,
   encounterName,
   onActivityChange,
 }: Props) {
   const [data, setData] = useState<Workspace>();
-  const [selected, setSelected] = useState('');
+  const [selected, setSelected] = useState(initialEpisode || '');
   const [mode, setMode] = useState<'create' | 'save_goal' | 'attach_order'>();
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');

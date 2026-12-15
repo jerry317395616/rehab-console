@@ -1,0 +1,309 @@
+import { App, ConfigProvider } from 'antd';
+import { expect, it, vi } from 'vitest';
+import { page } from 'vitest/browser';
+import { render } from 'vitest-browser-react';
+import ClinicalPathway from './ClinicalPathway';
+import type { ListedOrder } from './OrderTables';
+import type { Context } from './service';
+
+const api = vi.hoisted(() => vi.fn());
+vi.mock('@umijs/max', () => ({ request: api }));
+const bound = { key: 'pe:test', patient: 'person' };
+const draft = {
+  starts_on: '2026-12-01',
+  ends_on: '2026-12-31',
+  review_on: '2026-12-15',
+};
+const plan = {
+  name: 'plan1',
+  status: 'Effective',
+  can_revise: true,
+  title: '隔离康复方案',
+  modified: 'm1',
+  revision: 1,
+  content: {
+    ...draft,
+    title: '隔离康复方案',
+    goals: ['g'],
+    items: [
+      {
+        ...draft,
+        therapy_type: 'test',
+        team: 'group',
+        purpose: '核对',
+        sessions: 6,
+        resource: '测试',
+        frequency: '每日',
+        responsible_role: 'Rehab Therapist',
+      },
+    ],
+  },
+};
+const snapshot = {
+  ...bound,
+  now: '2026-12-15 10:00:00',
+  focus: 'ep',
+  episodes: [{ name: 'ep', title: '隔离疗程', status: 'Active' }],
+  teams: [{ value: 'group', label: '测试团队' }],
+  goals: [{ name: 'g', title: '目标一', target: '测试', modified: 'm3' }],
+  plans: [plan],
+  reports: [
+    {
+      name: 'report',
+      stage: 'Interim',
+      status: 'Completed',
+      total_score: 0,
+      assessment_template: '中期量表',
+    },
+  ],
+  orders: [],
+  closure: { summaries: [], assessments: [] },
+  editable: true,
+};
+const button = (name: string) =>
+  page.getByRole('button', { name, exact: true });
+const step = (name: string) =>
+  page
+    .getByRole('navigation', { name: '诊疗进程' })
+    .getByText(name, { exact: true });
+const change = vi.fn(),
+  jump = vi.fn(),
+  refresh = vi.fn(),
+  assess = vi.fn(),
+  trace = vi.fn();
+async function start(overrides: Record<string, unknown> = {}, edit = true) {
+  await page.viewport(1366, 820);
+  vi.clearAllMocks();
+  const context = {
+    context: bound,
+    can_open: true,
+    visit: {
+      row: {
+        ...bound,
+        kind: 'outpatient',
+        modified: 'visit1',
+        name: 'test',
+        patient_name: '测试甲',
+        can_complete: edit,
+        completion_blocker: edit ? undefined : '需要接诊提交权限',
+        docstatus: 0,
+      },
+    },
+  } as Context;
+  const order = {
+    name: 'o',
+    title: '跟踪项目',
+    kind: 'Treatment',
+    status: 'Authorized',
+    items: [],
+    doctype: 'Rehab Order',
+    modified: '1',
+    author: 'first',
+    reviewer: 'second',
+    can_edit: false,
+    can_review: false,
+    can_stop: true,
+    can_cancel: false,
+  } satisfies ListedOrder;
+  api.mockImplementation(async (url, config) => {
+    const method = url.split('.').at(-1);
+    if (method === 'workspace')
+      return { message: { ...snapshot, ...overrides } };
+    if (method === 'tracking') return { message: trace() };
+    if (method === 'picker')
+      return { message: { projects: [{ value: 'test', label: '测试项目' }] } };
+    return {
+      message: await change(method, config.data?.data || config.params),
+    };
+  });
+  await render(
+    <ConfigProvider theme={{ token: { motion: false } }}>
+      <App>
+        <ClinicalPathway
+          context={context}
+          orders={[order]}
+          pending={false}
+          locked={false}
+          selectEpisode={vi.fn()}
+          onGoals={vi.fn()}
+          onJump={jump}
+          onActivity={vi.fn()}
+          onAssess={assess}
+          onRefresh={refresh}
+          onOpen={vi.fn()}
+        />
+      </App>
+    </ConfigProvider>,
+  );
+}
+it('preselects an assessment stage without issuing an order', async () => {
+  await start();
+  await step('终期评估').click();
+  await button('开立终期评估').click();
+  expect(jump).toHaveBeenCalledWith('Final', undefined);
+  expect(change).not.toHaveBeenCalled();
+});
+it('retains zero scores and opens the exact interim assessment', async () => {
+  await start();
+  await step('中期评估').click();
+  await expect.element(page.getByText(/0 分/)).toBeVisible();
+  await button('查看评估结果').click();
+  expect(assess).toHaveBeenCalledWith('report');
+});
+it('saves revision against the correct encounter, original plan and version with intact items', async () => {
+  change.mockResolvedValueOnce({ name: 'new' });
+  await start();
+  await step('治疗方案').click();
+  await button('调整方案').click();
+  await page.getByLabelText('方案调整原因').fill('中期调整');
+  await button('保存方案草稿').click();
+  await expect.poll(() => change.mock.calls.length, { timeout: 3000 }).toBe(1);
+  expect(change.mock.calls[0][1]).toMatchObject({
+    ...bound,
+    episode: 'ep',
+    action: 'plan_save',
+    previous: 'plan1',
+    modified: 'm1',
+    plan: { ...plan.content, reason: '中期调整' },
+  });
+});
+it('reloads an effective plan and passes only a suggestion to the order form', async () => {
+  await start();
+  await step('治疗方案').click();
+  await button('按项目开医嘱').click();
+  await expect.poll(() => jump.mock.calls.length).toBe(1);
+  expect(jump.mock.calls[0][0]).toBe('Treatment');
+  expect(jump.mock.calls[0][1].choice.value).toBe('test');
+  expect(change).not.toHaveBeenCalled();
+});
+it('asks for the native permission without exposing a submit button', async () => {
+  await start({}, false);
+  await step('接诊随访').click();
+  await expect.element(page.getByText('需要接诊提交权限')).toBeVisible();
+  expect(button('预览完成接诊').elements()).toHaveLength(0);
+});
+it('uses native preview, explicit confirmation and recovers the same request after a dropped reply', async () => {
+  change
+    .mockResolvedValueOnce({ token: 't1', notice: '核对接诊' })
+    .mockRejectedValueOnce(Error('network'))
+    .mockResolvedValueOnce({ key: bound.key });
+  await start();
+  await step('接诊随访').click();
+  await page.getByLabelText('完成说明').fill('验收');
+  await button('预览完成接诊').click();
+  await expect.element(page.getByText('核对接诊')).toBeVisible();
+  expect(change.mock.calls[0][1]).toMatchObject({
+    key: bound.key,
+    action: 'complete',
+    reason: '验收',
+    modified: 'visit1',
+  });
+  await button('确认完成接诊').click();
+  await expect.poll(() => refresh.mock.calls.length).toBe(1);
+  expect(change.mock.calls.slice(1)).toEqual([
+    ['confirm_complete', { token: 't1' }],
+    ['get_receipt', { request_id: change.mock.calls[0][1].request_id }],
+  ]);
+});
+it('rejects a tracking response from a different patient and does not infer an empty schedule', async () => {
+  trace.mockReturnValueOnce({
+    ...bound,
+    patient: 'wrong',
+    name: 'o',
+    tasks: [{ name: 'other-patient' }],
+  });
+  await start();
+  await step('执行跟踪').click();
+  await expect
+    .element(page.getByRole('button', { name: /重\s*试/ }))
+    .toBeVisible();
+  expect(page.getByText('other-patient').elements()).toHaveLength(0);
+});
+it('distinguishes an unreadable section from visible appointment and execution records', async () => {
+  trace.mockReturnValueOnce({
+    ...bound,
+    name: 'o',
+    assignments: null,
+    tasks: [
+      {
+        name: 'T1',
+        starts: '2026-12-15 11:00',
+        ends: '2026-12-15 11:30',
+        therapist: '测试治疗师',
+        status: 'Scheduled',
+      },
+    ],
+    sessions: [{ name: 'S1', title: '已提交示例', body: '记录内容' }],
+  });
+  await start();
+  await step('执行跟踪').click();
+  await expect.element(page.getByText(/相关记录暂不可读取/)).toBeVisible();
+  await expect.element(page.getByText(/测试治疗师/)).toBeVisible();
+  await expect.element(page.getByText('已提交示例')).toBeVisible();
+});
+it('records the goal observation with its current interim source and hospital time', async () => {
+  change.mockResolvedValueOnce({ name: 'g' });
+  await start();
+  await step('中期评估').click();
+  await button('评价目标').click();
+  await page.getByLabelText('达成情况').click();
+  await page.getByTitle('部分达成', { exact: true }).click();
+  await page.getByLabelText('实际评价发现').fill('隔离发现');
+  await page.getByLabelText('未完全达成原因').fill('隔离原因');
+  await page.getByLabelText('后续建议').fill('隔离建议');
+  await button('保存目标评价').click();
+  await expect.poll(() => change.mock.calls.length, { timeout: 3000 }).toBe(1);
+  expect(change.mock.calls[0][1]).toMatchObject({
+    ...bound,
+    episode: 'ep',
+    name: 'g',
+    modified: 'm3',
+    action: 'goal_evaluate',
+    evaluation: {
+      outcome: 'Partially Achieved',
+      assessment: 'report',
+      observed_at: '2026-12-15 10:00:00',
+      observation: '隔离发现',
+      reason: '隔离原因',
+      recommendations: '隔离建议',
+    },
+  });
+});
+it('distinguishes a submitted final result from association and routes to the current course for closure checks', async () => {
+  await start({
+    reports: [{ stage: 'Final', status: 'Completed', name: 'end' }],
+  });
+  await step('小结结案').click();
+  await expect.element(page.getByText(/已完成，待核对关联/)).toBeVisible();
+  await button('关联与对照评估').click();
+  expect(jump).toHaveBeenCalledWith('compare', undefined);
+  expect(change).not.toHaveBeenCalled();
+});
+it('requires a new impact check and reviewer when resubmitting a revision', async () => {
+  change.mockImplementation(async (method) =>
+    method === 'impact'
+      ? { token: 't', modified: 'm1', notice: '已核对原方案' }
+      : method === 'reviewers'
+        ? [{ label: '复核医师乙', value: 'second' }]
+        : { name: 'plan1' },
+  );
+  await start({
+    plans: [{ ...plan, status: 'Draft', editable: true, previous: 'old' }],
+  });
+  await step('治疗方案').click();
+  await button('核对送审').click();
+  await expect.element(page.getByText('已核对原方案')).toBeVisible();
+  await page.getByLabelText('独立复核医师').click();
+  await page.getByTitle('复核医师乙', { exact: true }).click();
+  await button('已核对影响并送审').click();
+  await expect
+    .poll(() => change.mock.calls.find((r) => r[0] === 'change')?.[1])
+    .toMatchObject({
+      ...bound,
+      name: 'plan1',
+      action: 'plan_submit',
+      token: 't',
+      reviewer: 'second',
+      modified: 'm1',
+    });
+});

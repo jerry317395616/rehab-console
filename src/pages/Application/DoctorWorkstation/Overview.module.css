@@ -5,6 +5,8 @@
   min-height: 0;
   flex: 1;
   overflow: auto;
+  align-content: start;
+  grid-auto-rows: max-content;
   align-items: start;
   padding-bottom: 4px;
 
@@ -326,7 +328,7 @@
 @container (max-width: 900px) {
   .overview {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto auto auto auto;
+    grid-template-rows: max-content max-content;
     scrollbar-gutter: auto;
   }
   .left,
@@ -334,7 +336,7 @@
     display: contents;
   }
   .right > .card:first-child {
-    grid-row: 1;
+    grid-row: 2;
   }
   .chart {
     height: 128px;

@@ -1,0 +1,430 @@
+import { ProCard, ProForm, ProFormTextArea } from '@ant-design/pro-components';
+import { Alert, App, Button, Empty, Select, Space, Tag } from 'antd';
+import type { ReactNode } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { errorMessage } from '../ChargeCatalog/feedback';
+import * as V from '../PatientVisits/service';
+import { ExecutionProgress, execution, type ListedOrder } from './OrderTables';
+import styles from './Pathway.module.css';
+import * as P from './pathway';
+import { states } from './service';
+
+const taskLabels: Record<string, string> = {
+  ...states,
+  Running: '执行中',
+  Interrupted: '已中断',
+  Ended: '待提交',
+  Reserved: '已预约',
+  Started: '已开始',
+  Booked: '已预约',
+  'No Show': '未到诊',
+  Submitted: '已提交',
+  Pending: '待处理',
+  Missed: '未到诊',
+};
+function section<T>(
+  title: string,
+  rows: T[] | null,
+  render: (r: T) => ReactNode,
+) {
+  return (
+    <ProCard variant="outlined" title={title}>
+      {rows === null ? (
+        <Alert
+          type="warning"
+          showIcon
+          title="相关记录暂不可读取，请核对权限及来源。"
+          description={
+            title === '责任分派'
+              ? '请核对治疗分派的查看权限和科室范围。'
+              : title === '预约与治疗任务'
+                ? '请核对该医嘱下治疗任务的可见范围，不能据此判断是否已预约。'
+                : '请核对已提交治疗记录的读取权限。'
+          }
+        />
+      ) : rows.length ? (
+        <div className={styles.list}>{rows.map(render)}</div>
+      ) : (
+        <div className={styles.meta}>暂无可见记录</div>
+      )}
+    </ProCard>
+  );
+}
+function Details({ actions, row }: { actions: P.Actions; row: ListedOrder }) {
+  const { patient, key } = actions.bound;
+  const [detail, setDetail] = useState<P.Trace>();
+  const [error, setError] = useState('');
+  const [attempt, retry] = useState(0);
+  useEffect(() => {
+    let active = true;
+    setError('');
+    P.tracking({ patient, key }, row.name)
+      .then((result) => {
+        if (!active) return;
+        if (
+          result.name !== row.name ||
+          result.patient !== patient ||
+          result.key !== key
+        )
+          throw new Error('医嘱不匹配');
+        setDetail(result);
+      })
+      .catch((e) => {
+        if (active) setError(errorMessage(e));
+      });
+    return () => {
+      active = false;
+    };
+  }, [patient, key, row.name, attempt]);
+  if (error)
+    return (
+      <Alert
+        type="warning"
+        title={error}
+        action={<Button onClick={() => retry((a) => a + 1)}>重试</Button>}
+      />
+    );
+  if (!detail) return <ProCard loading />;
+  return (
+    <>
+      {section('责任分派', detail.assignments, (r) => (
+        <div key={r.name}>
+          <Tag color={r.active ? 'success' : 'default'}>
+            {r.active ? '当前生效' : r.action}
+          </Tag>
+          {r.therapist || '—'} · {r.team || '—'}{' '}
+          <div className={styles.meta}>{r.effective.slice(0, 16)} 生效</div>
+        </div>
+      ))}
+      {section('预约与治疗任务', detail.tasks, (r) => (
+        <div key={r.name}>
+          <Tag>{taskLabels[r.status] || r.status}</Tag>
+          {r.starts.slice(0, 16)} 至 {r.ends.slice(0, 16)}
+          <div className={styles.meta}>
+            {r.therapist} · {r.name}
+          </div>
+        </div>
+      ))}
+      {section('已提交的治疗记录', detail.sessions, (r) => (
+        <div key={r.name}>
+          <strong>{r.title}</strong>
+          <p>{r.body}</p>
+        </div>
+      ))}
+    </>
+  );
+}
+export function Tracking({
+  actions,
+  orders,
+  onOpen,
+}: {
+  actions: P.Actions;
+  orders: ListedOrder[];
+  onOpen: (row: ListedOrder) => void;
+}) {
+  const [name, choose] = useState(
+    () =>
+      orders.find((o) => o.status === 'Authorized')?.name || orders[0]?.name,
+  );
+  const row = orders.find((r) => r.name === name);
+  const { data } = actions;
+  const actual = data.orders.find((o) => o.name === name);
+  const rights = data.plan_rights?.map(
+    (r) => ({ read: '读取', submit: '提交', create: '新建' })[r] || r,
+  );
+  if (!row) return <Empty description="本次就诊暂无可跟踪的康复医嘱" />;
+  return (
+    <>
+      <Select
+        aria-label="选择跟踪医嘱"
+        showSearch={{ optionFilterProp: 'label' }}
+        value={name}
+        onChange={choose}
+        options={orders.map((r) => ({
+          value: r.name,
+          label: `${r.summary?.therapy_type || r.title} · ${r.name}`,
+        }))}
+      />
+      <section className={styles.entry}>
+        <div className={styles.heading}>
+          <strong>{row.summary?.therapy_type || row.title}</strong>
+          {execution(row)}
+          <Button type="link" onClick={() => onOpen(row)}>
+            医嘱详情
+          </Button>
+        </div>
+        <ExecutionProgress row={row} />
+        <div className={styles.heading}>
+          <span>执行计划　{actual?.plans?.join('、') || '未见可读计划'}</span>
+          <Button onClick={() => actions.jump('course')}>疗程与执行计划</Button>
+        </div>
+        {actual?.episode && actual.episode !== data.focus && (
+          <div>该医嘱关联其他疗程，请切换疗程核对。</div>
+        )}
+        {rights?.length ? (
+          <Alert
+            type="info"
+            title={`生成执行计划还需 Therapy Plan 的${rights.join('、')}权限，请联系医院管理员。`}
+          />
+        ) : null}
+      </section>
+      <Details actions={actions} key={name} row={row} />
+    </>
+  );
+}
+export function Closure({ actions }: { actions: P.Actions }) {
+  const { data, jump, panel } = actions;
+  const { course, summary, linked, submitted } = P.status(data);
+  if (!course)
+    return (
+      <Alert
+        type="info"
+        title="需要先选择本次就诊的康复疗程。"
+        action={<Button onClick={() => jump('course')}>查看疗程</Button>}
+      />
+    );
+  const unlinked = data.orders.filter((o) => !o.episode);
+  const waiting = data.reports?.filter((r) => r.status !== 'Completed');
+  const closed = course.status === 'Closed';
+  const final = !!submitted?.some((r) => r.stage === 'Final');
+  return (
+    <>
+      <Alert
+        type={closed ? 'success' : 'info'}
+        title={closed ? '本疗程已结案' : '请核对当前疗程与本次就诊的相关记录'}
+        description={
+          closed
+            ? '可继续办理接诊或随访。'
+            : '以下为可见记录，结案条件以提交前的服务端核对为准。'
+        }
+      />
+      <div className={styles.list}>
+        <div className={styles.heading}>
+          <span>
+            终期评估　
+            {!data.reports || !data.closure
+              ? '待核对'
+              : linked
+                ? '已关联本疗程'
+                : final
+                  ? '已完成，待核对关联'
+                  : '未见已完成的终评'}
+          </span>
+          <Space wrap>
+            <Button onClick={() => panel('Final')}>查看终评</Button>
+            <Button onClick={() => jump('compare')}>关联与对照评估</Button>
+          </Space>
+        </div>
+        <div className={styles.heading}>
+          <span>
+            康复目标　{data.goals.filter((g) => g.outcome).length} /{' '}
+            {data.goals.length} 项已评价
+          </span>
+          <Button onClick={() => panel('plans')}>核对方案</Button>
+        </div>
+        <div className={styles.heading}>
+          <span>
+            本次就诊　{unlinked.length} 条医嘱未关联疗程
+            {waiting && ` · ${waiting.length} 项评估未完成`}
+          </span>
+          <Button onClick={() => jump('course')}>核对疗程</Button>
+        </div>
+        <div className={styles.heading}>
+          <span>
+            康复小结　
+            {!data.closure ? '待核对' : summary ? '已归档' : '未见已归档小结'}
+          </span>
+          <Button onClick={() => jump('summary')}>查看与书写小结</Button>
+        </div>
+      </div>
+      <div className={styles.footer}>
+        <Button
+          type={closed ? 'default' : 'primary'}
+          onClick={() => jump('close')}
+        >
+          {closed ? '查看结案' : '进入结案核对'}
+        </Button>
+        <Button
+          type={closed ? 'primary' : 'default'}
+          onClick={() => panel('completion')}
+        >
+          接诊与随访
+        </Button>
+      </div>
+    </>
+  );
+}
+export function Completion({
+  actions,
+  visit,
+  pending,
+  complete,
+}: {
+  actions: P.Actions;
+  visit: V.Row;
+  pending: boolean;
+  complete: () => void;
+}) {
+  const { jump, data, activity, onActivity } = actions;
+  const { message } = App.useApp();
+  const { summary, course } = P.status(data);
+  const [preview, setPreview] = useState<V.Preview & { id: string }>();
+  const [error, setError] = useState('');
+  const [uncertain, setUncertain] = useState(false);
+  const [finished, setFinished] = useState(false);
+  const writing = useRef(false);
+  const busy = activity === 'saving';
+  async function perform(fn: () => Promise<void>) {
+    if (writing.current) return;
+    writing.current = true;
+    onActivity('saving');
+    setError('');
+    try {
+      await fn();
+    } catch (e) {
+      setError(errorMessage(e));
+      onActivity('dirty');
+    } finally {
+      writing.current = false;
+    }
+  }
+  const confirm = (intent: V.Preview & { id: string }) =>
+    perform(async () => {
+      let receipt: { key?: string } | undefined;
+      if (!uncertain) {
+        try {
+          receipt = await V.confirmAction(intent.token);
+        } catch {
+          setUncertain(true);
+        }
+      }
+      if (!receipt) receipt = await V.receipt(intent.id);
+      if (receipt.key !== visit.key) {
+        setUncertain(true);
+        onActivity('dirty');
+        setError(
+          '尚未核实完成回执。请核查原请求或刷新就诊状态，请勿重复提交。',
+        );
+        return;
+      }
+      setFinished(true);
+      onActivity('idle');
+      message.success('接诊已完成');
+      complete();
+    });
+  if (visit.kind === 'inpatient')
+    return (
+      <Alert
+        type="info"
+        showIcon
+        title="住院随访交接"
+        description="核对疗程和出院记录后，进入随访安排。"
+        action={
+          <Button onClick={() => jump(course ? 'handoff' : 'course')}>
+            {course ? '进入随访交接' : '查看疗程'}
+          </Button>
+        }
+      />
+    );
+  return (
+    <>
+      <ProCard variant="outlined" title="门诊后续安排">
+        <p>{summary?.followup || '请在疗程小结中记录后续安排与随访交接。'}</p>
+        <Space wrap>
+          <Button
+            disabled={busy}
+            onClick={() => jump(course ? 'summary' : 'course')}
+          >
+            {course ? '查看疗程小结' : '查看疗程'}
+          </Button>
+          <Button disabled={busy} onClick={() => actions.panel('closure')}>
+            核对结案
+          </Button>
+        </Space>
+      </ProCard>
+      {finished || visit.docstatus === 1 ? (
+        <Alert type="success" title="接诊已完成" />
+      ) : !visit.can_complete || pending ? (
+        <Alert
+          type="warning"
+          showIcon
+          title={
+            pending
+              ? '待开清单尚未处理，请先返回医嘱页核对。'
+              : visit.completion_blocker ||
+                visit.limitation ||
+                '就诊状态或账号权限不允许完成接诊，请联系医院管理员核对。'
+          }
+        />
+      ) : (
+        <ProCard variant="outlined" title="完成门诊接诊">
+          {data.chart?.drafts ||
+          data.plans.some(
+            (p) => p.status === 'Pending Review' || p.status === 'Draft',
+          ) ? (
+            <Alert
+              showIcon
+              type="warning"
+              title="仍有病历草稿或未生效方案，请先核对。完成后可能无法继续编辑。"
+            />
+          ) : null}
+          <ProForm
+            submitter={false}
+            disabled={busy || !!preview}
+            onValuesChange={() => onActivity('dirty')}
+            onFinish={async ({ reason }) => {
+              await perform(async () => {
+                const id = crypto.randomUUID();
+                const value = await V.previewAction({
+                  key: visit.key,
+                  modified: visit.modified,
+                  request_id: id,
+                  action: 'complete',
+                  reason,
+                });
+                setPreview({ ...value, id });
+                onActivity('dirty');
+              });
+              return false;
+            }}
+          >
+            <ProFormTextArea
+              label="完成说明"
+              name="reason"
+              rules={[
+                { required: true, whitespace: true, message: '请填写完成说明' },
+              ]}
+              fieldProps={{ maxLength: 1000, showCount: true }}
+            />
+            {!preview && (
+              <Button htmlType="submit" loading={busy}>
+                预览完成接诊
+              </Button>
+            )}
+          </ProForm>
+          {error && <Alert type="warning" title={error} />}
+          {preview && (
+            <>
+              <Alert showIcon type="warning" title={preview.notice} />
+              <div className={styles.footer}>
+                {!uncertain && (
+                  <Button disabled={busy} onClick={() => setPreview(undefined)}>
+                    返回修改
+                  </Button>
+                )}
+                <Button
+                  type="primary"
+                  loading={busy}
+                  onClick={() => confirm(preview)}
+                >
+                  {uncertain ? '核查完成回执' : '确认完成接诊'}
+                </Button>
+              </div>
+            </>
+          )}
+        </ProCard>
+      )}
+    </>
+  );
+}

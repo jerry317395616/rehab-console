@@ -86,6 +86,17 @@ const button = (name: string) =>
 async function open(read: () => unknown, write = vi.fn(), width = 1366) {
   await page.viewport(width, 850);
   api.mockReset().mockImplementation(async (url, config) => {
+    if (url.endsWith('doctor_pathway.workspace'))
+      return {
+        message: {
+          ...config.params,
+          goals: [],
+          episodes: [],
+          plans: [],
+          reports: [],
+          orders: [],
+        },
+      };
     switch (url.split('.').at(-1)) {
       case 'get_options':
         return {

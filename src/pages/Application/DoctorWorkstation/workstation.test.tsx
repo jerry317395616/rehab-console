@@ -78,10 +78,24 @@ function context(visit: typeof first, records: unknown[], can_open = true) {
   };
 }
 const write = vi.fn();
+const readPath = vi.fn();
 async function mount(width: number, read: (key: string) => unknown) {
   await page.viewport(width, 768);
   write.mockReset();
+  readPath.mockReset();
   api.mockReset().mockImplementation(async (url, config) => {
+    if (url.endsWith('doctor_pathway.workspace'))
+      return {
+        message: {
+          ...config.params,
+          orders: [],
+          episodes: [],
+          plans: [],
+          goals: [],
+          reports: [],
+          ...(await readPath(config.params)),
+        },
+      };
     switch (url.split('.').at(-1)) {
       case 'get_options':
         return {
@@ -120,6 +134,10 @@ async function mount(width: number, read: (key: string) => unknown) {
     </ConfigProvider>,
   );
   await expect.element(page.getByText('本次就诊 V-ONE')).toBeVisible();
+  await expect
+    .element(page.getByRole('navigation', { name: '诊疗进程' }))
+    .toBeVisible();
+  await tab('康复医嘱').click();
 }
 const button = (name: string) =>
   page.getByRole('button', { name, exact: true });
@@ -228,6 +246,8 @@ it('clears previous filters and ignores a late refresh after switching encounter
   await page.getByRole('radio', { name: /隔离患者乙/ }).click();
   await page.getByRole('radio', { name: /V-TWO/ }).click();
   await button('进入本次就诊').click();
+  await expect.element(page.getByText('本次就诊 V-TWO')).toBeVisible();
+  await tab('康复医嘱').click();
   await expect.element(button('YZ-2')).toBeVisible();
   expect(read).toHaveBeenLastCalledWith(second.key);
   respond(context(first, [treatment(3)]));
@@ -312,7 +332,7 @@ it('uses only comparable assessments and only this encounter in the activity lis
   }));
   await expect.element(page.getByText('每日 ≤ 1 次')).toBeVisible();
   await expect.element(page.getByText('已预约')).toBeVisible();
-  write.mockResolvedValueOnce({
+  readPath.mockResolvedValueOnce({
     episodes: [{ name: 'EP', status: 'Active' }],
     goals: [{ name: 'GOAL', episode: 'EP', target: '恢复手部活动' }],
   });
@@ -350,6 +370,8 @@ it('keeps searches local to the tab and resets them on opening a different visit
   await page.getByRole('radio', { name: /隔离患者乙/ }).click();
   await page.getByRole('radio', { name: /V-TWO/ }).click();
   await button('进入本次就诊').click();
+  await expect.element(page.getByText('本次就诊 V-TWO')).toBeVisible();
+  await tab('康复医嘱').click();
   await expect.element(button('YZ-3')).toBeVisible();
   await expect
     .element(page.getByRole('textbox', { name: '搜索医嘱' }))
@@ -364,7 +386,7 @@ it('does not treat an unversioned or unreadable score as a chart or enable order
       { ...datedScore(31, '05'), total_score: null },
     ],
   }));
-  write.mockRejectedValue(new Error('unavailable'));
+  readPath.mockRejectedValue(new Error('unavailable'));
   await tab('诊疗概览').click();
   await expect.element(page.getByText(/仅有一次可比评分/)).toBeVisible();
   await expect.element(page.getByText(/目标暂不可用/)).toBeVisible();

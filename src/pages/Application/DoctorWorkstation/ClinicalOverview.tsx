@@ -10,11 +10,11 @@ import {
 import { ProCard } from '@ant-design/pro-components';
 import { Alert, Button, Empty, Select, Spin, Tooltip } from 'antd';
 import dayjs from 'dayjs';
-import { useEffect, useState } from 'react';
-import { errorMessage } from '../ChargeCatalog/feedback';
+import { useState } from 'react';
 import { ExecutionProgress, execution, type ListedOrder } from './OrderTables';
 import styles from './Overview.module.css';
-import * as S from './service';
+import type { Goal } from './pathway';
+import type * as S from './service';
 
 export function clinicalText(value: unknown) {
   if (Array.isArray(value))
@@ -257,41 +257,9 @@ function Trend({
   );
 }
 
-function Goals({ context }: { context: S.Context }) {
-  const [goals, setGoals] = useState<S.Goal[]>();
-  const [failure, setFailure] = useState('');
-  const [attempt, retry] = useState(0);
-  const { key, patient } = context.context;
-  useEffect(() => {
-    let live = true;
-    setGoals(undefined);
-    setFailure('');
-    S.courseSummary(patient, key)
-      .then((data) => {
-        if (!live) return;
-        const courses = new Set(
-          data.episodes.filter((e) => e.status === 'Active').map((e) => e.name),
-        );
-        setGoals(data.goals.filter((g) => courses.has(g.episode)));
-      })
-      .catch((e) => {
-        if (live) setFailure(errorMessage(e));
-      });
-    return () => {
-      live = false;
-    };
-  }, [patient, key, attempt, context]);
-  if (failure)
-    return (
-      <span>
-        目标暂不可用{' '}
-        <Tooltip title={failure}>
-          <Button type="link" size="small" onClick={() => retry(attempt + 1)}>
-            重试
-          </Button>
-        </Tooltip>
-      </span>
-    );
+type GoalState = Goal[] | null | undefined;
+function Goals({ goals }: { goals: GoalState }) {
+  if (goals === null) return <>目标暂不可用</>;
   if (!goals) return <Spin size="small" />;
   return goals.length ? (
     <span title={goals.map((g) => `${g.title} ${g.target || ''}`).join('、')}>
@@ -299,7 +267,7 @@ function Goals({ context }: { context: S.Context }) {
       {goals.length > 1 ? ` 等 ${goals.length} 项` : ''}
     </span>
   ) : (
-    <>暂无可见的进行中疗程目标</>
+    <>当前疗程暂无可见目标</>
   );
 }
 type Props = {
@@ -308,6 +276,7 @@ type Props = {
   treatments: ListedOrder[];
   locked: boolean;
   onOpen: (row: S.OrderRow) => void;
+  pathway: (report: (goals: GoalState) => void) => React.ReactNode;
   onAssess: (name: string) => void;
   onCreate: (kind: S.OrderItem['kind']) => void;
   onOrders: () => void;
@@ -320,12 +289,14 @@ export default function ClinicalOverview({
   treatments,
   locked,
   onOpen,
+  pathway,
   onAssess,
   onCreate,
   onOrders,
   onChart,
   onReference,
 }: Props) {
+  const [goals, setGoals] = useState<GoalState>();
   const { row, values } = context.visit;
   const orders = treatments.filter(
     (r) => r.kind === 'Treatment' && r.status === 'Authorized',
@@ -375,6 +346,7 @@ export default function ClinicalOverview({
     .sort((a, b) => dayjs(b.date).valueOf() - dayjs(a.date).valueOf());
   return (
     <div className={styles.overview}>
+      {pathway(setGoals)}
       <div className={styles.left}>
         <Trend context={context} onOpen={onAssess} now={now} />
         <ProCard className={styles.card}>
@@ -449,7 +421,7 @@ export default function ClinicalOverview({
             </dd>
             <dt>康复目标</dt>
             <dd>
-              <Goals context={context} />
+              <Goals goals={goals} />
             </dd>
           </dl>
           {notices.map((r) => (

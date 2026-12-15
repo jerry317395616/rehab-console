@@ -46,6 +46,7 @@ import panel from '../QueueWorkspace.module.css';
 import type { ScoreDetails } from '../ScaleBank/service';
 import { ScoreBreakdown } from '../ScaleBank/Trial';
 import ClinicalOverview, { clinicalText } from './ClinicalOverview';
+import ClinicalPathway from './ClinicalPathway';
 import OrderEditor from './OrderEditor';
 import {
   type ListedOrder,
@@ -55,6 +56,7 @@ import {
   stageNames,
 } from './OrderTables';
 import PatientPicker from './PatientPicker';
+import type { Seed, Stage } from './pathway';
 import * as S from './service';
 import layout from './Workstation.module.css';
 
@@ -65,6 +67,9 @@ const Interruptions = lazy(() => import('./Interruptions'));
 const clinicalTools = {
   course: '疗程与治疗计划',
   outcome: '患者病历与结案',
+  compare: '评估对照与关联',
+  summary: '康复小结',
+  handoff: '随访交接',
   close: '结案管理',
   interruptions: '中断交接',
 };
@@ -151,7 +156,10 @@ export default function DoctorWorkstation({
   const [context, setContext] = useState<S.Context>();
   const [selectedKey, setSelectedKey] = useState('');
   const [contextLoading, setContextLoading] = useState(false);
-  const [overview, setOverview] = useState(false);
+  const [overview, setOverview] = useState(true);
+  const [episode, setEpisode] = useState<string>();
+  const [stagePreset, setStagePreset] = useState<Stage>();
+  const [seed, setSeed] = useState<Seed>();
   const [queries, setQueries] = useState({ Treatment: '', Assessment: '' });
   const [orderKind, setOrderKind] = useState<OrderKind>('Treatment');
   const [patientPicker, setPatientPicker] = useState(
@@ -292,6 +300,8 @@ export default function DoctorWorkstation({
     });
   };
   const resetEditor = () => {
+    setSeed(undefined);
+    setStagePreset(undefined);
     setEditingItem(undefined);
     setEditorDirty(false);
     setEditorOpen(false);
@@ -362,7 +372,8 @@ export default function DoctorWorkstation({
       setSourceParent(undefined);
       setDetailLoading(false);
       setAssessment(undefined);
-      setOverview(false);
+      setOverview(true);
+      setEpisode(undefined);
       setQueries({ Treatment: '', Assessment: '' });
       setOrderKind('Treatment');
       setRecordFiltersByKind({ Treatment: 'all', Assessment: 'all' });
@@ -839,6 +850,44 @@ export default function DoctorWorkstation({
           {overview ? (
             <ClinicalOverview
               key={selectedKey}
+              pathway={(onGoals) => (
+                <ClinicalPathway
+                  onGoals={onGoals}
+                  context={context}
+                  orders={forKind('Treatment').filter(
+                    (row) => row.kind === 'Treatment',
+                  )}
+                  locked={locked}
+                  pending={pending.length > 0 || changed}
+                  episode={episode}
+                  selectEpisode={setEpisode}
+                  onActivity={setClinicalActivity}
+                  onRefresh={refreshContext}
+                  onAssess={openAssessment}
+                  onOpen={openOrder}
+                  onJump={(target, source) => {
+                    if (
+                      target === 'Initial' ||
+                      target === 'Interim' ||
+                      target === 'Final' ||
+                      target === 'Treatment' ||
+                      target === 'Assessment'
+                    ) {
+                      setStagePreset(
+                        target === 'Treatment' || target === 'Assessment'
+                          ? undefined
+                          : target,
+                      );
+                      setSeed(source);
+                      setOrderKind(
+                        target === 'Treatment' ? 'Treatment' : 'Assessment',
+                      );
+                      setOverview(false);
+                      editItem();
+                    } else setClinicalTool(target);
+                  }}
+                />
+              )}
               now={options.site_now}
               context={context}
               locked={locked}
@@ -1006,6 +1055,7 @@ export default function DoctorWorkstation({
               />
             ) : clinicalTool === 'course' ? (
               <PatientCourse
+                initialEpisode={episode}
                 key={context.context.key}
                 patient={context.context.patient}
                 encounterKey={context.context.key}
@@ -1021,7 +1071,8 @@ export default function DoctorWorkstation({
               />
             ) : (
               <PatientOutcome
-                initialSection="close"
+                initialSection={clinicalTool}
+                initialEpisode={episode}
                 key={context.context.key}
                 patient={context.context.patient}
                 encounterKey={context.context.key}
@@ -1153,6 +1204,8 @@ export default function DoctorWorkstation({
         <OrderEditor
           context={context}
           kind={orderKind}
+          stagePreset={stagePreset}
+          seed={seed}
           initial={editingItem?.item}
           siteNow={options.site_now}
           pending={pending
