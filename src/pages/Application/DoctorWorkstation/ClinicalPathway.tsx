@@ -340,7 +340,12 @@ export default function ClinicalPathway({
   const verified = data?.reports?.some(
     (r) => r.status === 'Completed' && r.stage === 'Final',
   );
-  const inProgress = orders.filter((o) => o.status === 'Authorized');
+  const inProgress = orders.filter(
+    (o) =>
+      o.status === 'Authorized' &&
+      o.stop_state !== 'Stopped' &&
+      o.execution_stage !== 'Completed',
+  );
   const steps: [string, string, () => void, boolean?][] = [
     [
       '康复病历',

@@ -63,10 +63,12 @@ function details(v: S.Base) {
 }
 
 export default function PhysicianChart({
+  visitStatus,
   patient,
   encounter,
   onActivityChange,
 }: {
+  visitStatus?: string | null;
   patient: string;
   encounter: string;
   onActivityChange: Props['onActivityChange'];
@@ -101,6 +103,7 @@ export default function PhysicianChart({
         />
       ) : (
         <PatientOutcome
+          visitStatus={visitStatus}
           initialSection="chart"
           patient={patient}
           encounterKey={encounter}

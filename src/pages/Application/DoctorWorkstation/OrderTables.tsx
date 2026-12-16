@@ -21,6 +21,7 @@ import {
 import { useState } from 'react';
 import { popProps } from './ClinicalSurface';
 import * as S from './service';
+import { stopLabel, stopNotice } from './stopStatus';
 import styles from './Workstation.module.css';
 
 export type ListedOrder = S.OrderRow & {
@@ -47,6 +48,14 @@ function itemTitle(item: S.OrderSummary) {
 }
 
 export function execution(row: S.OrderRow) {
+  if (row.stop_state)
+    return (
+      <Tooltip title={stopNotice(row)}>
+        <Tag color={row.stop_state === 'Scheduled' ? 'orange' : 'default'}>
+          {stopLabel(row)}
+        </Tag>
+      </Tooltip>
+    );
   const phase =
     row.kind === 'Treatment' && row.status === 'Authorized' && row.progress
       ? row.execution_stage
@@ -156,7 +165,13 @@ export function ExecutionProgress({ row }: { row: ListedOrder }) {
         次
       </span>
       <small>
-        占用 {progress.reserved} 次 · 剩余 {progress.remaining} 次
+        {row.stop_state === 'Stopped' ? (
+          '已停止，保留执行记录'
+        ) : (
+          <>
+            占用 {progress.reserved} 次 · 剩余 {progress.remaining} 次
+          </>
+        )}
       </small>
     </div>
   );
@@ -232,7 +247,9 @@ export function OrderTable({
   const state = (row: ListedOrder) => (
     <div className={styles.stage}>
       {execution(row)}
-      {row.status === 'Authorized' &&
+      {row.stop_at && <small>生效 {row.stop_at.slice(0, 16)}</small>}
+      {!row.stop_state &&
+        row.status === 'Authorized' &&
         !!row.execution_stage &&
         !!row.progress && <small>医嘱已下达</small>}
     </div>

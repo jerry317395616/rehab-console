@@ -61,3 +61,53 @@ it('keeps encounter-scoped outcome tabs read-only for a consultation user', asyn
     .toBeVisible();
   expect(api).toHaveBeenCalledTimes(2);
 });
+it.each(['Admitted', 'Discharged'])(
+  'explains handoff requirements before starting a draft for %s',
+  async (visitStatus) => {
+    const episode = { name: 'EP-1', title: '验收', status: 'Closed' };
+    api.mockReset().mockImplementation(async (url) => {
+      if (url.endsWith('.episodes')) return { message: [episode] };
+      if (url.endsWith('.workspace'))
+        return {
+          message: {
+            episode,
+            summaries: [],
+            documents: [],
+            templates: [],
+            assessments: [],
+          },
+        };
+      if (url.endsWith('.followup_context'))
+        return {
+          message: { plans: [], options: { templates: [], assignees: [] } },
+        };
+      throw Error(url);
+    });
+    await render(
+      <App>
+        <PatientOutcome
+          patient="T1"
+          initialSection="handoff"
+          encounterKey="ip:T2"
+          visitStatus={visitStatus}
+        />
+      </App>,
+    );
+    if (visitStatus === 'Admitted') {
+      await expect
+        .element(page.getByText('当前住院记录尚未确认出院'))
+        .toBeVisible();
+      expect(
+        api.mock.calls.some(([url]) => url.endsWith('.followup_context')),
+      ).toBe(false);
+    } else {
+      await expect
+        .element(page.getByText(/没有可用的已发布随访模板/))
+        .toBeVisible();
+      await expect.element(page.getByText(/没有可选的随访人员/)).toBeVisible();
+    }
+    await expect
+      .element(page.getByRole('button', { name: '建立出院随访草稿' }))
+      .not.toBeInTheDocument();
+  },
+);

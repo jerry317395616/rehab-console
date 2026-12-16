@@ -573,3 +573,49 @@ it('keeps the active visit visible while jumping to required risk checks in the 
   await expect.element(region.getByText('患者编号 TEST-ONE')).toBeVisible();
   expect(region.element().getBoundingClientRect().top).toBeGreaterThan(0);
 });
+it('distinguishes a scheduled stop from an effective stop without re-offering the action', async () => {
+  const marked = (i: number, state: string) => ({
+    ...treatment(i),
+    stop_state: state,
+    stop_at: '2026-12-15 14:03:00',
+    execution_stage: 'Awaiting Booking',
+    can_stop: false,
+  });
+  const done = marked(1, 'Stopped');
+  await mount(1366, () => context(first, [done, marked(2, 'Scheduled')]));
+  await expect.element(page.getByText('已停止', { exact: true })).toBeVisible();
+  await expect.element(page.getByText('待停止', { exact: true })).toBeVisible();
+  await expect.element(button('YZ-1更多操作')).not.toBeInTheDocument();
+  await expect.element(button('YZ-2更多操作')).not.toBeInTheDocument();
+  await page.getByText('已结束', { exact: true }).click();
+  await expect.element(button('YZ-2')).not.toBeInTheDocument();
+  await expect.element(button('YZ-1')).toBeVisible();
+  await expect.element(page.getByText(/剩余 5 次/)).not.toBeInTheDocument();
+  write.mockResolvedValueOnce({
+    row: done,
+    content: {},
+    tasks: [],
+    events: [],
+  });
+  await button('YZ-1').click();
+  await expect
+    .element(page.getByText('已停止 · 医院时间 2026-12-15 14:03:00'))
+    .toBeVisible();
+});
+
+it('does not switch patients when the selected visit returns a different patient', async () => {
+  await mount(1366, (key) =>
+    context(
+      key === first.key ? first : { ...second, patient: 'DIFFERENT' },
+      [],
+    ),
+  );
+  await button('切换患者').click();
+  await page.getByRole('radio', { name: /隔离患者乙/ }).click();
+  await page.getByRole('radio', { name: /V-TWO/ }).click();
+  await button('进入本次就诊').click();
+  await expect
+    .element(page.getByText('返回的患者或就诊不匹配，请重新选择。'))
+    .toBeVisible();
+  await expect.element(page.getByText('本次就诊 V-ONE')).toBeVisible();
+});

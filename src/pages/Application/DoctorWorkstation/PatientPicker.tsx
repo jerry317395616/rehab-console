@@ -107,16 +107,18 @@ function PickerResults<T>({
 
 export default function PatientPicker({
   sources,
+  siteDay,
   hasDoctor,
   locked,
   onCancel,
   onConfirm,
 }: {
   sources: S.PatientSource[];
+  siteDay?: string;
   hasDoctor: boolean;
   locked: boolean;
   onCancel: () => void;
-  onConfirm: (key: string) => Promise<void>;
+  onConfirm: (key: string, patient: string) => Promise<void>;
 }) {
   const [kind, setKind] = useState(sources[0].kind);
   const source = sources.find((item) => item.kind === kind) || sources[0];
@@ -130,7 +132,7 @@ export default function PatientPicker({
   const [patientPage, setPatientPage] = useState(1);
   const [visitPage, setVisitPage] = useState(1);
   const [patient, setPatient] = useState<S.PatientChoice>();
-  const [selected, setSelected] = useState<S.PatientEncounter>();
+  const [manual, setSelected] = useState<S.PatientEncounter>();
   const [confirming, setConfirming] = useState(false);
   const disabled = locked || confirming;
   const loadPatients = useCallback(
@@ -159,6 +161,21 @@ export default function PatientPicker({
   );
   const patients = usePickerPage(loadPatients);
   const visits = usePickerPage(loadVisits, Boolean(patientId));
+  // Only suggest an unambiguous current visit. The clinician still confirms it.
+  const only =
+    visits.result?.page?.total === 1 && visits.result.page.data.length === 1
+      ? visits.result.page.data[0]
+      : undefined;
+  const singleActive =
+    only &&
+    patientId &&
+    only.kind === kind &&
+    view !== 'history' &&
+    (kind === 'inpatient'
+      ? only.status === 'Admitted'
+      : only.status === 'Open' &&
+        (view === 'current' || (siteDay && only.date === siteDay)));
+  const selected = manual || (singleActive ? only : undefined);
   const selectPatient = (value?: S.PatientChoice) => {
     setPatient(value);
     setSelected(undefined);
@@ -169,10 +186,10 @@ export default function PatientPicker({
     selectPatient();
   };
   const enter = async () => {
-    if (disabled || !selected) return;
+    if (disabled || !selected || !patientId) return;
     setConfirming(true);
     try {
-      await onConfirm(selected.key);
+      await onConfirm(selected.key, patientId);
     } finally {
       setConfirming(false);
     }
@@ -200,7 +217,7 @@ export default function PatientPicker({
         <Flex justify="space-between" align="center" wrap gap={12}>
           <Typography.Text type="secondary" className={styles.footerSelection}>
             {selected
-              ? `已选 ${selected.patient_name} · ${selected.name}`
+              ? `${manual ? '已选' : '已预选唯一就诊，请核对'} ${selected.patient_name} · ${selected.name}`
               : '请选择一次就诊'}
           </Typography.Text>
           <Space>
@@ -271,6 +288,12 @@ export default function PatientPicker({
         />
       </Flex>
 
+      {sources.length === 1 && kind === 'outpatient' && (
+        <Typography.Text type="secondary">
+          如需查看住院患者，请联系医院管理员核对住院记录（Inpatient
+          Record）及来源字段的读取权限。
+        </Typography.Text>
+      )}
       <div className={styles.results}>
         <section aria-label="患者清单">
           <Flex vertical gap={12}>

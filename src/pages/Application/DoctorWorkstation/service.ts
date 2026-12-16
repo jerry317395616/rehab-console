@@ -93,7 +93,7 @@ export type OrderSummary = Frequency &
     | 'stage'
     | 'due_date'
   >;
-export type OrderRow = {
+export type OrderRow = import('./stopStatus').StopInfo & {
   name: string;
   doctype: string;
   kind: string;

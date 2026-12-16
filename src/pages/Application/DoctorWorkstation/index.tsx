@@ -67,6 +67,7 @@ import {
 import PatientPicker from './PatientPicker';
 import type { Seed, Stage } from './pathway';
 import * as S from './service';
+import { stopLabel, stopNotice } from './stopStatus';
 import layout from './Workstation.module.css';
 
 const PatientCourse = lazy(() => import('../PatientCourse'));
@@ -108,6 +109,8 @@ function inScope(row: ListedOrder, value: RecordFilter) {
     return (
       row.can_edit && (row.kind === 'OrderDraft' || row.status === 'Draft')
     );
+  if (row.stop_state === 'Stopped' && (value === 'ended' || value === 'active'))
+    return value === 'ended';
   if (value === 'ended')
     return (
       row.execution_stage === 'Completed' ||
@@ -431,9 +434,13 @@ export default function DoctorWorkstation({
       });
     });
   };
-  const selectVisit = async (key: string) => {
+  const selectVisit = async (key: string, patientId: string) => {
     if (locked) return;
-    if (key === selectedKey && context) {
+    if (
+      key === selectedKey &&
+      context &&
+      context.context.patient === patientId
+    ) {
       setPatientPicker(false);
       return;
     }
@@ -444,7 +451,7 @@ export default function DoctorWorkstation({
       const current = generation.current;
       const value = await S.context(key);
       if (current !== generation.current) return;
-      if (!matchesVisit(value, key)) {
+      if (!matchesVisit(value, key) || value.context.patient !== patientId) {
         message.error('返回的患者或就诊不匹配，请重新选择。');
         return;
       }
@@ -1123,6 +1130,7 @@ export default function DoctorWorkstation({
       {patientPicker && patientSources.length > 0 && (
         <PatientPicker
           sources={patientSources}
+          siteDay={options.site_now?.slice(0, 10)}
           hasDoctor={Boolean(options.doctor.length)}
           locked={locked}
           onCancel={() => setPatientPicker(false)}
@@ -1177,6 +1185,7 @@ export default function DoctorWorkstation({
               />
             ) : clinicalTool === 'outcome' ? (
               <PhysicianChart
+                visitStatus={context.visit.row.status}
                 key={context.context.key}
                 patient={context.context.patient}
                 encounter={context.context.key}
@@ -1184,6 +1193,7 @@ export default function DoctorWorkstation({
               />
             ) : (
               <PatientOutcome
+                visitStatus={context.visit.row.status}
                 initialSection={clinicalTool}
                 initialEpisode={episode}
                 key={context.context.key}
@@ -1264,8 +1274,8 @@ export default function DoctorWorkstation({
                         </small>
                       </span>
                       <StateTag
-                        state={r.status}
-                        label={S.states[r.status] || r.status}
+                        state={r.stop_state || r.status}
+                        label={stopLabel(r) || S.states[r.status] || r.status}
                       />
                       <RightOutlined aria-hidden />
                     </button>
@@ -1416,15 +1426,27 @@ export default function DoctorWorkstation({
             <div className={ui.recordHeading}>
               <strong>{record.row.title}</strong>
               <StateTag
-                state={record.row.status}
+                state={record.row.stop_state || record.row.status}
                 label={
-                  record.row.kind === 'OrderDraft' &&
-                  record.row.status === 'Completed'
-                    ? '开单清单已处理'
-                    : S.states[record.row.status] || record.row.status
+                  record.row.stop_state
+                    ? stopLabel(record.row)
+                    : record.row.kind === 'OrderDraft' &&
+                        record.row.status === 'Completed'
+                      ? '开单清单已处理'
+                      : S.states[record.row.status] || record.row.status
                 }
               />
             </div>
+            {record.row.stop_state && (
+              <Alert
+                showIcon
+                type={
+                  record.row.stop_state === 'Scheduled' ? 'warning' : 'info'
+                }
+                title={stopNotice(record.row)}
+                description="停止生效后不可继续执行。已完成的治疗与收费记录保留。"
+              />
+            )}
             <OrderDetails
               key={record.row.name}
               record={record}

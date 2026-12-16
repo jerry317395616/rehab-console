@@ -78,7 +78,7 @@ it.each([1440, 390])(
     if (width === 390) expect(right.top).toBeGreaterThanOrEqual(left.bottom);
     else expect(right.left).toBeGreaterThanOrEqual(left.right);
     await dialog.getByRole('button', { name: '进入本次就诊' }).click();
-    expect(enter).toHaveBeenCalledWith(`pe:${encounter}`);
+    expect(enter).toHaveBeenCalledWith(`pe:${encounter}`, patient);
     expect(calls.encounters).toHaveBeenCalledWith(
       expect.objectContaining({ patient, scope: 'authorized' }),
     );
@@ -142,5 +142,50 @@ it.each([
     expect(
       page.getByRole('radiogroup', { name: '就诊类型' }).all(),
     ).toHaveLength(0);
+  },
+);
+it.each([1, 2])(
+  'suggests only a single current admission and waits for confirmation (%i)',
+  async (total) => {
+    const enter = vi.fn().mockResolvedValue(undefined);
+    calls.patients.mockResolvedValue({
+      data: [{ patient: 'T1', patient_name: '住院验收' }],
+      total: 1,
+    });
+    calls.encounters.mockResolvedValue({
+      data: [
+        {
+          patient_name: '住院验收',
+          name: 'TEST-1',
+          key: 'ip:TEST-1',
+          kind: 'inpatient',
+          status: 'Admitted',
+          date: '2026-12-12',
+        },
+      ],
+      total,
+    });
+    await render(
+      <PatientPicker
+        sources={[{ kind: 'inpatient', today: false }]}
+        hasDoctor
+        locked={false}
+        onCancel={() => {}}
+        onConfirm={enter}
+      />,
+    );
+    await page.getByRole('radio', { name: /住院验收/ }).click();
+    await expect
+      .element(page.getByRole('radio', { name: /TEST-1/ }))
+      .toBeVisible();
+    expect(enter).not.toHaveBeenCalled();
+    const button = page.getByRole('button', { name: '进入本次就诊' });
+    if (total > 1) {
+      await expect.element(button).toBeDisabled();
+      return;
+    }
+    await expect.element(page.getByText(/已预选唯一就诊/)).toBeVisible();
+    await button.click();
+    expect(enter).toHaveBeenCalledWith('ip:TEST-1', 'T1');
   },
 );

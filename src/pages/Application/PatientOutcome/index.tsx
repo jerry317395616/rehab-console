@@ -32,6 +32,7 @@ import { compareAssessments } from './comparisons';
 import * as S from './service';
 
 export type OutcomeProps = {
+  visitStatus?: string | null;
   initialSection?: 'chart' | 'close' | 'compare' | 'summary' | 'handoff';
   initialEpisode?: string;
   patient: string;
@@ -96,6 +97,7 @@ export default function PatientOutcome(props: OutcomeProps) {
 }
 
 function EpisodePicker({
+  visitStatus,
   initialEpisode,
   initialSection,
   patient,
@@ -181,6 +183,7 @@ function EpisodePicker({
       </ClinicalSection>
       {selected && (
         <Work
+          visitStatus={visitStatus}
           initialSection={initialSection}
           key={selected}
           patient={patient}
@@ -196,12 +199,14 @@ function EpisodePicker({
 }
 
 type WorkProps = S.Context & {
+  visitStatus?: string | null;
   initialSection?: OutcomeProps['initialSection'];
   activity: S.Activity;
   report: (s: S.Activity) => void;
   switchTo: (fn: () => void) => void;
 };
 function Work({
+  visitStatus,
   initialSection,
   patient,
   encounter,
@@ -258,8 +263,10 @@ function Work({
       active = false;
     };
   }, [patient, encounter, episode, revision]);
+  const awaitingDischarge = !!visitStatus && visitStatus !== 'Discharged';
   useEffect(() => {
-    if (tab !== 'handoff' || !encounter.startsWith('ip:')) return;
+    if (tab !== 'handoff' || !encounter.startsWith('ip:') || awaitingDischarge)
+      return;
     let active = true;
     setFollowError('');
     S.followupOptions({ patient, encounter, episode })
@@ -272,7 +279,7 @@ function Work({
     return () => {
       active = false;
     };
-  }, [tab, patient, encounter, episode, revision]);
+  }, [tab, patient, encounter, episode, revision, awaitingDischarge]);
   const chart = value?.documents?.find((r) => r.name === id);
   const note = value?.summaries.find((r) => r.name === id);
   useEffect(() => {
@@ -981,6 +988,13 @@ function Work({
                 type="info"
                 title="门诊后续安排请填写在疗程小结的“后续安排与随访交接”。正式出院随访计划使用住院出院记录。"
               />
+            ) : awaitingDischarge ? (
+              <Alert
+                type="info"
+                showIcon
+                title="当前住院记录尚未确认出院"
+                description="完成原生出院登记并填写出院时间后，请刷新就诊，再办理随访交接。"
+              />
             ) : followError ? (
               <Alert type="warning" title={followError} />
             ) : !follow ? (
@@ -996,6 +1010,27 @@ function Work({
                       {p.title} · {p.name} · {states[p.status] || p.status}
                     </p>
                   ))
+                ) : !follow.options.templates.length ||
+                  !follow.options.assignees.length ? (
+                  <Alert
+                    type="warning"
+                    showIcon
+                    title="暂不能建立出院随访草稿"
+                    description={
+                      <>
+                        {!follow.options.templates.length && (
+                          <div>
+                            本机构没有可用的已发布随访模板，请联系管理员核对模板发布状态和读取权限。
+                          </div>
+                        )}
+                        {!follow.options.assignees.length && (
+                          <div>
+                            没有可选的随访人员，请核对执行人的岗位和本次住院记录读取权限。
+                          </div>
+                        )}
+                      </>
+                    }
+                  />
                 ) : (
                   <>
                     <div className={styles.formColumns}>

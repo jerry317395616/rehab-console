@@ -9,6 +9,7 @@ import { useEffect, useRef, useState } from 'react';
 import { errorMessage } from '../ChargeCatalog/feedback';
 import { get, post } from '../ChargeCatalog/service';
 import ui from '../DoctorWorkstation/ClinicalSurface.module.css';
+import { type StopInfo, stopNotice } from '../DoctorWorkstation/stopStatus';
 import { ClinicalRows } from '../PatientIntake/ClinicalRows';
 import { ClinicalSection } from '../PatientIntake/ClinicalSection';
 import styles from '../PatientIntake/clinical.module.css';
@@ -31,7 +32,7 @@ type Episode = {
   ends_on?: string;
   indication?: string;
 };
-type Order = {
+type Order = StopInfo & {
   name: string;
   modified: string;
   therapy: string;
@@ -180,6 +181,7 @@ function CourseView({
   }
   const availableOrders = (data?.orders || []).filter(
     (o) =>
+      o.stop_state !== 'Stopped' &&
       data?.can_read_plan &&
       (data.can_create_plan || o.plans.length === 1) &&
       (!o.episode || (o.episode === selected && !o.plans.length)),
@@ -337,7 +339,11 @@ function CourseView({
                   rows={data.orders.filter((o) => o.episode === selected)}
                   fields={[
                     { title: '治疗项目', value: (o) => o.therapy },
-                    { title: '医嘱', value: (o) => o.name },
+                    {
+                      title: '医嘱',
+                      value: (o) =>
+                        [o.name, stopNotice(o)].filter(Boolean).join(' · '),
+                    },
                     { title: '次数', value: (o) => o.sessions },
                     {
                       title: '治疗计划',
@@ -426,7 +432,11 @@ function CourseView({
                       <Alert
                         type="info"
                         showIcon
-                        title="本次就诊暂无待关联的已确认康复医嘱。"
+                        title={
+                          data.orders.some((o) => o.stop_state === 'Stopped')
+                            ? '暂无待关联的可用医嘱。已停止的医嘱不能制定新计划。'
+                            : '本次就诊暂无待关联的已确认康复医嘱。'
+                        }
                       />
                     )}
                     <Form.Item
@@ -439,7 +449,7 @@ function CourseView({
                         placeholder="按医嘱号或项目查找"
                         options={availableOrders.map((o) => ({
                           value: o.name,
-                          label: `${o.therapy} · ${o.sessions} 次 · ${o.starts_on} 至 ${o.ends_on} · ${o.name}`,
+                          label: `${o.therapy} · ${o.sessions} 次 · ${o.starts_on} 至 ${o.ends_on} · ${o.name}${o.stop_state ? ` · ${stopNotice(o)}` : ''}`,
                         }))}
                       />
                     </Form.Item>

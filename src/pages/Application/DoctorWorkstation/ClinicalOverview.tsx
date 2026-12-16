@@ -299,7 +299,10 @@ export default function ClinicalOverview({
   const [goals, setGoals] = useState<GoalState>();
   const { row, values } = context.visit;
   const orders = treatments.filter(
-    (r) => r.kind === 'Treatment' && r.status === 'Authorized',
+    (r) =>
+      r.kind === 'Treatment' &&
+      r.status === 'Authorized' &&
+      r.stop_state !== 'Stopped',
   );
   const notices = orders.filter((r) => r.summary?.risk_notice);
   const events: {

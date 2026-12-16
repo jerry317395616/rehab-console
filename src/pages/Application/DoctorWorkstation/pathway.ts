@@ -100,7 +100,12 @@ export type Pathway = Bound & {
       followup?: string;
     }[];
   } | null;
-  orders: { name: string; plans: string[]; episode?: string }[];
+  orders: {
+    name: string;
+    plans: string[];
+    episode?: string;
+    stop_state?: 'Stopped' | 'Scheduled';
+  }[];
   plan_rights?: string[];
 };
 export type Trace = Bound & {

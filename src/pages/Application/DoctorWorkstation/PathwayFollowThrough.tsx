@@ -125,7 +125,9 @@ export function Tracking({
 }) {
   const [name, choose] = useState(
     () =>
-      orders.find((o) => o.status === 'Authorized')?.name || orders[0]?.name,
+      orders.find(
+        (o) => o.status === 'Authorized' && o.stop_state !== 'Stopped',
+      )?.name || orders[0]?.name,
   );
   const row = orders.find((r) => r.name === name);
   const { data } = actions;
@@ -154,6 +156,7 @@ export function Tracking({
             医嘱详情
           </Button>
         </div>
+        {row.stop_at && <span>停止生效时间（医院时间）　{row.stop_at}</span>}
         <ExecutionProgress row={row} />
         <div className={styles.heading}>
           <span>执行计划　{actual?.plans?.join('、') || '未见可读计划'}</span>
@@ -162,7 +165,7 @@ export function Tracking({
         {actual?.episode && actual.episode !== data.focus && (
           <div>该医嘱关联其他疗程，请切换疗程核对。</div>
         )}
-        {rights?.length ? (
+        {rights?.length && row.stop_state !== 'Stopped' ? (
           <Alert
             type="info"
             title={`生成执行计划还需 Therapy Plan 的${rights.join('、')}权限，请联系医院管理员。`}
@@ -184,7 +187,9 @@ export function Closure({ actions }: { actions: P.Actions }) {
         action={<Button onClick={() => jump('course')}>查看疗程</Button>}
       />
     );
-  const unlinked = data.orders.filter((o) => !o.episode);
+  const unlinked = data.orders.filter(
+    (o) => !o.episode && o.stop_state !== 'Stopped',
+  );
   const waiting = data.reports?.filter((r) => r.status !== 'Completed');
   const closed = course.status === 'Closed';
   const final = !!submitted?.some((r) => r.stage === 'Final');
@@ -319,11 +324,17 @@ export function Completion({
         type="info"
         showIcon
         title="住院随访交接"
-        description="核对疗程和出院记录后，进入随访安排。"
+        description={
+          visit.status === 'Discharged'
+            ? '请核对出院记录、随访模板和负责人。'
+            : '当前住院记录尚未确认出院。完成原生出院登记并填写出院时间后，可建立随访草稿。'
+        }
         action={
-          <Button onClick={() => jump(course ? 'handoff' : 'course')}>
-            {course ? '进入随访交接' : '查看疗程'}
-          </Button>
+          visit.status === 'Discharged' && (
+            <Button onClick={() => jump(course ? 'handoff' : 'course')}>
+              {course ? '进入随访交接' : '查看疗程'}
+            </Button>
+          )
         }
       />
     );
