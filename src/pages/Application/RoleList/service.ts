@@ -45,6 +45,8 @@ export type RoleValues = {
   two_factor_auth: boolean;
 };
 export type RoleOptions = {
+  job_workspace?: boolean;
+  jobs_only?: boolean;
   can_configure_permissions: boolean;
   can_create: boolean;
   can_edit: boolean;

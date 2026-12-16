@@ -1,4 +1,5 @@
 import { request } from '@umijs/max';
+import type { Template } from '../RoleList/workspace';
 
 export type PermissionRule = {
   permlevel: number;
@@ -17,6 +18,7 @@ export type PermissionObject = {
   rules: PermissionRule[];
 };
 export type PermissionCatalog = {
+  template?: Template;
   role: string;
   label: string;
   editable_role: boolean;

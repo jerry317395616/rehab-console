@@ -25,7 +25,10 @@ import {
 } from 'antd';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { statusOf } from '@/services/rehab/auth';
+import { JobHistory } from '../RoleList/Members';
+import type { Feature, RecordRow } from '../RoleList/workspace';
 import { creationError } from '../UserList/creationErrors';
+import BusinessView, { supplement } from './BusinessView';
 import styles from './Permissions.module.css';
 import RuleEditor from './RuleEditor';
 import {
@@ -59,6 +62,8 @@ export default function RolePermissions({
   onClose: () => void;
 }) {
   const { message, modal } = App.useApp();
+  const [advanced, showAdvanced] = useState(false);
+  const [log, showLog] = useState(false);
   const [catalog, setCatalog] = useState<PermissionCatalog>();
   const [failure, setFailure] = useState<string>();
   const [denied, setDenied] = useState(false);
@@ -272,6 +277,48 @@ export default function RolePermissions({
       if (alive.current) setOpening(undefined);
     }
   }
+  async function prepare(features: Feature[], record?: RecordRow) {
+    if (working.current) return;
+    working.current = true;
+    setBusy(true);
+    showLog(false);
+    setFailure(undefined);
+    try {
+      const targets = record?.changes || features;
+      const pending: Draft[] = [];
+      for (const target of targets) {
+        const key = target.doctype;
+        if (drafts[key])
+          throw new Error('该对象已有待保存变更，请先保存或撤销。');
+        const ctx = await loadContext(key);
+        if (!ctx.can_edit) throw new Error('没有配置该业务对象的权限。');
+        if ('before' in target) {
+          if (!equalRules(ctx.rules, target.after))
+            throw new Error(
+              '该对象在此记录后已有变更，无法直接恢复，请手动核对。',
+            );
+          pending.push({ context: ctx, rules: target.before });
+        } else pending.push({ context: ctx, rules: supplement(ctx, target) });
+      }
+      if (alive.current) {
+        for (const item of pending) stage(item.context, item.rules);
+        if (record) {
+          showAdvanced(true);
+          selectScope('all');
+          setKeyword('');
+          setView('changed');
+        }
+        void message.info('请预览并确认本次变更后再保存');
+      }
+    } catch (error) {
+      if (error instanceof Error && error.message.startsWith('该对象'))
+        setFailure(error.message);
+      else report(error);
+    } finally {
+      working.current = false;
+      if (alive.current) setBusy(false);
+    }
+  }
   async function review() {
     if (working.current) return;
     working.current = true;
@@ -455,12 +502,37 @@ export default function RolePermissions({
           </div>
         </div>
       </ProCard>
-      <Alert
-        type="info"
-        showIcon
-        title="表格设置基础操作，字段级别及创建者限制在「高级设置」中配置。"
-        description="用户的实际权限由其全部角色、用户权限和业务规则共同决定。"
-      />
+      {catalog.template && (
+        <div className={styles.head}>
+          <Segmented
+            options={['业务功能', '高级权限']}
+            value={advanced ? '高级权限' : '业务功能'}
+            onChange={(v) => showAdvanced(v === '高级权限')}
+          />
+          <Button
+            disabled={busy || Boolean(opening)}
+            onClick={() => showLog(true)}
+          >
+            变更记录
+          </Button>
+        </div>
+      )}
+      {log && (
+        <JobHistory
+          role={role}
+          title={catalog.label}
+          onClose={() => showLog(false)}
+          restore={catalog.editable_role ? (r) => prepare([], r) : undefined}
+        />
+      )}
+      {(!catalog.template || advanced) && (
+        <Alert
+          type="info"
+          showIcon
+          title="表格设置基础操作，字段级别及创建者限制在「高级设置」中配置。"
+          description="用户的实际权限由其全部角色、用户权限和业务规则共同决定。"
+        />
+      )}
       {!catalog.editable_role && (
         <Alert
           type="warning"
@@ -482,83 +554,94 @@ export default function RolePermissions({
           description="待保存内容已保留。若提示权限已变化，请重新加载后配置。"
         />
       )}
-      <div className={styles.frame}>
-        <ProCard className={styles.scope} title="应用与模块">
-          <Tree
-            blockNode
-            defaultExpandAll
-            treeData={treeData}
-            selectedKeys={[selection]}
-            onSelect={(keys) => selectScope(String(keys[0] || 'all'))}
-          />
-        </ProCard>
-        <ProCard className={styles.rules}>
-          <div className={styles.tools}>
-            <Select
-              aria-label="应用与模块"
-              className={styles.mobileScope}
-              value={selection}
-              onChange={selectScope}
-              options={treeData.flatMap((node) => [
-                { value: node.key, label: node.title },
-                ...('children' in node
-                  ? (node.children || []).map((child) => ({
-                      value: child.key,
-                      label: `${node.title} / ${child.title}`,
-                    }))
-                  : []),
-              ])}
+      {catalog.template && !advanced ? (
+        <BusinessView
+          info={catalog.template}
+          objects={catalog.objects}
+          drafts={drafts}
+          disabled={busy || !!opening}
+          open={openEditor}
+          repair={prepare}
+        />
+      ) : (
+        <div className={styles.frame}>
+          <ProCard className={styles.scope} title="应用与模块">
+            <Tree
+              blockNode
+              defaultExpandAll
+              treeData={treeData}
+              selectedKeys={[selection]}
+              onSelect={(keys) => selectScope(String(keys[0] || 'all'))}
             />
-            <Input
-              className={styles.keyword}
-              value={keyword}
-              allowClear
-              aria-label="搜索业务对象"
-              placeholder="搜索中文名称或 DocType"
-              maxLength={120}
-              onChange={(e) => {
-                setKeyword(e.target.value);
-                setPageNumber(1);
+          </ProCard>
+          <ProCard className={styles.rules}>
+            <div className={styles.tools}>
+              <Select
+                aria-label="应用与模块"
+                className={styles.mobileScope}
+                value={selection}
+                onChange={selectScope}
+                options={treeData.flatMap((node) => [
+                  { value: node.key, label: node.title },
+                  ...('children' in node
+                    ? (node.children || []).map((child) => ({
+                        value: child.key,
+                        label: `${node.title} / ${child.title}`,
+                      }))
+                    : []),
+                ])}
+              />
+              <Input
+                className={styles.keyword}
+                value={keyword}
+                allowClear
+                aria-label="搜索业务对象"
+                placeholder="搜索中文名称或 DocType"
+                maxLength={120}
+                onChange={(e) => {
+                  setKeyword(e.target.value);
+                  setPageNumber(1);
+                }}
+              />
+              <Segmented<'all' | 'changed'>
+                aria-label="变更筛选"
+                value={view}
+                options={[
+                  { value: 'all', label: '全部对象' },
+                  { value: 'changed', label: `待保存（${changed}）` },
+                ]}
+                onChange={(value) => {
+                  setView(value);
+                  setPageNumber(1);
+                }}
+              />
+            </div>
+            <ProTable<PermissionObject>
+              className={styles.matrix}
+              ghost
+              rowKey="doctype"
+              columns={columns}
+              loading={loading}
+              dataSource={visibleObjects}
+              headerTitle={`业务对象（${visibleObjects.length}）`}
+              size="middle"
+              options={
+                wide ? { reload: false, density: true, setting: true } : false
+              }
+              search={false}
+              scroll={{ x: 860 }}
+              pagination={{
+                current: pageNumber,
+                defaultPageSize: 20,
+                showSizeChanger: Boolean(wide),
+                simple: !wide,
+                pageSizeOptions: [10, 20, 50, 100],
+                onChange: (next) => setPageNumber(next),
               }}
             />
-            <Segmented<'all' | 'changed'>
-              aria-label="变更筛选"
-              value={view}
-              options={[
-                { value: 'all', label: '全部对象' },
-                { value: 'changed', label: `待保存（${changed}）` },
-              ]}
-              onChange={(value) => {
-                setView(value);
-                setPageNumber(1);
-              }}
-            />
-          </div>
-          <ProTable<PermissionObject>
-            className={styles.matrix}
-            ghost
-            rowKey="doctype"
-            columns={columns}
-            loading={loading}
-            dataSource={visibleObjects}
-            headerTitle={`业务对象（${visibleObjects.length}）`}
-            size="middle"
-            options={
-              wide ? { reload: false, density: true, setting: true } : false
-            }
-            search={false}
-            scroll={{ x: 860 }}
-            pagination={{
-              current: pageNumber,
-              defaultPageSize: 20,
-              showSizeChanger: Boolean(wide),
-              simple: !wide,
-              pageSizeOptions: [10, 20, 50, 100],
-              onChange: (next) => setPageNumber(next),
-            }}
-          />
-        </ProCard>
-      </div>
+          </ProCard>
+        </div>
+      )}
       {editor && (
         <RuleEditor
           key={editor.context.doctype}

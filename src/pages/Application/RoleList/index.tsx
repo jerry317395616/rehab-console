@@ -20,6 +20,7 @@ import {
 import { useEffect, useState } from 'react';
 import { statusOf } from '@/services/rehab/auth';
 import RolePermissions from '../RolePermissions';
+import JobBoard from './JobBoard';
 import RoleActionModal, { type RoleAction } from './RoleActionModal';
 import RoleCard from './RoleCard';
 import RoleDetailsDrawer from './RoleDetailsDrawer';
@@ -80,6 +81,7 @@ export default function RoleList() {
       search: params.size ? `?${params}` : '',
     });
   }
+  const [native, setNative] = useState(false);
   const [filters, setFilters] = useState(initialFilters);
   const [search, setSearch] = useState('');
   const [role, setRole] = useState<string>();
@@ -115,7 +117,7 @@ export default function RoleList() {
   }, [search, filters.keyword]);
   useEffect(() => {
     let active = true;
-    setOptions(undefined);
+
     setOptionsFailed(false);
     getRoleOptions()
       .then((value) => {
@@ -129,7 +131,12 @@ export default function RoleList() {
     };
   }, [version]);
   useEffect(() => {
-    if (permissionRole) return;
+    if (
+      permissionRole ||
+      (!options && !optionsFailed) ||
+      (options?.job_workspace && (!native || options.jobs_only))
+    )
+      return;
     let active = true;
     const order = sorts.find((item) => item.value === filters.sort) ?? sorts[0];
     setLoading(true);
@@ -159,7 +166,7 @@ export default function RoleList() {
     return () => {
       active = false;
     };
-  }, [filters, version, permissionRole]);
+  }, [filters, version, permissionRole, options, optionsFailed, native]);
 
   if (permissionRole)
     return (
@@ -167,6 +174,14 @@ export default function RoleList() {
         key={permissionRole}
         role={permissionRole}
         onClose={() => showPermissions()}
+      />
+    );
+  if (options?.job_workspace && (!native || options.jobs_only))
+    return (
+      <JobBoard
+        key={version}
+        showPermissions={showPermissions}
+        onNative={options.jobs_only ? undefined : () => setNative(true)}
       />
     );
   if (failure)
@@ -196,6 +211,9 @@ export default function RoleList() {
             )}
           </div>
           <div className={styles.tools}>
+            {options?.job_workspace && (
+              <Button onClick={() => setNative(false)}>返回康复岗位</Button>
+            )}
             <Button
               icon={<ReloadOutlined />}
               aria-label="刷新角色目录"
