@@ -51,6 +51,13 @@ export type Workspace = Bound & {
 };
 export type Version = Pick<Header, 'revision' | 'status' | 'creation'>;
 export type Detail = Header & {
+  can_review?: boolean;
+  review?: {
+    decision: string;
+    comment: string;
+    creation: string;
+    reviewer: string;
+  } | null;
   client_id?: string;
   title: string;
   html: string;
@@ -115,3 +122,18 @@ export const older = (bound: Bound, offset: number) =>
     ...bound,
     offset,
   });
+export function review(
+  bound: Bound,
+  row: Detail,
+  decision: string,
+  comment: string,
+) {
+  return post<{ saved: boolean }>(api, 'review', {
+    ...bound,
+    note_key: row.note_key,
+    revision: row.revision,
+    decision,
+    comment: comment.trim(),
+    confirm: true,
+  });
+}

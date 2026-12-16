@@ -25,6 +25,7 @@ import {
 } from 'antd';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { statusOf } from '@/services/rehab/auth';
+import { Templates } from '../RoleList/Governance';
 import { JobHistory } from '../RoleList/Members';
 import type { Feature, RecordRow } from '../RoleList/workspace';
 import { creationError } from '../UserList/creationErrors';
@@ -63,6 +64,7 @@ export default function RolePermissions({
 }) {
   const { message, modal } = App.useApp();
   const [advanced, showAdvanced] = useState(false);
+  const [templateOpen, showTemplates] = useState(false);
   const [log, showLog] = useState(false);
   const [catalog, setCatalog] = useState<PermissionCatalog>();
   const [failure, setFailure] = useState<string>();
@@ -509,13 +511,44 @@ export default function RolePermissions({
             value={advanced ? '高级权限' : '业务功能'}
             onChange={(v) => showAdvanced(v === '高级权限')}
           />
-          <Button
-            disabled={busy || Boolean(opening)}
-            onClick={() => showLog(true)}
-          >
-            变更记录
-          </Button>
+          <Space wrap>
+            <Button
+              disabled={busy || !!opening || !!changed}
+              onClick={() => showTemplates(true)}
+            >
+              模板与差异
+            </Button>
+            <Button
+              disabled={busy || Boolean(opening)}
+              onClick={() => showLog(true)}
+            >
+              变更记录
+            </Button>
+          </Space>
         </div>
+      )}
+      {templateOpen && (
+        <Templates
+          role={role}
+          title={catalog.label}
+          close={() => showTemplates(false)}
+          stage={
+            catalog.editable_role
+              ? (changes) => {
+                  showTemplates(false);
+                  void prepare([], {
+                    changes,
+                    name: '',
+                    owner: '',
+                    reason: '',
+                    job: role,
+                    creation: '',
+                    event: '岗位模板',
+                  });
+                }
+              : undefined
+          }
+        />
       )}
       {log && (
         <JobHistory

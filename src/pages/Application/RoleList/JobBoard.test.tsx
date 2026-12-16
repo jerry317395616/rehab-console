@@ -4,6 +4,7 @@ import { page } from 'vitest/browser';
 import { render } from 'vitest-browser-react';
 import { gaps, supplement } from '../RolePermissions/BusinessView';
 import type { PermissionContext } from '../RolePermissions/service';
+import { Templates } from './Governance';
 import JobBoard from './JobBoard';
 
 const request = vi.hoisted(() => vi.fn());
@@ -124,4 +125,94 @@ it('岗位基准只补缺失项，保留额外规则，不能扩大仅创建者�
   expect(gaps(ctx.rules, feature)).toEqual(['create']);
   ctx.rules[0].if_owner = 1;
   expect(() => supplement(ctx, feature)).toThrow(/创建者/);
+});
+it('数据范围单独预览并带上版本和确认令牌，切换页面不会自动扩大授权', async () => {
+  const writes: string[] = [];
+  const before = { mode: '沿用原授权', company: '', departments: [] };
+  const after = { ...before, mode: '本部门' };
+  request.mockImplementation(
+    async (
+      path: string,
+      options: { method: string; data: { data: Record<string, unknown> } },
+    ) => {
+      if (path.endsWith('.overview'))
+        return { message: { jobs: [job], people: 1, can_permissions: true } };
+      if (path.endsWith('role_policy.scope'))
+        return {
+          message: {
+            rule: before,
+            can_edit: true,
+            version: 'v1',
+            modes: [before.mode, after.mode],
+            companies: [],
+            departments: [],
+            summary: '本部门',
+          },
+        };
+      if (options.method === 'POST') {
+        writes.push(path);
+        expect(options.data.data.rule).toEqual(after);
+        expect(options.data.data.version).toBe('v1');
+        if (path.endsWith('.preview'))
+          return {
+            message: {
+              before,
+              after,
+              visible_profiles: 0,
+              visible_users: 1,
+              token: 't1',
+            },
+          };
+        expect(options.data.data.token).toBe('t1');
+      }
+      return { message: { saved: true } };
+    },
+  );
+  await render(
+    <App>
+      <JobBoard showPermissions={vi.fn()} />
+    </App>,
+  );
+  await page.getByText('数据权限', { exact: true }).click();
+  await page.getByText('查看范围').click();
+  await page.getByRole('radio', { name: /本部门 本人有效医疗科室/ }).click();
+  await page.getByText('核对变更').click();
+  await page.getByRole('textbox', { name: '变更依据' }).fill('科室核验');
+  await page.getByText('预览影响', { exact: true }).click();
+  await expect
+    .element(page.getByText('确认保存', { exact: true }))
+    .toBeVisible();
+  expect(writes).toEqual(['/api/method/rehab.role_policy.preview']);
+  await page.getByText('确认保存', { exact: true }).click();
+  await vi.waitFor(() =>
+    expect(writes[1]).toBe('/api/method/rehab.role_policy.save'),
+  );
+});
+it('模板差异只提交手动选择的单据到暂存区，不直接保存', async () => {
+  const diff = {
+    doctype: 'Rehab Order',
+    label: '康复医嘱',
+    before: [{ permlevel: 0, if_owner: 0, rights: { read: 1 } }],
+    after: [],
+    editable: true,
+  };
+  const stage = vi.fn();
+  request.mockImplementation(async (path: string) => ({
+    message: path.endsWith('compare')
+      ? { changes: [diff] }
+      : { data: [], version: '', can_edit: true, builtin: '1' },
+  }));
+  await render(
+    <App>
+      <Templates
+        role={job.name}
+        title={job.label}
+        close={() => {}}
+        stage={stage}
+      />
+    </App>,
+  );
+  await page.getByText('选择当前筛选下可编辑的全部对象').click();
+  await page.getByText('按所选模板加入待保存').click();
+  expect(stage).toHaveBeenCalledWith([diff]);
 });

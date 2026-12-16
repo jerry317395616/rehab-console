@@ -18,9 +18,11 @@ import {
   Modal,
   Pagination,
   Segmented,
+  Select,
   Skeleton,
   Space,
   Tag,
+  Tooltip,
 } from 'antd';
 import dayjs from 'dayjs';
 import { useRef, useState } from 'react';
@@ -64,13 +66,18 @@ export function JobHistory({
   onClose,
   title,
   restore,
+  overview,
+  onChanged,
 }: {
   role?: string;
   user?: string;
   onClose: () => void;
   title: string;
   restore?: (r: RecordRow) => void;
+  overview?: Overview;
+  onChanged?: () => void;
 }) {
+  const [operation, undo] = useState<{ data: Change; title?: string }>();
   const [current, page] = useState(1);
   const { value, error, retry } = useData<{ data: RecordRow[]; more: boolean }>(
     'history',
@@ -130,6 +137,65 @@ export function JobHistory({
                   将变更前的规则加入待保存
                 </Button>
               )}
+              {r.scope && (
+                <p>
+                  {r.scope.before} → {r.scope.after}
+                </p>
+              )}
+              {r.individual_rule && (
+                <p>
+                  {r.individual_rule.doctype}　
+                  {permissionDelta(
+                    r.individual_rule.before ? [r.individual_rule.before] : [],
+                    r.individual_rule.after ? [r.individual_rule.after] : [],
+                  ).join('，')}
+                </p>
+              )}
+              {r.count != null && (
+                <p>保存了 {r.count} 个可见业务对象的权限配置</p>
+              )}
+              {r.restore && <Tag>按历史记录恢复</Tag>}
+              {r.account &&
+                r.before &&
+                overview?.jobs.some(
+                  (job) => job.name === r.job && job.can_assign,
+                ) && (
+                  <Button
+                    onClick={() =>
+                      undo({
+                        data: {
+                          action: r.event === '添加成员' ? 'remove' : 'add',
+                          users: [r.account as string],
+                          role: r.job,
+                          restore: r.name,
+                        },
+                      })
+                    }
+                  >
+                    恢复这次岗位变更
+                  </Button>
+                )}
+              {r.account && r.special?.key && overview?.can_special && (
+                <Button
+                  onClick={() => {
+                    if (!r.special?.key || !r.account) return;
+                    const previous = r.special.before;
+                    undo({
+                      title: r.special.label,
+                      data: {
+                        action: previous.enabled ? 'grant' : 'revoke',
+                        key: r.special.key,
+                        user: r.account,
+                        restore: r.name,
+                        until: previous.until,
+                        company: previous.company,
+                      },
+                    });
+                  }}
+                >
+                  恢复此前专项授权
+                </Button>
+              )}
               {r.reason && <p>原因　{r.reason}</p>}
             </article>
           ))
@@ -144,6 +210,19 @@ export function JobHistory({
           </Button>
         </div>
       </div>
+      {operation && overview && (
+        <Review
+          change={operation.data}
+          specialLabel={operation.title}
+          jobs={overview.jobs}
+          onClose={() => undo(undefined)}
+          onSaved={() => {
+            undo(undefined);
+            retry();
+            onChanged?.();
+          }}
+        />
+      )}
     </Drawer>
   );
 }
@@ -151,17 +230,29 @@ export function JobHistory({
 function Review({
   change,
   specialLabel,
+  companies,
   jobs,
   onClose,
   onSaved,
 }: {
   change: Change;
   specialLabel?: string;
+  companies?: string[];
   jobs: Job[];
   onClose: () => void;
   onSaved: () => void;
 }) {
-  const [until, date] = useState('');
+  const [until, date] = useState('until' in change ? change.until || '' : '');
+  const [company, selectCompany] = useState(
+    'company' in change ? change.company || '' : '',
+  );
+  const scoped =
+    change.action === 'grant' &&
+    [
+      'Rehab Chart Reviewer',
+      'Rehab Clinical Reviewer',
+      'Rehab Refund Reviewer',
+    ].includes(change.key);
   const [reason, note] = useState('');
   const [preview, set] = useState<Preview>();
   const [error, fail] = useState('');
@@ -182,7 +273,7 @@ function Review({
     const data = {
       ...change,
       reason: reason.trim(),
-      ...(change.action === 'grant' ? { until } : {}),
+      ...(change.action === 'grant' ? { until, company } : {}),
     };
     try {
       if (!preview) set(await call<Preview>('preview', data, true));
@@ -215,7 +306,10 @@ function Review({
       onOk={submit}
       okButtonProps={{
         danger: change.action === 'remove' || change.action === 'revoke',
-        disabled: !reason.trim() || (change.action === 'grant' && !until),
+        disabled:
+          !reason.trim() ||
+          (change.action === 'grant' &&
+            (!until || (change.key === 'Rehab Chart Reviewer' && !company))),
       }}
       okText={preview ? `确认${title}` : '预览变更'}
       cancelButtonProps={{ disabled: busy }}
@@ -262,12 +356,45 @@ function Review({
             {stateText(preview.before)} → {stateText(preview.after)}
           </div>
         )}
+        {change.restore && (
+          <Alert
+            title="将重新检查当前权限和该条历史记录。已过期或长期专项请按现行规则重新授权。"
+            type="info"
+            showIcon
+          />
+        )}
+        {!preview && scoped && (
+          <>
+            <Select
+              aria-label="专项授权机构"
+              disabled={busy || !!change.restore}
+              value={company || undefined}
+              placeholder="指定授权机构"
+              options={[
+                ...(change.action === 'grant' &&
+                change.key === 'Rehab Chart Reviewer'
+                  ? []
+                  : [{ label: '沿用原业务范围', value: '' }]),
+                ...(companies || []).map((n) => ({ label: n, value: n })),
+              ]}
+              onChange={selectCompany}
+            />
+            <div className={s.hint}>
+              {company
+                ? '仅限所选机构，仍需具备该机构的业务权限。'
+                : change.action === 'grant' &&
+                    change.key === 'Rehab Chart Reviewer'
+                  ? '病历审核必须指定机构。'
+                  : '未指定机构时，按已有业务授权范围办理。'}
+            </div>
+          </>
+        )}
         {!preview && change.action === 'grant' && (
           <DatePicker
             aria-label="授权截止日期"
             value={until ? dayjs(until) : null}
             placeholder="授权截止日期（含当天，按站点日期）"
-            disabled={busy}
+            disabled={busy || !!change.restore}
             onChange={(d) => date(d?.format('YYYY-MM-DD') || '')}
           />
         )}
@@ -294,7 +421,7 @@ function Review({
   );
 }
 
-function Check({
+export function Check({
   user,
   overview,
   onClose,
@@ -365,6 +492,29 @@ function Check({
           <div className={s.hint}>
             按有效角色合并检查基础规则。创建者限制、数据范围、记录状态及临床授权仍在办理时校验。
           </div>
+          {!!value.actions?.length && (
+            <div className={s.box}>
+              <h4>办理条件检查</h4>
+              {value.actions.map((r) => (
+                <div
+                  className={`${s.spread} ${s.checkRow}`}
+                  key={r.role + r.title}
+                >
+                  <div>
+                    <b>{r.title}</b>
+                    <div className={s.hint}>
+                      {label(overview.jobs, r.role)} · {r.doctype}
+                    </div>
+                  </div>
+                  {r.notes.length ? (
+                    <span className={s.warning}>{r.notes.join('，')}</span>
+                  ) : (
+                    <Tag color="success">基础条件通过</Tag>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
           {value.checks.map((job) => (
             <div className={s.box} key={job.name}>
               <div className={s.spread}>
@@ -376,9 +526,23 @@ function Check({
                 )}
               </div>
               <p className={s.hint}>{job.scope}</p>
+              {job.limit && <p>附加数据范围　{job.limit}</p>}
               {job.features.map((f) => (
                 <div key={f.doctype} className={`${s.spread} ${s.checkRow}`}>
-                  <span>{f.feature}</span>
+                  <Tooltip
+                    title={
+                      f.sources
+                        ? Object.entries(f.sources).map(([right, roles]) => (
+                            <div key={right}>
+                              {permissionLabels[right]}　
+                              {roles.join('、') || '无可见岗位来源'}
+                            </div>
+                          ))
+                        : undefined
+                    }
+                  >
+                    <span>{f.feature}</span>
+                  </Tooltip>
                   {f.missing == null ? (
                     <Tag>未获检查权限</Tag>
                   ) : f.uncovered?.length ? (
@@ -434,13 +598,22 @@ function Check({
                   <span className={s.hint}>
                     {item.enabled && !item.active ? '当前未生效 · ' : ''}
                     {stateText(item)}
+                    {item.expires_soon && (
+                      <Tag color="warning">14 天内到期</Tag>
+                    )}
                   </span>
                   <Space>
                     {item.can_edit && (
                       <Button
                         type="link"
                         onClick={() =>
-                          set({ action: 'grant', user, key: item.key })
+                          set({
+                            action: 'grant',
+                            user,
+                            key: item.key,
+                            company: item.company,
+                            until: item.until,
+                          })
                         }
                       >
                         {item.enabled ? '调整期限' : '授权'}
@@ -465,10 +638,20 @@ function Check({
         </div>
       )}
       {log && (
-        <JobHistory title="个人" user={user} onClose={() => history(false)} />
+        <JobHistory
+          title="个人"
+          user={user}
+          overview={overview}
+          onChanged={() => {
+            retry();
+            onChanged();
+          }}
+          onClose={() => history(false)}
+        />
       )}
       {change && (
         <Review
+          companies={value?.companies}
           specialLabel={
             value?.special.find((r) => 'key' in change && r.key === change.key)
               ?.label

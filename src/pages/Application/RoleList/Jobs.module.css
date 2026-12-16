@@ -347,3 +347,32 @@
     font-size: 19px;
   }
 }
+.board .tabs {
+  background: #e3edf3;
+  max-width: 100%;
+  overflow: auto;
+}
+.toolbar > div:first-child {
+  min-width: 0;
+  max-width: 100%;
+}
+.board .tabs [class~="ant-segmented-group"] {
+  width: max-content;
+  min-width: 100%;
+}
+.board .tabs [class~="ant-segmented-item-label"] {
+  color: #345169;
+  padding-inline: 13px;
+}
+.board
+  .tabs
+  [class~="ant-segmented-item-selected"]
+  [class~="ant-segmented-item-label"] {
+  color: #076e65;
+  font-weight: 600;
+}
+@container (max-width: 1140px) {
+  .board .tabs [class~="ant-segmented-item-label"] {
+    padding-inline: 9px;
+  }
+}

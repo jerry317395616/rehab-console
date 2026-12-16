@@ -14,6 +14,8 @@ import {
   Button,
   Empty,
   Input,
+  Modal,
+  Radio,
   Select,
   Space,
   Spin,
@@ -588,7 +590,35 @@ function Chart({
           )}
         </div>
         {selected ? (
-          <ReadOnly html={selected.html} />
+          <>
+            {selected.review ? (
+              <Alert
+                type={
+                  selected.review.decision === '通过' ? 'success' : 'warning'
+                }
+                showIcon
+                title={`审核意见 · ${selected.review.decision}`}
+                description={
+                  <>
+                    {selected.review.comment}
+                    <br />
+                    {selected.review.reviewer} ·{' '}
+                    {selected.review.creation.slice(0, 16)}
+                  </>
+                }
+              />
+            ) : (
+              selected.can_review && (
+                <ChartReview
+                  key={selected.note_key + selected.revision}
+                  bound={bound}
+                  row={selected}
+                  refresh={() => open(selected.note_key, selected.revision)}
+                />
+              )
+            )}
+            <ReadOnly html={selected.html} />
+          </>
         ) : editable ? (
           <WriterFrame
             key={epoch}
@@ -924,6 +954,88 @@ function Sources({
           );
         })
       )}
+    </>
+  );
+}
+function ChartReview({
+  bound,
+  row,
+  refresh,
+}: {
+  bound: S.Bound;
+  row: S.Detail;
+  refresh: () => void;
+}) {
+  const [visible, show] = useState(false);
+  const [decision, choose] = useState('');
+  const [comment, write] = useState('');
+  const [error, fail] = useState('');
+  const [busy, working] = useState(false);
+  const { message } = App.useApp();
+  async function submit() {
+    if (!comment.trim() || !decision || busy) return;
+    working(true);
+    fail('');
+    try {
+      await S.review(bound, row, decision, comment);
+      show(false);
+      void message.success('审核意见已保存');
+      refresh();
+    } catch (error) {
+      fail(errorMessage(error));
+    } finally {
+      working(false);
+    }
+  }
+  return (
+    <>
+      <div>
+        <Button type="primary" ghost onClick={() => show(true)}>
+          审核此版病历
+        </Button>
+      </div>
+      <Modal
+        open={visible}
+        title="病历审核"
+        onCancel={() => show(false)}
+        onOk={submit}
+        okText="确认提交审核意见"
+        okButtonProps={{ disabled: !decision || !comment.trim() }}
+        cancelButtonProps={{ disabled: busy }}
+        keyboard={!busy}
+        confirmLoading={busy}
+        closable={!busy}
+        mask={{ closable: false }}
+      >
+        <Space orientation="vertical" style={{ width: '100%' }} size="middle">
+          <Alert
+            type="info"
+            showIcon
+            title={`${row.identity.patient_name} · ${row.title} · V${row.revision}`}
+            description={`${row.identity.company} · ${row.encounter_key} · ${row.author}`}
+          />
+          <Radio.Group
+            options={['通过', '需补充']}
+            disabled={busy}
+            value={decision}
+            onChange={(e) => choose(e.target.value)}
+          />
+          <Input.TextArea
+            aria-label="审核意见"
+            placeholder="填写本版本审核意见"
+            value={comment}
+            onChange={(e) => write(e.target.value)}
+            disabled={busy}
+            maxLength={500}
+            showCount
+            rows={4}
+          />
+          <Typography.Text type="secondary">
+            意见将与该版本永久关联，提交后不能修改。病历原文、完成状态和医嘱保持不变。
+          </Typography.Text>
+          {error && <Alert type="error" showIcon title={error} />}
+        </Space>
+      </Modal>
     </>
   );
 }

@@ -10,10 +10,12 @@ export type Feature = {
   missing?: string[] | null;
   owner?: string[];
   uncovered?: string[];
+  sources?: Record<string, string[]>;
 };
 export type Template = {
   description: string;
   scope: string;
+  limit?: string;
   features: Feature[];
   version: string;
   external: string;
@@ -24,6 +26,7 @@ export type Job = Template & {
   disabled: boolean;
   editable: boolean;
   can_assign: boolean;
+  data_limit?: string;
   members: number | null;
   names: string[];
 };
@@ -46,23 +49,42 @@ export type Person = {
   user_enabled?: number | null;
   jobs: string[];
 };
-export type SpecialState = { enabled: boolean; until: string };
+export type SpecialState = {
+  enabled: boolean;
+  until: string;
+  company?: string;
+};
 export type Special = SpecialState & {
   key: string;
   label: string;
   active: boolean;
+  expires_soon?: boolean;
   can_edit: boolean;
 };
 export type Diagnosis = {
   person: Person;
   issues: string[];
+  companies?: string[];
+  actions?: { role: string; title: string; doctype: string; notes: string[] }[];
   checks: Job[];
   special: Special[];
   scopes: { kind: string; value: string; applies?: string }[];
 };
 export type Change =
-  | { action: 'add' | 'remove'; role: string; users: string[] }
-  | { action: 'grant' | 'revoke'; user: string; key: string; until?: string };
+  | {
+      action: 'add' | 'remove';
+      role: string;
+      users: string[];
+      restore?: string;
+    }
+  | {
+      action: 'grant' | 'revoke';
+      user: string;
+      key: string;
+      until?: string;
+      company?: string;
+      restore?: string;
+    };
 export type Preview = {
   token: string;
   changes?: {
@@ -86,7 +108,20 @@ export type RecordRow = {
   reason: string;
   before?: string[];
   after?: string[];
-  special?: { label: string; before: SpecialState; after: SpecialState };
+  scope?: { before: string; after: string };
+  count?: number;
+  individual_rule?: {
+    doctype: string;
+    before?: PermissionPreview['changes'][number]['before'][number];
+    after?: PermissionPreview['changes'][number]['before'][number];
+  };
+  restore?: string;
+  special?: {
+    key?: string;
+    label: string;
+    before: SpecialState;
+    after: SpecialState;
+  };
   settings?: {
     before: Record<string, unknown>;
     after: Record<string, unknown>;
@@ -100,7 +135,7 @@ export const issue = (error: unknown) =>
 export const stateText = (value: SpecialState) =>
   value.enabled
     ? value.until
-      ? `授权至 ${value.until}`
+      ? `${value.company ? `${value.company} · ` : ''}授权至 ${value.until}`
       : '长期授权'
     : '未启用';
 export async function call<T>(
@@ -109,7 +144,7 @@ export async function call<T>(
   post = false,
 ) {
   const result = await request<{ message: T }>(
-    `/api/method/rehab.role_workspace.${method}`,
+    `/api/method/rehab.${method.startsWith('policy.') ? `role_policy.${method.slice(7)}` : `role_workspace.${method}`}`,
     {
       ...(post
         ? { method: 'POST', data: { data } }
