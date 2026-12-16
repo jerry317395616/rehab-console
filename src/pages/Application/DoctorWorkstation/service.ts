@@ -129,6 +129,8 @@ export type OrderRow = import('./stopStatus').StopInfo & {
 };
 export type PatientSource = { kind: VisitKind; today: boolean };
 export type Options = {
+  followup?: boolean;
+  followup_inbox?: boolean;
   patient_sources: PatientSource[];
   doctor: Choice[];
   can_open: boolean;

@@ -451,6 +451,13 @@
   }
 }
 @container (max-width: 590px) {
+  .heading {
+    flex-wrap: wrap;
+  }
+  .heading > button {
+    padding-inline: 4px;
+    font-size: 13px;
+  }
   .heading > button [class~="anticon"] {
     display: none;
   }

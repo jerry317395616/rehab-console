@@ -21,16 +21,18 @@ import {
   Tabs,
   Tag,
 } from 'antd';
-import { useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { errorMessage } from '../ChargeCatalog/feedback';
 import { confirmProps, popProps } from '../DoctorWorkstation/ClinicalSurface';
 import ui from '../DoctorWorkstation/ClinicalSurface.module.css';
+import type { Target } from '../Followup/service';
 import { ClinicalRows } from '../PatientIntake/ClinicalRows';
 import { ClinicalSection } from '../PatientIntake/ClinicalSection';
 import styles from '../PatientIntake/clinical.module.css';
 import { compareAssessments } from './comparisons';
 import * as S from './service';
 
+const Followup = lazy(() => import('../Followup'));
 export type OutcomeProps = {
   visitStatus?: string | null;
   initialSection?: 'chart' | 'close' | 'compare' | 'summary' | 'handoff';
@@ -237,6 +239,7 @@ function Work({
     assignee: '',
     contact_basis: '',
   });
+  const [center, openCenter] = useState<Target | 'templates'>();
   const [followReceipt, setFollowReceipt] = useState('');
   const [followError, setFollowError] = useState('');
   const [documentState, setDocumentState] = useState<S.DocumentState>();
@@ -1001,13 +1004,34 @@ function Work({
               <Spin />
             ) : (
               <>
+                {center && (
+                  <Suspense fallback={<Spin />}>
+                    <Followup
+                      initial={center}
+                      close={() => {
+                        openCenter(undefined);
+                        setFollow(undefined);
+                        reload((v) => v + 1);
+                      }}
+                    />
+                  </Suspense>
+                )}
                 {followReceipt && (
                   <Alert title={followReceipt} type="success" />
                 )}
                 {follow.plans.length ? (
                   follow.plans.map((p) => (
                     <p key={p.name}>
-                      {p.title} · {p.name} · {states[p.status] || p.status}
+                      {p.title} · {p.name} · {states[p.status] || p.status}{' '}
+                      <Button
+                        type="link"
+                        disabled={disabled}
+                        onClick={() =>
+                          openCenter({ kind: 'Plan', name: p.name })
+                        }
+                      >
+                        查看随访计划
+                      </Button>
                     </p>
                   ))
                 ) : !follow.options.templates.length ||
@@ -1020,7 +1044,14 @@ function Work({
                       <>
                         {!follow.options.templates.length && (
                           <div>
-                            本机构没有可用的已发布随访模板，请联系管理员核对模板发布状态和读取权限。
+                            本机构没有可用的已发布随访模板，请核对模板发布状态和读取权限。
+                            <Button
+                              type="link"
+                              disabled={disabled}
+                              onClick={() => openCenter('templates')}
+                            >
+                              管理随访模板
+                            </Button>
                           </div>
                         )}
                         {!follow.options.assignees.length && (

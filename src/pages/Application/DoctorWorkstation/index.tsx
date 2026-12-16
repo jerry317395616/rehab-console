@@ -1,4 +1,5 @@
 import {
+  BellOutlined,
   PlusOutlined,
   ReloadOutlined,
   RetweetOutlined,
@@ -39,6 +40,7 @@ import {
 import dayjs from 'dayjs';
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { errorMessage } from '../ChargeCatalog/feedback';
+import { inbox } from '../Followup/service';
 import { states as visitStates } from '../PatientVisits/service';
 import panel from '../QueueWorkspace.module.css';
 import type { ScoreDetails } from '../ScaleBank/service';
@@ -72,6 +74,7 @@ import layout from './Workstation.module.css';
 
 const PatientCourse = lazy(() => import('../PatientCourse'));
 const PhysicianChart = lazy(() => import('./PhysicianChart'));
+const Followup = lazy(() => import('../Followup'));
 const PatientOutcome = lazy(() => import('../PatientOutcome'));
 const Interruptions = lazy(() => import('./Interruptions'));
 const clinicalTools = {
@@ -241,6 +244,29 @@ export default function DoctorWorkstation({
   const inFlight = useRef(false);
   const operation = useRef<Operation | undefined>(undefined);
   const [options, setOptions] = useState<S.Options>();
+  const [followOpen, setFollowOpen] = useState(false);
+  const [due, setDue] = useState(0);
+  useEffect(() => {
+    if (!options?.followup_inbox || followOpen) return;
+    let live = true;
+    let token = 0;
+    const update = () => {
+      const seq = ++token;
+      inbox('all', 1, 1)
+        .then((r) => {
+          if (live && seq === token) setDue(r.due);
+        })
+        .catch(() => {
+          if (live && seq === token) setDue(0);
+        });
+    };
+    update();
+    window.addEventListener('focus', update);
+    return () => {
+      live = false;
+      window.removeEventListener('focus', update);
+    };
+  }, [options?.followup_inbox, followOpen]);
   const [error, setError] = useState('');
   const [handoffError, setHandoffError] = useState('');
   const [attempt, setAttempt] = useState(0);
@@ -803,6 +829,16 @@ export default function DoctorWorkstation({
     <section className={layout.workspace} aria-label="医生工作站">
       <div className={layout.heading}>
         <h1>医生工作站</h1>
+        {options.followup && (
+          <Button
+            type="text"
+            icon={<BellOutlined aria-hidden />}
+            disabled={locked || contextLoading}
+            onClick={() => setFollowOpen(true)}
+          >
+            出院随访{due > 0 && <Tag color="orange">{due}</Tag>}
+          </Button>
+        )}
         {context && (
           <Button
             type="text"
@@ -823,6 +859,11 @@ export default function DoctorWorkstation({
           {patient ? '切换患者' : '选择患者'}
         </Button>
       </div>
+      {followOpen && (
+        <Suspense fallback={<Spin fullscreen />}>
+          <Followup close={() => setFollowOpen(false)} />
+        </Suspense>
+      )}
       {options.notice && <Alert showIcon type="info" title={options.notice} />}
       {!patientSources.length && (
         <Alert
