@@ -21,14 +21,9 @@ import {
   permissionDelta,
 } from '../RolePermissions/service';
 import s from './Jobs.module.css';
+import type { Limit } from './workspace';
 import { call, issue, type Job, useData } from './workspace';
 
-type Limit = {
-  mode: string;
-  company: string;
-  departments: string[];
-  restricted?: boolean;
-};
 type DataScope = {
   version: string;
   summary: string;
@@ -42,6 +37,7 @@ type Configuration = {
   role: string;
   event: '岗位模板' | '数据权限';
   version: string;
+  restore?: string;
   rule?: Limit;
 };
 type Preview = {
@@ -54,8 +50,10 @@ type Preview = {
   visible_profiles: number;
   restricted: boolean;
 };
-const scopeText = (v: Limit) =>
-  [v.mode, v.company, ...v.departments].filter(Boolean).join(' · ');
+export const scopeText = (v: Limit) =>
+  v.restricted
+    ? '原范围含不可见或已停用科室'
+    : [v.mode, v.company, ...v.departments].filter(Boolean).join(' · ');
 const choices = (values: string[]) =>
   values.map((value) => ({ label: value, value }));
 const explanations: Record<string, string> = {
@@ -70,7 +68,7 @@ const explanations: Record<string, string> = {
   本机构: '仅限本人在职员工或在用医务人员档案对应的唯一机构。',
 };
 
-function Confirm({
+export function Confirm({
   data,
   title,
   close,
@@ -133,10 +131,10 @@ function Confirm({
                   : '保存当前可管理的康复和医疗管理权限'
               }
               showIcon
-              type="info"
+              type={data.rule ? 'warning' : 'info'}
               description={
                 data.rule
-                  ? `可见成员 ${preview.visible_users} 人，角色配置 ${preview.visible_profiles} 个。${preview.restricted ? '另有不可见的关联，请核对影响。' : ''}`
+                  ? `高风险变更，可能扩大或缩小成员可见范围。可见成员 ${preview.visible_users} 人，角色配置 ${preview.visible_profiles} 个。${preview.restricted ? '另有不可见的关联，请核对影响。' : ''}`
                   : `共 ${preview.count} 个业务对象，已配置 ${preview.configured} 个。保存模板不会修改现有授权。`
               }
             />
@@ -220,7 +218,7 @@ export function ScopeEditor({
             showIcon
             type="info"
             title="只在原有授权范围内生效"
-            description="用于康复入口的接诊、住院、医嘱、评估与治疗任务、排班、分派、治疗组、资源及治疗记录。兼任岗位采用已配置限制的交集。独立患者档案和财务单据仍按各自权限控制。"
+            description="兼任岗位取各项限制的交集。康复入口按就诊或任务核对患者档案和病历，按治疗来源核对收费与收款。排班、分派、评估和执行同步受限。仅本人或科室范围无法导出整院数据。"
           />
           {!value.can_edit && (
             <Alert

@@ -376,3 +376,16 @@
     padding-inline: 9px;
   }
 }
+.auditGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 272px), 1fr));
+  gap: 10px;
+}
+.auditGrid > * {
+  min-width: 0;
+  width: 100%;
+}
+.auditChange {
+  overflow-wrap: anywhere;
+  margin-block: 6px;
+}

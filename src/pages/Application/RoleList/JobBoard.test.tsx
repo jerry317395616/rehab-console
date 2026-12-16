@@ -6,6 +6,8 @@ import { gaps, supplement } from '../RolePermissions/BusinessView';
 import type { PermissionContext } from '../RolePermissions/service';
 import { Templates } from './Governance';
 import JobBoard from './JobBoard';
+import { Check } from './Members';
+import type { Overview } from './workspace';
 
 const request = vi.hoisted(() => vi.fn());
 vi.mock('@umijs/max', () => ({ request, history: {} }));
@@ -215,4 +217,140 @@ it('模板差异只提交手动选择的单据到暂存区，不直接保存', a
   await page.getByText('选择当前筛选下可编辑的全部对象').click();
   await page.getByText('按所选模板加入待保存').click();
   expect(stage).toHaveBeenCalledWith([diff]);
+});
+it('全部变更可以按操作人和风险筛选，恢复原范围时绑定原记录，导出需要预览', async () => {
+  const old = {
+    mode: '指定部门',
+    company: '示例医院',
+    departments: ['康复科'],
+  };
+  const current = { ...old, departments: ['综合科'] };
+  const posts: string[] = [];
+  let applied: Record<string, string> = {};
+  request.mockImplementation(
+    async (
+      path: string,
+      options: {
+        params: Record<string, string>;
+        data: { data: Record<string, unknown> };
+      },
+    ) => {
+      if (path.endsWith('.overview'))
+        return { message: { jobs: [job], people: 2 } };
+      if (path.endsWith('.history')) {
+        applied = options.params;
+        return {
+          message: {
+            data: [
+              {
+                name: 'L2',
+                job: job.name,
+                event: '数据权限',
+                reason: '调整科室',
+                owner: 'audit',
+                creation: '2026-12-16',
+                high: true,
+                can_restore: true,
+                limits: { before: old, after: current },
+              },
+            ],
+            can_export: true,
+            more: false,
+          },
+        };
+      }
+      posts.push(path);
+      const data = options.data.data;
+      if (path.endsWith('.export')) {
+        expect(data.filters).toMatchObject({ actor: 'audit', risk: 'high' });
+        expect(data.token).toBeUndefined();
+        return { message: { token: 'e1', count: 1, high: 1 } };
+      }
+      expect(data).toMatchObject({ version: 'L2', restore: 'L2', rule: old });
+      if (path.endsWith('.preview'))
+        return {
+          message: {
+            before: current,
+            after: old,
+            token: 'r1',
+            visible_users: 2,
+            visible_profiles: 0,
+          },
+        };
+      expect(data.token).toBe('r1');
+      return { message: { saved: true } };
+    },
+  );
+  await render(
+    <App>
+      <JobBoard showPermissions={vi.fn()} />
+    </App>,
+  );
+  await page.getByText('变更记录', { exact: true }).click();
+  await page.getByText('查看全部记录').click();
+  await page.getByRole('textbox', { name: '操作人账号' }).fill('audit');
+  await page.getByRole('switch', { name: '仅高风险' }).click();
+  await page.getByRole('button', { name: /查\s*询/ }).click();
+  await vi.waitFor(() =>
+    expect(applied).toMatchObject({ actor: 'audit', risk: 'high' }),
+  );
+  await page.getByText('导出记录', { exact: true }).click();
+  await page.getByRole('textbox', { name: '导出用途' }).fill('核查角色变更');
+  await page.getByText('预览导出', { exact: true }).click();
+  await expect.element(page.getByText(/含 1 条高风险变更/)).toBeVisible();
+  await page.getByRole('button', { name: /取\s*消/ }).click();
+  await page.getByText('恢复此前范围').click();
+  await page.getByRole('textbox', { name: '变更依据' }).fill('撤销科室变更');
+  await page.getByText('预览影响', { exact: true }).click();
+  await page.getByText('确认保存', { exact: true }).click();
+  await vi.waitFor(() =>
+    expect(posts).toEqual([
+      '/api/method/rehab.role_history.export',
+      '/api/method/rehab.role_policy.preview',
+      '/api/method/rehab.role_policy.save',
+    ]),
+  );
+});
+it('按他人任务检查账号只执行查询并展示限制', async () => {
+  request.mockImplementation(
+    async (
+      _: string,
+      options: { params: { relation?: string }; method: string },
+    ) => {
+      expect(options.method).toBe('GET');
+      return {
+        message: {
+          person: { user: 'sample', display_name: '示例医生' },
+          issues: [],
+          scopes: [],
+          special: [],
+          checks: [],
+          scenario: { companies: ['示例医院'], departments: ['康复科'] },
+          actions: [
+            {
+              title: '完成接诊',
+              role: job.name,
+              doctype: 'Patient Encounter',
+              notes:
+                options.params.relation === 'other' ? ['他人接诊受限'] : [],
+            },
+          ],
+        },
+      };
+    },
+  );
+  await render(
+    <App>
+      <Check
+        user="sample"
+        overview={{ jobs: [job] } as unknown as Overview}
+        onChanged={vi.fn()}
+        onClose={vi.fn()}
+        showPermissions={vi.fn()}
+      />
+    </App>,
+  );
+  await page.getByText('他人接诊或任务').click();
+  await page.getByText('检查场景', { exact: true }).click();
+  await expect.element(page.getByText('他人接诊受限')).toBeVisible();
 });

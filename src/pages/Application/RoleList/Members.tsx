@@ -27,6 +27,8 @@ import {
 import dayjs from 'dayjs';
 import { useRef, useState } from 'react';
 import { permissionDelta, permissionLabels } from '../RolePermissions/service';
+import { AuditFilters, type Filters } from './Audit';
+import { Confirm, scopeText } from './Governance';
 import s from './Jobs.module.css';
 import {
   type Change,
@@ -79,16 +81,38 @@ export function JobHistory({
 }) {
   const [operation, undo] = useState<{ data: Change; title?: string }>();
   const [current, page] = useState(1);
-  const { value, error, retry } = useData<{ data: RecordRow[]; more: boolean }>(
-    'history',
-    { role: role || '', user: user || '', current },
-  );
+  const [filters, filter] = useState<Filters>({
+    role: role || '',
+    user: user || '',
+  });
+  const [restoreRow, select] = useState<RecordRow>();
+  const { value, error, retry } = useData<{
+    data: RecordRow[];
+    more: boolean;
+    can_export?: boolean;
+  }>('history', { ...filters, current });
   return (
-    <Drawer open title={`${title} · 变更记录`} onClose={onClose} size={660}>
+    <Drawer open title={`${title} · 变更记录`} onClose={onClose} size={760}>
       <div className={s.stack}>
         <div className={s.hint}>
-          仅展示此功能上线后，当前账号可见的岗位管理操作。
+          仅展示当前账号有权查看的记录。岗位设置、权限或数据范围变更、管理员岗位调整、专项授权及审计导出标记为高风险。
         </div>
+        <AuditFilters
+          role={role}
+          user={user}
+          overview={overview}
+          filters={filters}
+          apply={(next) => {
+            filter(next);
+            page(1);
+            retry();
+          }}
+          canExport={!!value?.can_export && !!value?.data.length}
+          refresh={() => {
+            page(1);
+            retry();
+          }}
+        />
         {error ? (
           <Failed error={error} retry={retry} />
         ) : !value ? (
@@ -100,6 +124,10 @@ export function JobHistory({
             <article key={r.name} className={s.box}>
               <div className={s.spread}>
                 <b>
+                  {r.high && <Tag color="warning">高风险</Tag>}
+                  {!role && r.job && overview
+                    ? `${label(overview.jobs, r.job)} · `
+                    : ''}
                   {r.event} {r.account}
                 </b>
                 <span className={s.hint}>{r.creation.slice(0, 19)}</span>
@@ -137,10 +165,22 @@ export function JobHistory({
                   将变更前的规则加入待保存
                 </Button>
               )}
-              {r.scope && (
-                <p>
-                  {r.scope.before} → {r.scope.after}
-                </p>
+              {r.limits ? (
+                <div className={s.auditChange}>
+                  <p>变更前　{scopeText(r.limits.before)}</p>
+                  <p>变更后　{scopeText(r.limits.after)}</p>
+                  {r.can_restore && (
+                    <Button size="small" onClick={() => select(r)}>
+                      恢复此前范围
+                    </Button>
+                  )}
+                </div>
+              ) : (
+                r.scope && (
+                  <p>
+                    {r.scope.before} → {r.scope.after}
+                  </p>
+                )
               )}
               {r.individual_rule && (
                 <p>
@@ -151,8 +191,14 @@ export function JobHistory({
                   ).join('，')}
                 </p>
               )}
-              {r.count != null && (
-                <p>保存了 {r.count} 个可见业务对象的权限配置</p>
+              {r.digest ? (
+                <div className={s.auditChange}>
+                  已导出 {r.count} 条 · 凭证摘要 {r.digest.slice(0, 16)}
+                </div>
+              ) : (
+                r.count != null && (
+                  <p>保存了 {r.count} 个可见业务对象的权限配置</p>
+                )
               )}
               {r.restore && <Tag>按历史记录恢复</Tag>}
               {r.account &&
@@ -210,6 +256,25 @@ export function JobHistory({
           </Button>
         </div>
       </div>
+      {restoreRow?.limits && (
+        <Confirm
+          title="恢复此前数据范围"
+          data={{
+            role: restoreRow.job,
+            event: '数据权限',
+            version: restoreRow.name,
+            restore: restoreRow.name,
+            rule: restoreRow.limits.before,
+          }}
+          close={() => select(undefined)}
+          saved={() => {
+            select(undefined);
+            page(1);
+            retry();
+            onChanged?.();
+          }}
+        />
+      )}
       {operation && overview && (
         <Review
           change={operation.data}
@@ -329,6 +394,19 @@ function Review({
             {change.user} · {preview?.label || specialLabel || change.key}
           </b>
         )}
+        {preview &&
+          (!('users' in change) || change.role === '康复系统管理员') && (
+            <Alert
+              type="warning"
+              showIcon
+              title="高风险权限变更"
+              description={
+                'users' in change
+                  ? '本次操作会改变人员的康复系统管理权限，请核对账号与审批依据。'
+                  : '请核对专项授权对象、机构范围和有效期，确认已取得相应审批。'
+              }
+            />
+          )}
         {preview?.changes?.map((row) => (
           <div className={s.box} key={row.user}>
             <b>{row.user}</b>
@@ -434,7 +512,11 @@ export function Check({
   showPermissions: (name: string) => void;
   onChanged: () => void;
 }) {
-  const { value, error, retry } = useData<Diagnosis>('diagnose', { user });
+  const [params, changeScenario] = useState<Filters>({});
+  const { value, error, retry } = useData<Diagnosis>('diagnose', {
+    user,
+    ...params,
+  });
   const [change, set] = useState<Change>();
   const [log, history] = useState(false);
   const p = value?.person;
@@ -451,7 +533,10 @@ export function Check({
       }
     >
       {error ? (
-        <Failed error={error} retry={retry} />
+        <Space direction="vertical">
+          <Failed error={error} retry={retry} />
+          <Button onClick={() => changeScenario({})}>重置检查场景</Button>
+        </Space>
       ) : !value || !p ? (
         <Skeleton active />
       ) : (
@@ -495,6 +580,20 @@ export function Check({
           {!!value.actions?.length && (
             <div className={s.box}>
               <h4>办理条件检查</h4>
+              {value.scenario && (
+                <Scenario
+                  key={JSON.stringify(params)}
+                  choices={value.scenario}
+                  params={params}
+                  apply={changeScenario}
+                />
+              )}
+              {value.actions.some((r) => r.notes.length > 0) && (
+                <p className={s.warning}>
+                  {value.actions.filter((r) => r.notes.length).length}{' '}
+                  项需要核对
+                </p>
+              )}
               {value.actions.map((r) => (
                 <div
                   className={`${s.spread} ${s.checkRow}`}
@@ -507,7 +606,21 @@ export function Check({
                     </div>
                   </div>
                   {r.notes.length ? (
-                    <span className={s.warning}>{r.notes.join('，')}</span>
+                    <div>
+                      <div className={s.warning}>{r.notes.join('，')}</div>
+                      {overview.can_permissions &&
+                        r.notes.some(
+                          (n) => n.includes('缺少') && n.includes('权限'),
+                        ) && (
+                          <Button
+                            type="link"
+                            size="small"
+                            onClick={() => showPermissions(r.role)}
+                          >
+                            核对岗位权限
+                          </Button>
+                        )}
+                    </div>
                   ) : (
                     <Tag color="success">基础条件通过</Tag>
                   )}
@@ -910,5 +1023,75 @@ export function MemberDrawer({
         />
       )}
     </Drawer>
+  );
+}
+
+function Scenario({
+  choices,
+  params,
+  apply,
+}: {
+  choices: NonNullable<Diagnosis['scenario']>;
+  params: Filters;
+  apply: (next: Filters) => void;
+}) {
+  const [draft, set] = useState(params);
+  const dirty = JSON.stringify(draft) !== JSON.stringify(params);
+  return (
+    <div className={s.stack}>
+      <div className={s.auditGrid}>
+        <Select
+          showSearch
+          allowClear
+          aria-label="场景机构"
+          placeholder="选择机构"
+          options={choices.companies.map((value) => ({ value, label: value }))}
+          value={draft.company || undefined}
+          onChange={(company) => set({ ...draft, company: company || '' })}
+        />
+        <Select
+          showSearch
+          allowClear
+          aria-label="场景医疗科室"
+          placeholder="选择医疗科室"
+          options={choices.departments.map((value) => ({
+            value,
+            label: value,
+          }))}
+          value={draft.department || undefined}
+          onChange={(department) =>
+            set({ ...draft, department: department || '' })
+          }
+        />
+      </div>
+      <div className={s.spread}>
+        <Segmented
+          value={draft.relation || 'self'}
+          options={[
+            { value: 'self', label: '本人接诊或任务' },
+            { value: 'other', label: '他人接诊或任务' },
+          ]}
+          onChange={(relation) => set({ ...draft, relation })}
+        />
+        <Space>
+          <Button
+            onClick={() => {
+              set({});
+              apply({});
+            }}
+          >
+            重置
+          </Button>
+          <Button type="primary" disabled={!dirty} onClick={() => apply(draft)}>
+            检查场景
+          </Button>
+        </Space>
+      </div>
+      <div className={s.hint}>
+        {dirty
+          ? '下方仍显示上一次检查结果，请点击检查场景。'
+          : '仅核对所选条件，不切换账号，不读取患者记录。未指定的机构和科室不参与检查。'}
+      </div>
+    </div>
   );
 }

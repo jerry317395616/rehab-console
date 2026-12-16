@@ -147,6 +147,7 @@ export default function JobBoard({
       | 'detail'
       | 'edit'
       | 'members'
+      | 'allAudit'
       | 'audit'
       | 'diagnose'
       | 'compare'
@@ -426,6 +427,18 @@ export default function JobBoard({
       ) : (
         <ProCard variant="outlined">
           <div className={s.stack}>
+            {tab === '变更记录' && (
+              <div className={s.spread}>
+                <b>岗位审计</b>
+                <Button
+                  disabled={people == null}
+                  icon={<HistoryOutlined />}
+                  onClick={() => setPanel({ kind: 'allAudit' })}
+                >
+                  查看全部记录
+                </Button>
+              </div>
+            )}
             <div className={s.hint}>
               {
                 (
@@ -437,7 +450,7 @@ export default function JobBoard({
                     数据权限:
                       '按岗位限制可见业务记录。在原有业务授权内，多岗位的附加范围取交集。',
                     变更记录:
-                      '按岗位查看成员、权限、模板和范围变更。个人专项记录在权限检查中查看。',
+                      '按岗位查看变更，或在全部记录中按时间、操作人和账号筛选。导出需要独立授权。',
                   } as Record<string, string>
                 )[tab]
               }
@@ -525,10 +538,10 @@ export default function JobBoard({
         />
       )}
       {panel?.kind === 'compare' && <Compare jobs={jobs} onClose={close} />}
-      {panel?.kind === 'audit' && role && (
+      {(panel?.kind === 'allAudit' || (panel?.kind === 'audit' && role)) && (
         <JobHistory
-          role={role.name}
-          title={role.label}
+          role={role?.name}
+          title={role?.label ?? '全部岗位'}
           overview={value}
           onClose={() => {
             close();

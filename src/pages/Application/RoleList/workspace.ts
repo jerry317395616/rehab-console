@@ -65,6 +65,7 @@ export type Diagnosis = {
   person: Person;
   issues: string[];
   companies?: string[];
+  scenario?: { companies: string[]; departments: string[] };
   actions?: { role: string; title: string; doctype: string; notes: string[] }[];
   checks: Job[];
   special: Special[];
@@ -98,7 +99,17 @@ export type Preview = {
   before?: SpecialState;
   after?: SpecialState;
 };
+export type Limit = {
+  mode: string;
+  company: string;
+  departments: string[];
+  restricted?: boolean;
+};
 export type RecordRow = {
+  limits?: { before: Limit; after: Limit };
+  can_restore?: boolean;
+  high?: boolean;
+  digest?: string;
   name: string;
   job: string;
   owner: string;
@@ -144,7 +155,7 @@ export async function call<T>(
   post = false,
 ) {
   const result = await request<{ message: T }>(
-    `/api/method/rehab.${method.startsWith('policy.') ? `role_policy.${method.slice(7)}` : `role_workspace.${method}`}`,
+    `/api/method/rehab.${method === 'audit.export' ? 'role_history.export' : method.startsWith('policy.') ? `role_policy.${method.slice(7)}` : `role_workspace.${method}`}`,
     {
       ...(post
         ? { method: 'POST', data: { data } }
