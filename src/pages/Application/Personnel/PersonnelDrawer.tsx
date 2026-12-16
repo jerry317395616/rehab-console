@@ -58,12 +58,13 @@ import {
 type Props = {
   open: boolean;
   person?: PersonnelRow;
+  placement?: { company: string; department: string };
   rights: PersonnelRights;
   initialView: View;
   onClose: () => void;
   onSaved: (result: PersonnelResult) => void;
 };
-type Choice = { value: string; label: string };
+type Choice = { value: string; label: string; is_default?: boolean };
 const required = [{ required: true, message: '请填写此项' }];
 const identityNames = { user: '账号', employee: '员工', practitioner: '医务' };
 const recommended: Partial<Record<Kind, string>> = {
@@ -86,7 +87,14 @@ export default function PersonnelDrawer(props: Props) {
   ) : null;
 }
 
-function Editor({ person, rights, initialView, onSaved, onClose }: Props) {
+function Editor({
+  person,
+  placement,
+  rights,
+  initialView,
+  onSaved,
+  onClose,
+}: Props) {
   const [form] = Form.useForm<Values>();
   const { message, modal } = App.useApp();
   const lookupId = useId();
@@ -278,8 +286,11 @@ function Editor({ person, rights, initialView, onSaved, onClose }: Props) {
       .then((options) => {
         if (!active) return;
         setMapped(options);
-        if (options.length === 1 && !form.getFieldValue('medical_department'))
-          form.setFieldValue('medical_department', options[0].value);
+        const preferred =
+          options.find((o) => o.is_default) ??
+          (options.length === 1 ? options[0] : undefined);
+        if (preferred && !form.getFieldValue('medical_department'))
+          form.setFieldValue('medical_department', preferred.value);
       })
       .catch((reason) => {
         if (active) setMappingError(errorMessage(reason));
@@ -414,7 +425,8 @@ function Editor({ person, rights, initialView, onSaved, onClose }: Props) {
       initialValues={{
         mode: initial,
         first_name: person?.display_name,
-        company: person?.company,
+        company: person?.company ?? placement?.company,
+        department: placement?.department,
         open_account: false,
         credential_mode: 'password',
       }}
@@ -760,9 +772,11 @@ function Editor({ person, rights, initialView, onSaved, onClose }: Props) {
                 extra={
                   mappingError
                     ? '组织部门映射加载失败，请核对并选择医疗科室。'
-                    : mapped.length === 1
-                      ? '已按组织部门的对应关系带出。'
-                      : undefined
+                    : mapped.some((r) => r.is_default)
+                      ? '优先带出本部门的默认医疗科室，可改选其他关联科室。'
+                      : mapped.length === 1
+                        ? '已按组织部门的对应关系带出。'
+                        : undefined
                 }
               />
             )}

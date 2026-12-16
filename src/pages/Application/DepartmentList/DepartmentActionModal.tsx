@@ -145,14 +145,14 @@ export default function DepartmentActionModal({
           }
         }}
       >
-        <Form.Item label="当前部门编号">
+        <Form.Item label="当前系统标识">
           <Typography.Text>{action?.department}</Typography.Text>
         </Form.Item>
         {!deleting && (
           <Form.Item
             name="new_name"
             label="新部门名称"
-            extra="系统按公司简称生成编号，并同步原生关联记录。"
+            extra="系统标识会随部门名称和机构简称更新，部门编码保持不变。"
             rules={[
               { required: true, whitespace: true, message: '请输入新名称' },
               {
@@ -168,13 +168,13 @@ export default function DepartmentActionModal({
         )}
         <Form.Item
           name="confirm_name"
-          label={`输入完整部门编号以确认${deleting ? '删除' : '重命名'}`}
+          label={`输入完整系统标识以确认${deleting ? '删除' : '重命名'}`}
           rules={[
             {
               validator: (_, value) =>
                 value === action?.department
                   ? Promise.resolve()
-                  : Promise.reject(new Error('部门编号不一致')),
+                  : Promise.reject(new Error('系统标识不一致')),
             },
           ]}
         >

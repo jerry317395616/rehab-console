@@ -1,5 +1,15 @@
 import { request } from '@umijs/max';
 
+import { get as read, post as write } from '../ChargeCatalog/service';
+import {
+  type DirectoryCaps,
+  type Extension,
+  type Impact,
+  type Profile,
+  pageRows,
+} from './directory';
+
+const api = 'department_directory';
 export type DepartmentField =
   | 'department_name'
   | 'company'
@@ -9,7 +19,10 @@ export type DepartmentField =
 export type DepartmentValues = Partial<
   Record<'department_name' | 'company' | 'parent_department', string | null>
 > & { is_group?: boolean | number; disabled?: boolean | number };
-export type DepartmentNode = DepartmentValues & { name: string };
+export type DepartmentNode = DepartmentValues & {
+  name: string;
+  profile?: Profile;
+};
 export type DepartmentRow = DepartmentNode & {
   modified: string;
   can_edit: boolean;
@@ -26,15 +39,17 @@ export type DepartmentOptions = {
   create_fields: DepartmentField[];
   write_fields: DepartmentField[];
 };
-export type DepartmentContext = Pick<
-  DepartmentOptions,
-  'read_fields' | 'write_fields'
-> &
+export type DepartmentContext = Partial<DirectoryCaps> &
+  Pick<DepartmentOptions, 'read_fields' | 'write_fields'> &
   Pick<DepartmentRow, 'can_edit' | 'can_delete' | 'can_rename' | 'is_root'> & {
     department: DepartmentNode & { modified: string };
     delete_blocked: boolean;
+    profile?: Profile;
+    workload?: Impact;
   };
 export type DepartmentSearch = {
+  category?: string;
+  incomplete?: boolean;
   keyword?: string;
   company?: string;
   department?: string;
@@ -60,10 +75,10 @@ async function post<T>(method: string, data: unknown) {
   return response.message;
 }
 export const getDepartmentOptions = () => get<DepartmentOptions>('get_options');
-export const getDepartmentTree = (company?: string) =>
-  get<{ nodes: DepartmentNode[] }>('get_tree', { company });
+export const getDepartmentTree = () =>
+  read<DirectoryCaps & { nodes: DepartmentNode[] }>(api, 'directory');
 export const getDepartment = (department: string) =>
-  get<DepartmentContext>('get_department', { department });
+  read<DepartmentContext>(api, 'detail', { department });
 export const searchDepartmentCompanies = (keyword = '') =>
   get<LinkOption[]>('search_companies', { keyword });
 export const searchDepartmentParents = (
@@ -91,25 +106,35 @@ export function departmentValues(
       }),
   );
 }
-export const createDepartment = (values: Record<string, unknown>) =>
-  post<{ name: string; modified: string }>('create_department', { values });
+export const createDepartment = (
+  values: Record<string, unknown>,
+  extension?: Extension,
+) =>
+  write<{ name: string; modified: string }>(api, 'create', {
+    values,
+    ...extension,
+  });
 export const previewDepartment = (
   department: string,
   modified: string,
   values: Record<string, unknown>,
+  profile?: Profile,
 ) =>
-  post<{ reasons: string[]; token: string | null }>('preview_change', {
-    department,
-    modified,
-    values,
-  });
+  write<{
+    reasons: string[];
+    token: string | null;
+    impact?: Impact;
+    blocked?: string[];
+  }>(api, 'preview', { profile, department, modified, values });
 export const saveDepartment = (
   department: string,
   modified: string,
   values: Record<string, unknown>,
   token?: string | null,
+  profile?: Profile,
 ) =>
-  post<{ name: string; modified: string }>('save_department', {
+  write<{ name: string; modified: string }>(api, 'save', {
+    profile,
     department,
     modified,
     values,
@@ -140,7 +165,9 @@ export const deleteDepartment = (
 export function getDepartments(
   params: DepartmentSearch & { current?: number; pageSize?: number },
   sort: Record<string, 'ascend' | 'descend' | null> = {},
+  nodes?: DepartmentNode[],
 ) {
+  if (nodes) return pageRows(nodes, params, sort.name);
   const order = Object.entries(sort).find(([, value]) => value);
   return get<{ data: DepartmentRow[]; total: number; success: boolean }>(
     'get_departments',

@@ -43,9 +43,11 @@ type MappingResult = {
 export default function MedicalMappings({
   department,
   medicalDepartment,
+  onChanged,
 }: {
   department?: string;
   medicalDepartment?: string;
+  onChanged?: () => void;
 }) {
   const screens = Grid.useBreakpoint();
   const [status, setStatus] = useState('all');
@@ -178,10 +180,19 @@ export default function MedicalMappings({
                     modal.confirm({
                       title: `${row.disabled ? '启用' : '停用'}医疗科室对应关系？`,
                       content: (
-                        <RecordLabel
-                          name={row.medical_department}
-                          detail={`${row.company} · ${row.department}`}
-                        />
+                        <>
+                          <RecordLabel
+                            name={row.medical_department}
+                            detail={`${row.company} · ${row.department}`}
+                          />
+                          {!row.disabled && (
+                            <Alert
+                              showIcon
+                              type="warning"
+                              title="停用后该关联不再用于新增业务，若为默认科室将同步清除默认值。停用最后一条关联也不会自动开放其他科室。"
+                            />
+                          )}
+                        </>
                       ),
                       okText: '确认',
                       cancelText: '取消',
@@ -197,6 +208,7 @@ export default function MedicalMappings({
                             disabled: row.disabled ? 0 : 1,
                           });
                           action.current?.reload();
+                          onChanged?.();
                           message.success('科室对应关系已更新');
                         } catch (reason) {
                           message.error(errorMessage(reason));
@@ -277,6 +289,7 @@ export default function MedicalMappings({
             dirty.current = false;
             setOpen(false);
             action.current?.reload();
+            onChanged?.();
             message.success('科室对应关系已保存');
             return true;
           } catch (reason) {

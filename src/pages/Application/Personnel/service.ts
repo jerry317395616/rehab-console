@@ -100,7 +100,7 @@ export function listPeople({
   });
 }
 export function getMappedDepartments(company: string, department: string) {
-  return get<{ value: string; label: string }[]>(
+  return get<{ value: string; label: string; is_default?: boolean }[]>(
     'personnel_directory',
     'mapped_departments',
     { company, department },

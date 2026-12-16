@@ -96,7 +96,7 @@ it('clears the prior parent on company change and saves the chosen type and stat
   await expect
     .element(dialog.getByText('康复医学部', { exact: true }))
     .toBeVisible();
-  await dialog.getByRole('combobox', { name: '所属公司' }).click();
+  await dialog.getByRole('combobox', { name: '所属机构' }).click();
   await page.getByRole('option', { name: '乙医院' }).click();
   await expect
     .poll(() =>
@@ -140,14 +140,14 @@ it('validates required values and submits only permitted fields', async () => {
     .element(dialog.getByText('请输入部门名称', { exact: true }))
     .toBeVisible();
   await expect
-    .element(dialog.getByText('请选择公司', { exact: true }))
+    .element(dialog.getByText('请选择机构', { exact: true }))
     .toBeVisible();
   expect(api.createDepartment).not.toHaveBeenCalled();
   await expect
     .element(dialog.getByText('部门类型', { exact: true }))
     .not.toBeInTheDocument();
   await name().fill('训练中心');
-  await dialog.getByRole('combobox', { name: '所属公司' }).click();
+  await dialog.getByRole('combobox', { name: '所属机构' }).click();
   await page.getByRole('option', { name: '甲医院' }).click();
   await submit().click();
   await expect

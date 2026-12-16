@@ -22,9 +22,11 @@ import {
   Segmented,
   Select,
   Skeleton,
+  Tooltip,
 } from 'antd';
 import { useEffect, useState } from 'react';
 import { statusOf } from '@/services/rehab/auth';
+import queue from '../QueueWorkspace.module.css';
 import DepartmentActionModal, {
   type DepartmentAction,
 } from './DepartmentActionModal';
@@ -35,6 +37,14 @@ import DepartmentEditorDrawer, {
 import DepartmentNavigation, {
   type DepartmentScope,
 } from './DepartmentNavigation';
+import { Chart, ImportDepartments, Indicators } from './DirectoryViews';
+import {
+  categories,
+  type DirectoryCaps,
+  matching,
+  scoped,
+  withCounts,
+} from './directory';
 import {
   type DepartmentNode,
   type DepartmentOptions,
@@ -51,12 +61,17 @@ export default function DepartmentList() {
     options: DepartmentOptions;
     nodes: DepartmentNode[];
     version: number;
+    caps: DirectoryCaps;
   }>();
   const [scope, setScope] = useState<DepartmentScope>({});
   const [input, setInput] = useState('');
   const [keyword, setKeyword] = useState('');
   const [status, setStatus] = useState('');
   const [kind, setKind] = useState<string>();
+  const [category, setCategory] = useState<string>();
+  const [incomplete, setIncomplete] = useState(false);
+  const [mode, setMode] = useState('列表');
+  const [importing, setImporting] = useState(false);
   const [editor, setEditor] = useState<DepartmentEditor>();
   const [action, setAction] = useState<DepartmentAction>();
   const [treeOpen, setTreeOpen] = useState(false);
@@ -85,7 +100,12 @@ export default function DepartmentList() {
             return { company: previous.company };
           return {};
         });
-        setDirectory({ options, nodes: tree.nodes, version: attempt });
+        setDirectory({
+          options,
+          nodes: withCounts(tree.nodes),
+          caps: tree,
+          version: attempt,
+        });
         setFailure(undefined);
       })
       .catch((reason) => {
@@ -108,6 +128,8 @@ export default function DepartmentList() {
     setKeyword('');
     setStatus('');
     setKind(undefined);
+    setCategory(undefined);
+    setIncomplete(false);
   }
   if (failure)
     return (
@@ -140,7 +162,19 @@ export default function DepartmentList() {
       : undefined;
   const heading =
     selected?.department_name || selected?.name || scope.company || '全部部门';
-  const filtered = Boolean(keyword || status || kind);
+  const filtered = Boolean(keyword || status || kind || category || incomplete);
+  const range = scoped(nodes, scope);
+  const filters = {
+    keyword,
+    category,
+    incomplete,
+    disabled: status,
+    is_group: kind,
+  };
+  const caps = directory.caps;
+  const enhanced = typeof caps.staff === 'boolean';
+  const openProfile = (department: string, tab = 'basic') =>
+    setEditor({ kind: 'view', department, tab });
   const showStatus = readable.has('disabled');
   const showKind = readable.has('is_group');
   const selectScope = (next: DepartmentScope) => {
@@ -177,8 +211,12 @@ export default function DepartmentList() {
             >
               {row.department_name || row.name}
             </button>
-            {row.department_name && row.department_name !== row.name && (
-              <small>{row.name}</small>
+            {(row.profile?.code ||
+              (row.department_name && row.department_name !== row.name)) && (
+              <small title={row.name}>
+                {row.profile?.code || row.name}
+                {row.profile?.short_name ? ` · ${row.profile.short_name}` : ''}
+              </small>
             )}
           </div>
         </div>
@@ -188,7 +226,7 @@ export default function DepartmentList() {
       title: '组织归属',
       key: 'hierarchy',
       hideInTable:
-        compact ||
+        !screens.xl ||
         (!readable.has('company') && !readable.has('parent_department')),
       render: (_, row) => (
         <div className={styles.affiliation}>
@@ -203,46 +241,103 @@ export default function DepartmentList() {
       ),
     },
     {
-      title: '部门类型',
+      title: '类型 / 分类',
       dataIndex: 'is_group',
       width: 94,
       hideInTable: compact || !showKind,
       render: (_, row) => (
-        <span className={styles.kind} data-group={Boolean(row.is_group)}>
-          {row.is_group ? '分组部门' : '普通部门'}
-        </span>
+        <div className={styles.affiliation}>
+          <span className={styles.kind} data-group={Boolean(row.is_group)}>
+            {row.is_group ? '分组部门' : '普通部门'}
+          </span>
+          <small>{row.profile?.category}</small>
+        </div>
       ),
+    },
+    {
+      title: '负责人 / 在职',
+      key: 'staff',
+      hideInTable: compact || !caps.staff,
+      width: 129,
+      render: (_, row) =>
+        row.profile ? (
+          <div className={styles.affiliation}>
+            {row.profile.manager_name ||
+              (row.profile.manager_hidden
+                ? '待核实'
+                : row.profile.direct === undefined
+                  ? '—'
+                  : '未设置')}
+            <small>
+              {row.profile.direct !== undefined ? (
+                <button
+                  type="button"
+                  className={styles.name}
+                  onClick={() => openProfile(row.name, 'people')}
+                >
+                  直属 {row.profile.direct} 人
+                  {row.is_group ? ` · 共 ${row.profile.inclusive}` : ''}
+                </button>
+              ) : (
+                '无查看权限'
+              )}
+            </small>
+          </div>
+        ) : (
+          '—'
+        ),
+    },
+    {
+      title: '关联医疗科室',
+      key: 'medical',
+      hideInTable: compact || !caps.can_read_map,
+      render: (_, row) =>
+        row.profile ? (
+          <div className={styles.affiliation}>
+            <button
+              type="button"
+              className={styles.name}
+              onClick={() => openProfile(row.name, 'mappings')}
+            >
+              {row.profile.default_medical ||
+                row.profile.medical?.[0] ||
+                '未关联'}
+              {(row.profile.medical?.length ?? 0) > 1
+                ? ` 等 ${row.profile.medical?.length} 个`
+                : ''}
+            </button>
+            <small>{row.profile.default_medical ? '默认科室' : null}</small>
+          </div>
+        ) : (
+          '—'
+        ),
     },
     {
       title: '状态',
       dataIndex: 'disabled',
-      width: compact ? 60 : 78,
+      width: compact ? 60 : 82,
       hideInTable: !showStatus,
       render: (_, row) => (
-        <Badge
-          status={row.disabled ? 'default' : 'success'}
-          text={row.disabled ? '停用' : '启用'}
-        />
-      ),
-    },
-    {
-      title: '更新时间',
-      dataIndex: 'modified',
-      sorter: true,
-      defaultSortOrder: 'descend',
-      hideInTable: compact,
-      width: 138,
-      render: (_, row) => (
-        <time className={styles.time} title={row.modified}>
-          {row.modified.replace('T', ' ').slice(0, 16)}
-        </time>
+        <div className={styles.affiliation}>
+          <Badge
+            status={row.disabled ? 'default' : 'success'}
+            text={row.disabled ? '停用' : '启用'}
+          />
+          {!compact && !!row.profile?.issues?.length && (
+            <Tooltip title={row.profile.issues.join('、')}>
+              <small className={styles.issue}>
+                待完善 · {row.profile.issues.length}
+              </small>
+            </Tooltip>
+          )}
+        </div>
       ),
     },
     {
       title: '操作',
       valueType: 'option',
       fixed: compact ? undefined : 'right',
-      width: compact ? 76 : 105,
+      width: compact ? 76 : 92,
       render: (_, row) => {
         const menu = [
           ...(options.can_create && row.company && row.is_group && !row.disabled
@@ -302,8 +397,8 @@ export default function DepartmentList() {
   ];
   return (
     <section aria-label="部门目录" className={styles.workspace}>
-      {screens.lg && <ProCard className={styles.sidebar}>{navigation}</ProCard>}
-      <ProCard className={styles.panel}>
+      {screens.xl && <ProCard className={styles.sidebar}>{navigation}</ProCard>}
+      <ProCard className={styles.panel} styles={{ body: { padding: 0 } }}>
         <header className={styles.header}>
           <div className={styles.heading}>
             <span className={styles.scopeIcon} aria-hidden="true">
@@ -340,7 +435,7 @@ export default function DepartmentList() {
             </div>
           </div>
           <div className={styles.tools}>
-            {!screens.lg && (
+            {!screens.xl && (
               <Button
                 icon={<ApartmentOutlined aria-hidden="true" />}
                 onClick={() => setTreeOpen(true)}
@@ -354,6 +449,17 @@ export default function DepartmentList() {
               icon={<ReloadOutlined />}
               onClick={refresh}
             />
+            {enhanced && (
+              <Segmented
+                aria-label="切换部门视图"
+                options={['列表', '架构图']}
+                value={mode}
+                onChange={setMode}
+              />
+            )}
+            {options.can_create && caps.can_manage_scope && (
+              <Button onClick={() => setImporting(true)}>批量新增</Button>
+            )}
             {options.can_create && (
               <Button
                 type="primary"
@@ -371,18 +477,38 @@ export default function DepartmentList() {
             )}
           </div>
         </header>
+        {enhanced && (
+          <Indicators
+            rows={range}
+            enabled={showStatus}
+            staff={caps.staff}
+            issues={incomplete}
+            onIssues={() => setIncomplete(!incomplete)}
+          />
+        )}
         <div className={styles.filters}>
           <Input
             className={styles.search}
             prefix={<SearchOutlined aria-hidden="true" />}
             aria-label="搜索部门"
-            placeholder="搜索部门名称或编号"
+            placeholder="名称、编码、负责人或科室"
             allowClear
             maxLength={120}
             value={input}
             onChange={(event) => setInput(event.target.value)}
             onPressEnter={() => setKeyword(input.trim())}
           />
+          {enhanced && (
+            <Select
+              aria-label="筛选部门分类"
+              placeholder="全部分类"
+              className={styles.typeFilter}
+              allowClear
+              value={category}
+              options={categories.map((value) => ({ value, label: value }))}
+              onChange={setCategory}
+            />
+          )}
           {showKind && (
             <Select
               className={styles.typeFilter}
@@ -410,62 +536,90 @@ export default function DepartmentList() {
             />
           )}
         </div>
-        <ProTable<DepartmentRow>
-          rowKey="name"
-          className={styles.table}
-          size="middle"
-          columns={columns}
-          request={getDepartments}
-          params={{
-            company: scope.company,
-            department: scope.department,
-            keyword,
-            disabled: showStatus ? status : undefined,
-            is_group: showKind ? kind : undefined,
-            version: directory.version,
-          }}
-          cardProps={false}
-          search={false}
-          toolBarRender={false}
-          pagination={{
-            defaultPageSize: 20,
-            showSizeChanger: !compact,
-            pageSizeOptions: [10, 20, 50, 100],
-            showTotal: (total) => `共 ${total} 个部门`,
-            simple: compact,
-          }}
-          scroll={compact ? undefined : { x: 790 }}
-          dateFormatter="string"
-          locale={{
-            emptyText: (
-              <Empty
-                image={Empty.PRESENTED_IMAGE_SIMPLE}
-                description={
-                  filtered ? '没有符合筛选条件的部门' : '当前范围暂无可见部门'
-                }
-              >
-                {filtered && <Button onClick={resetFilters}>清除筛选</Button>}
-              </Empty>
-            ),
-          }}
-          onRequestError={(reason) => {
-            const code = statusOf(reason);
-            setFailure(code === 401 || code === 403 ? '403' : '500');
-            if (code === 401)
-              window.dispatchEvent(new Event('rehab:session-expired'));
-          }}
-        />
+        {mode === '架构图' ? (
+          <Chart rows={matching(range, filters)} onView={openProfile} />
+        ) : (
+          <div className={queue.workspacePanel}>
+            <ProTable<DepartmentRow>
+              rowKey="name"
+              className={styles.table}
+              size="middle"
+              columns={columns}
+              request={(params, sort) => getDepartments(params, sort, nodes)}
+              params={{
+                company: scope.company,
+                department: scope.department,
+                keyword,
+                category,
+                incomplete,
+                disabled: showStatus ? status : undefined,
+                is_group: showKind ? kind : undefined,
+                version: directory.version,
+              }}
+              cardProps={false}
+              search={false}
+              toolBarRender={false}
+              pagination={{
+                defaultPageSize: 20,
+                showSizeChanger: !compact,
+                pageSizeOptions: [10, 20, 50, 100],
+                showTotal: (total) => `共 ${total} 个部门`,
+                simple: compact,
+              }}
+              scroll={
+                compact
+                  ? { y: '55dvh' }
+                  : { x: screens.xl ? 810 : 695, y: '100%' }
+              }
+              dateFormatter="string"
+              locale={{
+                emptyText: (
+                  <Empty
+                    image={Empty.PRESENTED_IMAGE_SIMPLE}
+                    description={
+                      filtered
+                        ? '没有符合筛选条件的部门'
+                        : '当前范围暂无可见部门'
+                    }
+                  >
+                    {filtered && (
+                      <Button onClick={resetFilters}>清除筛选</Button>
+                    )}
+                  </Empty>
+                ),
+              }}
+              onRequestError={(reason) => {
+                const code = statusOf(reason);
+                setFailure(code === 401 || code === 403 ? '403' : '500');
+                if (code === 401)
+                  window.dispatchEvent(new Event('rehab:session-expired'));
+              }}
+            />
+          </div>
+        )}
       </ProCard>
+      {importing && (
+        <ImportDepartments
+          nodes={nodes}
+          company={scope.company || undefined}
+          onClose={() => setImporting(false)}
+          onSaved={refresh}
+        />
+      )}
       <Drawer
         title="选择组织范围"
-        open={treeOpen && !screens.lg}
+        open={treeOpen && !screens.xl}
         size="min(360px, 100%)"
         onClose={() => setTreeOpen(false)}
       >
         {navigation}
       </Drawer>
       <DepartmentEditorDrawer
+        key={editor && editor.kind !== 'create' ? editor.department : 'create'}
         editor={editor}
+        nodes={nodes}
+        caps={caps}
+        onSelect={setEditor}
         onClose={() => setEditor(undefined)}
         onSaved={refresh}
       />
