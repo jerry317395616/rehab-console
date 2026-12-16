@@ -35,6 +35,7 @@ type Props = {
   episode?: string;
   selectEpisode: (episode?: string) => void;
   onRefresh: () => Promise<void>;
+  onCompleted?: () => void;
   onActivity: P.Actions['onActivity'];
   onAssess: (name: string) => void;
   onOpen: (row: OrderRow) => void;
@@ -218,6 +219,7 @@ export default function ClinicalPathway({
   onActivity,
   onJump,
   onRefresh,
+  onCompleted,
   onAssess,
   onOpen,
 }: Props) {
@@ -562,7 +564,11 @@ export default function ClinicalPathway({
                     complete={() => {
                       changeActivity('idle');
                       setPanel(undefined);
-                      onRefresh().catch((e) => message.error(errorMessage(e)));
+                      if (onCompleted) onCompleted();
+                      else
+                        onRefresh().catch((e) =>
+                          message.error(errorMessage(e)),
+                        );
                     }}
                   />
                 ) : (

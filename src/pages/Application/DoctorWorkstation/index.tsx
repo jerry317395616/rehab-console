@@ -68,6 +68,8 @@ import {
 } from './OrderTables';
 import PatientPicker from './PatientPicker';
 import type { Seed, Stage } from './pathway';
+import Reception from './Reception';
+import * as reception from './receptionApi';
 import * as S from './service';
 import { stopLabel, stopNotice } from './stopStatus';
 import layout from './Workstation.module.css';
@@ -271,6 +273,8 @@ export default function DoctorWorkstation({
   const [handoffError, setHandoffError] = useState('');
   const [attempt, setAttempt] = useState(0);
   const [context, setContext] = useState<S.Context>();
+  const [queueParams, setQueueParams] = useState<reception.ReceptionQuery>();
+  const opening = useRef(false);
   const [selectedKey, setSelectedKey] = useState('');
   const [contextLoading, setContextLoading] = useState(false);
   const [overview, setOverview] = useState(true);
@@ -342,6 +346,8 @@ export default function DoctorWorkstation({
             setHandoffError(errorMessage(e));
           }
         }
+        if (value.patient_sources?.length)
+          setQueueParams(reception.defaults(value));
         setOptions(value);
         setError('');
       })
@@ -460,8 +466,40 @@ export default function DoctorWorkstation({
       });
     });
   };
-  const selectVisit = async (key: string, patientId: string) => {
-    if (locked) return;
+  const displayVisit = (value?: S.Context) => {
+    generation.current++;
+    detailGeneration.current++;
+    actionGeneration.current++;
+    setPatientPicker(false);
+    setReferenceOpen(false);
+    setClinicalTool(undefined);
+    setClinicalActivity('idle');
+    setContext(value);
+    setHandoffError('');
+    setSelectedKey(value?.context.key || '');
+    setPending([]);
+    setDraft(undefined);
+    setChanged(false);
+    resetEditor();
+    setPreview(undefined);
+    setAction(undefined);
+    backAction.current = undefined;
+    setRecord(undefined);
+    setSourceParent(undefined);
+    setDetailLoading(false);
+    setAssessment(undefined);
+    setOverview(true);
+    setEpisode(undefined);
+    setQueries({ Treatment: '', Assessment: '' });
+    setOrderKind('Treatment');
+    setRecordFiltersByKind({ Treatment: 'all', Assessment: 'all' });
+  };
+  const selectVisit = async (
+    key: string,
+    patientId: string,
+    start?: reception.Entry,
+  ) => {
+    if (locked || opening.current) return;
     if (
       key === selectedKey &&
       context &&
@@ -471,45 +509,27 @@ export default function DoctorWorkstation({
       return;
     }
     const decision = await confirmVisitChange();
-    if (!decision || (decision === 'save' && !(await saveDraft()))) return;
+    if (
+      !decision ||
+      (decision === 'save' && !(await saveDraft())) ||
+      opening.current
+    )
+      return;
+    opening.current = true;
     setContextLoading(true);
     try {
       const current = generation.current;
-      const value = await S.context(key);
+      const value = start ? await reception.start(start) : await S.context(key);
       if (current !== generation.current) return;
       if (!matchesVisit(value, key) || value.context.patient !== patientId) {
         message.error('返回的患者或就诊不匹配，请重新选择。');
         return;
       }
-      generation.current++;
-      detailGeneration.current++;
-      actionGeneration.current++;
-      setPatientPicker(false);
-      setReferenceOpen(false);
-      setClinicalTool(undefined);
-      setClinicalActivity('idle');
-      setContext(value);
-      setHandoffError('');
-      setSelectedKey(key);
-      setPending([]);
-      setDraft(undefined);
-      setChanged(false);
-      resetEditor();
-      setPreview(undefined);
-      setAction(undefined);
-      backAction.current = undefined;
-      setRecord(undefined);
-      setSourceParent(undefined);
-      setDetailLoading(false);
-      setAssessment(undefined);
-      setOverview(true);
-      setEpisode(undefined);
-      setQueries({ Treatment: '', Assessment: '' });
-      setOrderKind('Treatment');
-      setRecordFiltersByKind({ Treatment: 'all', Assessment: 'all' });
+      displayVisit(value);
     } catch (e) {
       fail(e);
     } finally {
+      opening.current = false;
       setContextLoading(false);
     }
   };
@@ -850,8 +870,14 @@ export default function DoctorWorkstation({
           </Button>
         )}
         <Button
-          type={patient ? 'default' : 'primary'}
-          icon={patient ? <SwapOutlined aria-hidden="true" /> : undefined}
+          type="default"
+          icon={
+            patient ? (
+              <SwapOutlined aria-hidden="true" />
+            ) : (
+              <SearchOutlined aria-hidden />
+            )
+          }
           loading={contextLoading}
           disabled={locked || !patientSources.length}
           onClick={() => setPatientPicker(true)}
@@ -1009,6 +1035,7 @@ export default function DoctorWorkstation({
                   selectEpisode={setEpisode}
                   onActivity={setClinicalActivity}
                   onRefresh={refreshContext}
+                  onCompleted={() => displayVisit()}
                   onAssess={openAssessment}
                   onOpen={openOrder}
                   onJump={(target, source) => {
@@ -1150,24 +1177,23 @@ export default function DoctorWorkstation({
             />
           )}
         </>
-      ) : (
-        <ProCard>
-          <Empty
-            image={Empty.PRESENTED_IMAGE_SIMPLE}
-            description="选择患者及本次就诊后查看医嘱"
-          >
-            {patientSources.length > 0 && (
-              <Button
-                type="primary"
-                disabled={locked}
-                onClick={() => setPatientPicker(true)}
-              >
-                查看接诊患者
-              </Button>
-            )}
-          </Empty>
-        </ProCard>
-      )}
+      ) : queueParams &&
+        patientSources.length &&
+        !(initialPicker && patientPicker) ? (
+        <Reception
+          options={options}
+          params={queueParams}
+          update={setQueueParams}
+          paused={patientPicker || followOpen || locked}
+          onSelect={(row) =>
+            selectVisit(
+              row.key,
+              row.patient,
+              row.action === 'start' ? row : undefined,
+            )
+          }
+        />
+      ) : null}
       {patientPicker && patientSources.length > 0 && (
         <PatientPicker
           sources={patientSources}

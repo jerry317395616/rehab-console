@@ -101,6 +101,7 @@ export const states: Record<string, string> = {
 };
 export const actions: Record<string, string> = {
   create: '门诊登记',
+  start: '开始接诊',
   edit: '资料修改',
   complete: '完成接诊',
   cancel: '作废接诊',
