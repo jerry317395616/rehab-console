@@ -57,7 +57,7 @@ export type DepartmentSearch = {
   is_group?: string | number;
 };
 export type LinkOption = { value: string; label: string };
-const endpoint = '/api/method/ione_core.console_departments.';
+const endpoint = '/api/method/rehab.console.console_departments.';
 async function get<T>(method: string, params?: Record<string, unknown>) {
   const response = await request<{ message: T }>(`${endpoint}${method}`, {
     method: 'GET',

@@ -71,7 +71,7 @@ describe('native company transport', () => {
     await createCompany({ company_name: 'QA', abbr: 'QA' });
     await searchCompanyOptions('parent_company', 'Group', 'Company A');
     expect(mockRequest.mock.calls[0][0]).toBe(
-      '/api/method/ione_core.console_companies.create_company',
+      '/api/method/rehab.console.console_companies.create_company',
     );
     expect(mockRequest.mock.calls[1][1].params).toEqual({
       field: 'parent_company',

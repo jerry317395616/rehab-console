@@ -580,7 +580,7 @@ function Application({ appName, user }: { appName: string; user: RehabUser }) {
               selectedItem.target.name === 'Company' ? (
               <CompanyList key={`${appName}:${selectedItem.id}`} />
             ) : selectedItem?.target?.type === 'DocType' &&
-              selectedItem.target.name === 'I-ONE Employee Directory' ? (
+              selectedItem.target.name === 'Rehab Employee Directory' ? (
               <EmployeeList
                 key={`${appName}:${selectedItem.id}`}
                 userRoute={routeFor('User')}

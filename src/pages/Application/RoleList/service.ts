@@ -73,7 +73,7 @@ export type RolePreview = {
   other_associations?: boolean;
 };
 
-const management = '/api/method/ione_core.console_role_management.';
+const management = '/api/method/rehab.console_job_roles.';
 
 export async function getRoles(
   params: RoleSearch & { current?: number; pageSize?: number },
@@ -100,7 +100,7 @@ export async function getRoles(
 
 export async function getRole(role: string) {
   const result = await request<{ message: RoleDetail }>(
-    '/api/method/ione_core.console_roles.get_role',
+    '/api/method/rehab.console_job_roles.get_role',
     { method: 'GET', params: { role }, skipErrorHandler: true },
   );
   return result.message;

@@ -37,7 +37,7 @@ describe('permission checked role browsing', () => {
       ),
     ).toBe(data);
     expect(mockRequest).toHaveBeenCalledWith(
-      '/api/method/ione_core.console_role_management.get_roles',
+      '/api/method/rehab.console_job_roles.get_roles',
       {
         method: 'GET',
         params: {
@@ -76,7 +76,7 @@ describe('permission checked role browsing', () => {
     mockRequest.mockResolvedValue({ message: detail });
     expect(await getRole('康复系统管理员')).toBe(detail);
     expect(mockRequest.mock.calls[0]).toEqual([
-      '/api/method/ione_core.console_roles.get_role',
+      '/api/method/rehab.console_job_roles.get_role',
       {
         method: 'GET',
         params: { role: '康复系统管理员' },

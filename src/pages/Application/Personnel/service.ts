@@ -31,7 +31,7 @@ export function savePersonnelJobs(data: {
 
 export const personnelViews = {
   user: 'User',
-  employee: 'I-ONE Employee Directory',
+  employee: 'Rehab Employee Directory',
   practitioner: 'Healthcare Practitioner',
 } as const;
 

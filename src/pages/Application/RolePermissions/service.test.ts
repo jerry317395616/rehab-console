@@ -27,7 +27,7 @@ describe('native role permission transport and review', () => {
     mockRequest.mockResolvedValue({ message: { objects: [] } });
     expect(await getPermissionCatalog('康复治疗师')).toEqual({ objects: [] });
     expect(mockRequest).toHaveBeenCalledWith(
-      '/api/method/ione_core.console_role_permissions.get_catalog',
+      '/api/method/rehab.console_job_roles.get_catalog',
       { method: 'GET', params: { role: '康复治疗师' }, skipErrorHandler: true },
     );
   });

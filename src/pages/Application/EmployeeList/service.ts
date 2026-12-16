@@ -53,7 +53,7 @@ export type Impact = Links & {
 export async function get<T>(method: string, params?: Record<string, unknown>) {
   return (
     await request<{ message: T }>(
-      `/api/method/ione_core.console_employees.${method}`,
+      `/api/method/rehab.console.console_employees.${method}`,
       { method: 'GET', params, skipErrorHandler: true },
     )
   ).message;
@@ -61,7 +61,7 @@ export async function get<T>(method: string, params?: Record<string, unknown>) {
 export async function post(method: string, data: unknown) {
   return (
     await request<{ message: { name: string } }>(
-      `/api/method/ione_core.console_employees.${method}`,
+      `/api/method/rehab.console.console_employees.${method}`,
       { method: 'POST', data: { data }, skipErrorHandler: true },
     )
   ).message;

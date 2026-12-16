@@ -36,7 +36,7 @@ describe('permission checked user list transport', () => {
       ),
     ).toBe(result);
     expect(mockRequest).toHaveBeenCalledWith(
-      '/api/method/ione_core.console_users.get_users',
+      '/api/method/rehab.console.console_users.get_users',
       {
         method: 'GET',
         skipErrorHandler: true,
@@ -145,7 +145,7 @@ describe('native user role transport', () => {
     mockRequest.mockResolvedValue({ message: context });
     expect(await getRoleAccess()).toBe(context);
     expect(mockRequest.mock.calls[0]).toEqual([
-      '/api/method/ione_core.console_user_roles.get_role_access',
+      '/api/method/rehab.console.console_user_roles.get_role_access',
       { method: 'GET', skipErrorHandler: true },
     ]);
     expect(await getUserRoles('target@example.test')).toBe(context);
@@ -169,7 +169,7 @@ describe('native user role transport', () => {
         true,
       );
       expect(mockRequest.mock.calls[0]).toEqual([
-        '/api/method/ione_core.console_user_roles.save_user_roles',
+        '/api/method/rehab.console.console_user_roles.save_user_roles',
         {
           method: 'POST',
           skipErrorHandler: true,

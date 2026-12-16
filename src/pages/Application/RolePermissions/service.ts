@@ -56,7 +56,7 @@ export type PermissionPreview = {
   restricted: boolean;
 };
 
-const endpoint = '/api/method/ione_core.console_role_permissions.';
+const endpoint = '/api/method/rehab.console_job_roles.';
 
 async function get<T>(method: string, params: Record<string, string>) {
   const response = await request<{ message: T }>(`${endpoint}${method}`, {
@@ -77,9 +77,9 @@ async function post<T>(method: string, data: unknown) {
 export const getPermissionCatalog = (role: string) =>
   get<PermissionCatalog>('get_catalog', { role });
 export const getPermissionContext = (role: string, doctype: string) =>
-  get<PermissionContext>('get_context', { role, doctype });
+  get<PermissionContext>('permission_context', { role, doctype });
 export const previewPermissions = (role: string, changes: PermissionChange[]) =>
-  post<PermissionPreview>('preview_change', { role, changes });
+  post<PermissionPreview>('preview_permissions', { role, changes });
 export const savePermissions = (
   role: string,
   changes: PermissionChange[],

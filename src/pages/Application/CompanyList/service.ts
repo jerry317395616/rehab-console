@@ -38,7 +38,7 @@ export type CompanyContext = {
   valuation_methods: string[];
 };
 export type CompanySearch = { keyword?: string; is_group?: number | string };
-const endpoint = '/api/method/ione_core.console_companies.';
+const endpoint = '/api/method/rehab.console.console_companies.';
 async function get<T>(method: string, params?: Record<string, unknown>) {
   const response = await request<{ message: T }>(`${endpoint}${method}`, {
     method: 'GET',

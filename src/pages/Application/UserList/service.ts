@@ -23,7 +23,7 @@ export async function getUsers(
   const order = Object.entries(sort).find(([, direction]) => direction);
   const response = await request<{
     message: { data: UserRow[]; total: number; success: boolean };
-  }>('/api/method/ione_core.console_users.get_users', {
+  }>('/api/method/rehab.console.console_users.get_users', {
     method: 'GET',
     params: {
       current: params.current ?? 1,
@@ -67,7 +67,7 @@ export type CreatedUser = {
 
 export async function getCreationOptions() {
   const response = await request<{ message: CreationOptions }>(
-    '/api/method/ione_core.console_user_creation.get_creation_options',
+    '/api/method/rehab.console.console_user_creation.get_creation_options',
     { method: 'GET', skipErrorHandler: true },
   );
   return response.message;
@@ -75,7 +75,7 @@ export async function getCreationOptions() {
 
 export async function createUser(values: CreateUserValues) {
   const response = await request<{ message: CreatedUser }>(
-    '/api/method/ione_core.console_user_creation.create_user',
+    '/api/method/rehab.console.console_user_creation.create_user',
     {
       method: 'POST',
       skipErrorHandler: true,
@@ -126,7 +126,7 @@ export type UserRoleContext = RoleSelection & {
 
 export async function getRoleAccess() {
   const result = await request<{ message: RoleAccess }>(
-    '/api/method/ione_core.console_user_roles.get_role_access',
+    '/api/method/rehab.console.console_user_roles.get_role_access',
     { method: 'GET', skipErrorHandler: true },
   );
   return result.message;
@@ -134,7 +134,7 @@ export async function getRoleAccess() {
 
 export async function getUserRoles(user: string) {
   const result = await request<{ message: UserRoleContext }>(
-    '/api/method/ione_core.console_user_roles.get_user_roles',
+    '/api/method/rehab.console.console_user_roles.get_user_roles',
     { method: 'GET', params: { user }, skipErrorHandler: true },
   );
   return result.message;
@@ -148,7 +148,7 @@ export async function saveUserRoles(
 ) {
   const result = await request<{
     message: { name: string; modified: string; can_login_console: boolean };
-  }>('/api/method/ione_core.console_user_roles.save_user_roles', {
+  }>('/api/method/rehab.console.console_user_roles.save_user_roles', {
     method: 'POST',
     skipErrorHandler: true,
     data: {
