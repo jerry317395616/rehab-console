@@ -15,6 +15,13 @@ export type Relation = {
   quantity?: number;
 };
 export type Treatment = {
+  rehab_default_order_item?: string;
+  config?: string[];
+  fees?: string[];
+  shift_count?: number | null;
+  limited?: boolean;
+  charge_count?: number;
+  hidden_links?: boolean;
   name: string;
   modified: string;
   rehab_treatment_code?: string;
@@ -67,6 +74,12 @@ export type Treatment = {
   enabled?: boolean;
 };
 export type Rights = {
+  center?: boolean;
+  site_date?: string;
+  can_export?: boolean;
+  can_manage_booking?: boolean;
+  can_update?: boolean;
+  can_preview_prices?: boolean;
   can_read_reference_prices: boolean;
   can_read_booking_rules: boolean;
   can_read_tasks: boolean;
@@ -86,6 +99,7 @@ export type Rights = {
   can_select_assessment_templates: boolean;
 };
 export type Context = Rights & {
+  enabled?: boolean;
   definition: { schema_version: number; attributes: Partial<Treatment> };
   item: Treatment;
   can_edit: boolean;
@@ -136,3 +150,105 @@ export const definitionFlags = [
   ['rehab_charge_on_execution', '执行计费'],
   ['rehab_bedside_treatment', '床旁治疗'],
 ] as const;
+export type Routes = Record<string, string | undefined>;
+export type Slot = {
+  name?: string;
+  enabled: number;
+  company: string;
+  department: string;
+  weekday: number;
+  starts_at: string;
+  ends_at: string;
+  valid_from: string;
+  valid_to: string;
+  assigned_to?: string;
+  room?: string;
+};
+export type Booking = {
+  rehab_group_enabled: number;
+  rehab_group_capacity: number;
+  rehab_group_equipment_mode: string;
+  rehab_fixed_slots_only: number;
+  rehab_fixed_slots: Slot[];
+};
+export type Charges = Record<
+  string,
+  {
+    label: string;
+    usable: boolean;
+    scheme: boolean;
+    restricted: boolean;
+    lines: {
+      item_code: string;
+      label: string;
+      requirement: string;
+      quantity_mode: string;
+      default_qty: number;
+      uom: string;
+      issue: string;
+      price_access: boolean;
+      price: { status?: string; amount?: number; currency?: string };
+    }[];
+  }
+>;
+export type Impact = Record<
+  'orders' | 'tasks' | 'future' | 'completed' | 'plans',
+  number | null
+>;
+export type Overview = Context & {
+  booking?: Booking;
+  charges: Charges;
+  impact: Impact;
+  history: { action: string; creation: string; owner: string }[];
+};
+export type Review = {
+  token: string;
+  count: number;
+  rows: {
+    index: number;
+    label: string;
+    error?: string;
+    notes?: string[];
+    impact?: Impact;
+    changes?: { label: string; before: string; after: string }[];
+  }[];
+};
+export type Draft = { mode: string; rows: Record<string, unknown>[] };
+export const center = <T>(method: string, params: Record<string, unknown>) =>
+  get<T>('therapy_center', method, params);
+export const change = <T>(method: string, data: unknown) =>
+  post<T>('therapy_changes', method, data);
+export const submit = (draft: Draft, token: string) =>
+  change<{ names: string[]; count: number }>('confirm', { ...draft, token });
+export const scenes = (row: Treatment) =>
+  careSettings
+    .filter((x) => row[x.field])
+    .map((x) => x.label)
+    .join(' · ');
+export const defaults = (): Booking => ({
+  rehab_group_enabled: 0,
+  rehab_group_capacity: 1,
+  rehab_group_equipment_mode: 'PerPatient',
+  rehab_fixed_slots_only: 0,
+  rehab_fixed_slots: [],
+});
+export function normalizeBooking(data?: Booking): Booking {
+  const base = defaults();
+  if (!data) return base;
+  return {
+    ...base,
+    rehab_group_capacity: data.rehab_group_capacity || 1,
+    rehab_group_equipment_mode: data.rehab_group_equipment_mode || 'PerPatient',
+    rehab_group_enabled: Number(data.rehab_group_enabled || 0),
+    rehab_fixed_slots_only: Number(data.rehab_fixed_slots_only || 0),
+    rehab_fixed_slots: data.rehab_fixed_slots.map((r) => ({
+      ...r,
+      starts_at: normalizeTime(r.starts_at),
+      ends_at: normalizeTime(r.ends_at),
+    })),
+  };
+}
+function normalizeTime(raw: string) {
+  const [hours, minutes, seconds = '00'] = raw.split(':');
+  return [hours.padStart(2, '0'), minutes, seconds].join(':');
+}

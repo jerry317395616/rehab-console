@@ -33,6 +33,7 @@ type Props = {
   initial: Relation[];
   editable: boolean;
   onDirty: () => void;
+  onRows?: (rows: Relation[]) => void;
   onCountChange?: (count: number) => void;
 };
 type SearchResult = { keyword: string; options: Link[]; error?: string };
@@ -79,7 +80,7 @@ function identity(option: Link) {
 }
 
 export default forwardRef<RelationsHandle, Props>(function TherapyOrderLinks(
-  { initial, editable, onDirty, onCountChange },
+  { initial, editable, onDirty, onCountChange, onRows },
   ref,
 ) {
   const [rows, setRows] = useState<Relation[]>(() =>
@@ -114,8 +115,9 @@ export default forwardRef<RelationsHandle, Props>(function TherapyOrderLinks(
   const space = Math.max(0, limit - rows.length);
 
   useEffect(() => {
+    onRows?.(rows);
     onCountChange?.(rows.length);
-  }, [onCountChange, rows.length]);
+  }, [onCountChange, onRows, rows]);
 
   useEffect(() => {
     if (!editable) return;

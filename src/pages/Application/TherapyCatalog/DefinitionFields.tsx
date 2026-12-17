@@ -9,7 +9,7 @@ import {
   ProFormSelect,
   ProFormSwitch,
 } from '@ant-design/pro-components';
-import { Col } from 'antd';
+import { Col, Collapse } from 'antd';
 import type { ReactNode } from 'react';
 import { definitionFlags } from './service';
 import styles from './TherapyEditor.module.css';
@@ -26,12 +26,19 @@ const bookingFlags = new Set<string>([
 export default function DefinitionFields({
   visible,
   allowed,
+  modern = false,
 }: {
+  modern?: boolean;
   visible: Set<string>;
   allowed: (field: string) => boolean;
 }) {
+  const legacy = new Set([
+    'rehab_multi_booking',
+    'rehab_fixed_time_booking',
+    'rehab_booking_limit',
+  ]);
   const cell = (name: string, content: ReactNode) =>
-    visible.has(name) ? (
+    visible.has(name) && (!modern || !legacy.has(name)) ? (
       <Col key={name} xs={24} sm={12}>
         {content}
       </Col>
@@ -122,14 +129,38 @@ export default function DefinitionFields({
           />,
         )}
       </TherapyEditorSection>
-      <TherapyEditorSection title="预约选项" icon={<ScheduleOutlined />}>
-        {definitionFlags.filter(([name]) => bookingFlags.has(name)).map(toggle)}
-      </TherapyEditorSection>
-      <TherapyEditorSection title="执行选项" icon={<ControlOutlined />}>
-        {definitionFlags
-          .filter(([name]) => !bookingFlags.has(name))
-          .map(toggle)}
-      </TherapyEditorSection>
+      <Collapse
+        ghost={!modern}
+        activeKey={modern ? undefined : ['metadata']}
+        items={[
+          {
+            key: 'metadata',
+            forceRender: true,
+            showArrow: modern,
+            label: modern ? '其他档案标记（不触发自动开单、计费或预约）' : null,
+            children: (
+              <>
+                <TherapyEditorSection
+                  title="预约选项"
+                  icon={<ScheduleOutlined />}
+                >
+                  {definitionFlags
+                    .filter(([name]) => bookingFlags.has(name))
+                    .map(toggle)}
+                </TherapyEditorSection>
+                <TherapyEditorSection
+                  title="执行选项"
+                  icon={<ControlOutlined />}
+                >
+                  {definitionFlags
+                    .filter(([name]) => !bookingFlags.has(name))
+                    .map(toggle)}
+                </TherapyEditorSection>
+              </>
+            ),
+          },
+        ]}
+      />
     </div>
   );
 }

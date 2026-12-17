@@ -559,6 +559,15 @@ function Application({ appName, user }: { appName: string; user: RehabUser }) {
             ) : selectedItem?.target?.type === 'DocType' &&
               selectedItem.target.name === 'Therapy Type' ? (
               <TherapyCatalog
+                routes={{
+                  staff: routeFor('Rehab Staff Project Scope'),
+                  teams: routeFor('Rehab Therapy Team'),
+                  plans: routeFor('Rehab Staff Roster Plan'),
+                  shifts: routeFor('Rehab Staff Roster Slot'),
+                  charges: routeFor('Rehab Charge Catalog'),
+                  orders: routeFor('Rehab Order Item'),
+                  resources: routeFor('Rehab Resource'),
+                }}
                 key={`${appName}:${selectedItem.id}`}
                 initialOrderItem={
                   typeof fromOrder === 'string' && fromOrder.length <= 140

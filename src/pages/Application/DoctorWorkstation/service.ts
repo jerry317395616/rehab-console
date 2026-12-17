@@ -12,6 +12,7 @@ export type Choice = {
   category?: string;
   search_code?: string;
   sessions?: number;
+  preferred?: boolean;
   order_term?: string;
   duration?: number;
   duration_defaults?: OrderDuration;

@@ -18,30 +18,49 @@ import {
   Alert,
   App,
   Button,
+  Checkbox,
   Col,
   Drawer,
   Form,
+  Modal,
   Popconfirm,
   Result,
   Skeleton,
+  Space,
+  Steps,
   Tabs,
 } from 'antd';
 import React, { useEffect, useRef, useState } from 'react';
 import Categories from './Categories';
+import Center from './Center';
+import ui from './Center.module.css';
+import { ChargeLines, ReviewPanel } from './Checks';
 import DefinitionFields from './DefinitionFields';
+import { Details, NextActions } from './Details';
 import ReferencePrices from './ReferencePrices';
 import Relations, { type RelationsHandle } from './Relations';
+import { Presets, Rules } from './Rules';
 import {
   api,
   type Context,
   careSettings,
+  center,
+  change,
+  type Draft,
+  defaults,
   definitionFlags,
   errorMessage,
   links,
   mutate,
+  normalizeBooking,
+  type Overview,
+  type Relation,
   type RelationField,
+  type Review,
   type Rights,
+  type Routes,
   relationFields,
+  submit,
 } from './service';
 import TherapyDirectory from './TherapyDirectory';
 import styles from './TherapyEditor.module.css';
@@ -89,13 +108,28 @@ const tabFields = {
 
 export default function TherapyCatalog({
   initialOrderItem,
+  routes = {},
 }: {
+  routes?: Routes;
   initialOrderItem?: string;
 } = {}) {
   const action = useRef<ActionType>(undefined);
   const [rights, setRights] = useState<Rights>();
   const [failed, setFailed] = useState(false);
-  const [editor, setEditor] = useState<{ name?: string; readOnly?: boolean }>();
+  const [editor, setEditor] = useState<{
+    name?: string;
+    readOnly?: boolean;
+    copy?: string;
+  }>();
+  const full = !!rights?.center;
+  const [booking, setBooking] = useState(defaults);
+  const [picked, setPicked] = useState<Relation[]>([]);
+  const [preset, setPreset] = useState(5);
+  const [variable, setVariable] = useState(false);
+  const [confirmation, review] = useState<{ draft: Draft; report: Review }>();
+  const [saved, success] = useState<string>();
+  const [details, openDetail] = useState<string>();
+  const [bookingLoaded, loaded] = useState(false);
   const [context, setContext] = useState<Context>();
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -104,6 +138,7 @@ export default function TherapyCatalog({
   const [tab, setTab] = useState('basic');
   const [orderCount, setOrderCount] = useState<number>();
   const [form] = Form.useForm();
+  const duration = Form.useWatch('default_duration', form);
   const draftName = Form.useWatch('rehab_display_label', form);
   const kind = Form.useWatch('rehab_project_kind', form);
   const needsTherapist = Form.useWatch('rehab_requires_therapist', form);
@@ -143,9 +178,16 @@ export default function TherapyCatalog({
     setError(undefined);
     setTab('basic');
     setOrderCount(undefined);
+    review(undefined);
+    setPicked([]);
+    setPreset(5);
+    setVariable(false);
+    setBooking(defaults());
+    loaded(false);
     form.resetFields();
     if (!editor) return;
-    if (!editor.name) {
+    if (!editor.name && !editor.copy) {
+      loaded(true);
       setLoading(false);
       form.setFieldsValue({
         default_duration: 30,
@@ -172,9 +214,47 @@ export default function TherapyCatalog({
       return;
     }
     setLoading(true);
-    api<Context>('get_treatment', { name: editor.name })
+    const name = editor.name || editor.copy;
+    const request = full
+      ? center<Overview>('overview', { name })
+      : api<Context>('get_treatment', { name });
+    request
       .then((value) => {
         if (!active) return;
+        if (editor.copy) {
+          if (value.hidden_links) {
+            setError('资料包含受限关联，无法安全复制。');
+            return;
+          }
+          const item = {
+            ...value.item,
+            rehab_display_label: `${value.item.rehab_display_label || ''}（副本）`,
+            rehab_treatment_code: undefined,
+            rehab_search_code: '',
+            rehab_catalog_disabled: false,
+          };
+          for (const key of relationFields) {
+            item[key] = item[key]?.map((r) => ({ ...r, name: undefined }));
+            if (item[key]?.length) dirty.current.add(key);
+          }
+          value = { ...value, item, native_disabled: false };
+        }
+        if (full) {
+          const rules = normalizeBooking((value as Overview).booking);
+          if (editor.copy)
+            rules.rehab_fixed_slots = rules.rehab_fixed_slots.map((r) => ({
+              ...r,
+              name: undefined,
+            }));
+          setBooking(rules);
+          loaded(!!(value as Overview).booking);
+        }
+        setVariable(
+          Boolean(
+            value.item.rehab_duration_min || value.item.rehab_duration_max,
+          ),
+        );
+        setPicked(value.item.rehab_order_items || []);
         setContext(value);
         form.setFieldsValue({
           ...value.item,
@@ -208,11 +288,15 @@ export default function TherapyCatalog({
     return () => {
       active = false;
     };
-  }, [editor, form]);
+  }, [editor, form, full]);
   const creating = Boolean(editor && !editor.name);
   const currentRights = creating ? rights : context;
   const canSave = Boolean(
-    creating ? rights?.can_create : context?.can_edit && !editor?.readOnly,
+    editor?.copy && !context
+      ? false
+      : creating
+        ? rights?.can_create
+        : context?.can_edit && !editor?.readOnly,
   );
   const writable = currentRights?.write_fields || [];
   const visible = new Set(
@@ -264,6 +348,53 @@ export default function TherapyCatalog({
         : fields.some((name) => visible.has(name)),
     )
     .map(([key]) => key);
+  const wizard = full && canSave;
+  const manageBooking = rights?.can_manage_booking && bookingLoaded && canSave;
+  const pages = [
+    { key: 'basic', title: '基本信息' },
+    { key: 'orders', title: '医嘱与收费' },
+    { key: 'resources', title: '执行与预约' },
+    { key: 'review', title: '核对与保存' },
+  ].filter((p) => p.key !== 'orders' || canReadOrderLinks);
+  const step = Math.max(
+    0,
+    pages.findIndex((p) => p.key === tab),
+  );
+  function move(key: string) {
+    review(undefined);
+    setError(undefined);
+    setTab(key === 'definition' ? 'resources' : key);
+  }
+  function patch(values: Record<string, unknown>) {
+    const entries = Object.entries(values).filter(([key]) => allowed(key));
+    form.setFieldsValue(Object.fromEntries(entries));
+    for (const [key] of entries) dirty.current.add(key);
+  }
+  function bookingChange(value: typeof booking) {
+    dirty.current.add('booking');
+    setBooking(value);
+  }
+  function pickPreset(n: number) {
+    setPreset(n);
+    if (n === 5) return;
+    patch({
+      rehab_project_kind: n === 4 ? 'Assessment' : 'Treatment',
+      rehab_requires_therapist: true,
+      rehab_requires_equipment: n === 1,
+      rehab_booking_mode: n === 1 ? 'Equipment' : 'Personnel',
+      rehab_allow_outpatient: n !== 3,
+      rehab_allow_inpatient: n !== 3,
+      rehab_allow_bedside: n === 3,
+      rehab_bedside_treatment: n === 3,
+      rehab_booking_required: true,
+    });
+    if (manageBooking)
+      bookingChange({
+        ...booking,
+        rehab_group_enabled: Number(n === 2),
+        rehab_group_capacity: n === 2 ? 6 : 1,
+      });
+  }
   const resourceRelations = (
     name: Exclude<RelationField, 'rehab_order_items'>,
   ) =>
@@ -314,16 +445,89 @@ export default function TherapyCatalog({
   if (!rights) return <Skeleton active paragraph={{ rows: 5 }} />;
   return (
     <>
-      <TherapyDirectory
-        key={initialOrderItem}
-        initialOrderItem={initialOrderItem}
-        rights={rights}
-        actionRef={action}
-        onOpen={(name, readOnly) => setEditor({ name, readOnly })}
-        onCreate={() => setEditor({})}
-        onCategories={() => setCategoriesOpen(true)}
-        categoryVersion={categoryVersion}
-      />
+      {full ? (
+        <Center
+          key={initialOrderItem}
+          initialOrderItem={initialOrderItem}
+          routes={routes}
+          rights={rights}
+          actionRef={action}
+          onCategories={() => setCategoriesOpen(true)}
+          onEditor={setEditor}
+        />
+      ) : (
+        <TherapyDirectory
+          key={initialOrderItem}
+          initialOrderItem={initialOrderItem}
+          rights={rights}
+          actionRef={action}
+          onOpen={(name, readOnly) => setEditor({ name, readOnly })}
+          onCreate={() => setEditor({})}
+          onCategories={() => setCategoriesOpen(true)}
+          categoryVersion={categoryVersion}
+        />
+      )}
+      <Modal
+        open={!!saved}
+        title="治疗项目已保存"
+        onCancel={() => success(undefined)}
+        footer={null}
+        destroyOnHidden
+      >
+        <div className={ui.stack}>
+          <span>可以继续维护人员和排班，或核对新项目的预约条件。</span>
+          <NextActions routes={routes} />
+          <Space wrap>
+            <Button
+              type="primary"
+              onClick={() => {
+                openDetail(saved);
+                success(undefined);
+              }}
+            >
+              查看详情
+            </Button>
+            {rights.can_create && (
+              <>
+                <Button
+                  onClick={() => {
+                    setEditor({});
+                    success(undefined);
+                  }}
+                >
+                  继续新增
+                </Button>
+                <Button
+                  onClick={() => {
+                    setEditor({ copy: saved });
+                    success(undefined);
+                  }}
+                >
+                  复制新增
+                </Button>
+              </>
+            )}
+          </Space>
+        </div>
+      </Modal>
+      {details && (
+        <Details
+          name={details}
+          rights={rights}
+          routes={routes}
+          day={rights.site_date}
+          first="overview"
+          close={() => openDetail(undefined)}
+          edit={() => {
+            setEditor({ name: details });
+            openDetail(undefined);
+          }}
+          copy={() => {
+            setEditor({ copy: details });
+            openDetail(undefined);
+          }}
+        />
+      )}
       <DrawerForm
         title={
           <div className={styles.title}>
@@ -332,14 +536,16 @@ export default function TherapyCatalog({
             </span>
             <div>
               {creating
-                ? '新增治疗项目'
+                ? editor?.copy
+                  ? '复制治疗项目'
+                  : '新增治疗项目'
                 : canSave
                   ? '编辑治疗项目'
                   : '治疗项目详情'}
               {creating && tab !== 'basic' && draftName && (
                 <small>{draftName}</small>
               )}
-              {context && (
+              {context && !editor?.copy && (
                 <small>
                   {[
                     visible.has('rehab_display_label') &&
@@ -373,17 +579,53 @@ export default function TherapyCatalog({
           setError(undefined);
         }}
         submitter={
-          canSave
+          wizard
             ? {
-                searchConfig: { submitText: '保存治疗项目', resetText: '取消' },
-                render: (_, buttons) => [
-                  <Button key="close" disabled={saving} onClick={close}>
+                render: () => [
+                  <Button key="cancel" onClick={close} disabled={saving}>
                     取消
                   </Button>,
-                  buttons[1],
+                  step > 0 && (
+                    <Button
+                      key="prev"
+                      disabled={saving}
+                      onClick={() => move(pages[step - 1].key)}
+                    >
+                      上一步
+                    </Button>
+                  ),
+                  <Button
+                    key="next"
+                    type="primary"
+                    loading={saving}
+                    disabled={
+                      loading ||
+                      (tab === 'review' && !confirmation?.report.token)
+                    }
+                    onClick={() => form.submit()}
+                  >
+                    {tab === 'review'
+                      ? '确认保存'
+                      : tab === 'resources'
+                        ? '核对变更'
+                        : '下一步'}
+                  </Button>,
                 ],
               }
-            : { render: () => <Button onClick={close}>关闭</Button> }
+            : canSave
+              ? {
+                  searchConfig: {
+                    submitText: '保存治疗项目',
+                    resetText: '取消',
+                  },
+                  render: (_, buttons) => [
+                    <Button key="close" disabled={saving} onClick={close}>
+                      取消
+                    </Button>,
+                    buttons[1],
+                  ],
+                }
+              : { render: () => <Button onClick={close}>关闭</Button> }
         }
         onFinishFailed={({ errorFields }) => {
           const first = errorFields[0]?.name;
@@ -391,7 +633,10 @@ export default function TherapyCatalog({
           const target = Object.entries(tabFields).find(([, fields]) =>
             fields.includes(String(first[0])),
           );
-          if (target) setTab(target[0]);
+          if (target) {
+            if (wizard) move(target[0]);
+            else setTab(target[0]);
+          }
           requestAnimationFrame(() =>
             form.scrollToField(first, { block: 'center', focus: true }),
           );
@@ -402,10 +647,27 @@ export default function TherapyCatalog({
           setSaving(true);
           setError(undefined);
           try {
-            const selected = Object.fromEntries(
+            if (wizard && tab === 'review' && confirmation) {
+              if (!confirmation.report.token) return false;
+              const result = await submit(
+                confirmation.draft,
+                confirmation.report.token,
+              );
+              dirty.current.clear();
+              setEditor(undefined);
+              action.current?.reload();
+              success(result.names[0]);
+              return true;
+            }
+            if (wizard && tab !== 'resources') {
+              move(pages[step + 1].key);
+              return false;
+            }
+            const selected: Record<string, unknown> = Object.fromEntries(
               writable
                 .filter(
                   (key) =>
+                    !(wizard && creating && key === 'rehab_treatment_code') &&
                     !relationFields.includes(key as RelationField) &&
                     Object.hasOwn(values, key) &&
                     (creating || dirty.current.has(key)),
@@ -439,6 +701,59 @@ export default function TherapyCatalog({
               allowed('rehab_assessment_template')
             )
               selected.rehab_assessment_template = '';
+            if (wizard) {
+              if (
+                allowed('rehab_default_order_item') &&
+                (creating ||
+                  dirty.current.has('rehab_default_order_item') ||
+                  dirty.current.has(orderField))
+              ) {
+                const preferred = form.getFieldValue(
+                  'rehab_default_order_item',
+                );
+                selected.rehab_default_order_item = picked.some(
+                  (r) => r.order_item === preferred,
+                )
+                  ? preferred || ''
+                  : '';
+              }
+              if (dirty.current.has('rehab_duration_min') && !variable) {
+                selected.rehab_duration_min = null;
+                selected.rehab_duration_max = null;
+              }
+              if (
+                manageBooking &&
+                (dirty.current.has('booking') || editor?.copy)
+              ) {
+                for (const [key, v] of Object.entries({
+                  rehab_multi_booking: booking.rehab_group_enabled,
+                  rehab_fixed_time_booking: booking.rehab_fixed_slots_only,
+                  rehab_booking_limit: booking.rehab_group_enabled
+                    ? booking.rehab_group_capacity
+                    : 1,
+                })) {
+                  if (allowed(key)) selected[key] = v;
+                }
+              }
+              const draft: Draft = {
+                mode: 'form',
+                rows: [
+                  {
+                    name: editor?.name,
+                    modified: editor?.name ? context?.item.modified : undefined,
+                    values: selected,
+                    ...(manageBooking &&
+                    (dirty.current.has('booking') || editor?.copy)
+                      ? { booking }
+                      : {}),
+                  },
+                ],
+              };
+              const report = await change<Review>('preview', draft);
+              review({ report, draft });
+              setTab('review');
+              return false;
+            }
             await mutate('save_treatment', {
               name: context?.item.name,
               modified: context?.item.modified,
@@ -497,9 +812,29 @@ export default function TherapyCatalog({
             showIcon
           />
         )}
-        {(creating || context) && (
+        {wizard && (
+          <div className={ui.flow}>
+            <Steps
+              current={step}
+              size="small"
+              responsive={false}
+              items={pages.map((p, i) => ({
+                title: p.title,
+                disabled: saving || i >= step,
+              }))}
+              onChange={(i) => {
+                if (i < step) move(pages[i].key);
+              }}
+            />
+          </div>
+        )}
+        {wizard && tab === 'review' && confirmation && (
+          <ReviewPanel review={confirmation.report} />
+        )}
+        {((creating && !editor?.copy) || context) && (
           <Tabs
-            className={styles.tabs}
+            className={wizard ? ui.wizard : styles.tabs}
+            style={{ display: tab === 'review' ? 'none' : undefined }}
             activeKey={availableTabs.includes(tab) ? tab : availableTabs[0]}
             onChange={setTab}
             items={[
@@ -509,6 +844,14 @@ export default function TherapyCatalog({
                 forceRender: true,
                 children: (
                   <div className={styles.stack}>
+                    {wizard && creating && !editor?.copy && (
+                      <Presets
+                        selected={preset}
+                        pick={pickPreset}
+                        group={!!manageBooking}
+                        assessment={!!rights.can_select_assessment_templates}
+                      />
+                    )}
                     <TherapyEditorSection
                       title="项目资料"
                       icon={<AppstoreOutlined />}
@@ -518,15 +861,22 @@ export default function TherapyCatalog({
                         <ProFormText
                           name="rehab_treatment_code"
                           label="治疗项目编码"
+                          placeholder={
+                            wizard && creating
+                              ? '保存后自动生成（ZL-六位流水号）'
+                              : undefined
+                          }
                           fieldProps={{
                             'aria-label': '治疗项目编码',
                             maxLength: 40,
                           }}
                           disabled={
-                            !creating || !allowed('rehab_treatment_code')
+                            wizard ||
+                            !creating ||
+                            !allowed('rehab_treatment_code')
                           }
                           rules={[
-                            { required: true },
+                            { required: !wizard },
                             {
                               pattern: /^[A-Za-z0-9][A-Za-z0-9_-]{1,39}$/,
                               message:
@@ -688,6 +1038,44 @@ export default function TherapyCatalog({
                       title="时长与适用场景"
                       icon={<ClockCircleOutlined />}
                     >
+                      {wizard && allowed('default_duration') && (
+                        <Col span={24}>
+                          <div className={ui.bar}>
+                            <Space wrap>
+                              <span>常用时长</span>
+                              {[10, 15, 20, 30, 45, 60].map((n) => (
+                                <Button
+                                  size="small"
+                                  key={n}
+                                  type={n === duration ? 'primary' : 'default'}
+                                  onClick={() => patch({ default_duration: n })}
+                                >
+                                  {n} 分钟
+                                </Button>
+                              ))}
+                              {allowed('rehab_duration_min') &&
+                                allowed('rehab_duration_max') && (
+                                  <Checkbox
+                                    checked={variable}
+                                    onChange={(e) => {
+                                      setVariable(e.target.checked);
+                                      patch({
+                                        rehab_duration_min: e.target.checked
+                                          ? duration
+                                          : null,
+                                        rehab_duration_max: e.target.checked
+                                          ? duration
+                                          : null,
+                                      });
+                                    }}
+                                  >
+                                    允许调整单次时长
+                                  </Checkbox>
+                                )}
+                            </Space>
+                          </div>
+                        </Col>
+                      )}
                       {basicField(
                         'default_duration',
                         <ProFormDigit
@@ -747,25 +1135,26 @@ export default function TherapyCatalog({
                           ]}
                         />,
                       )}
-                      {(
-                        [
-                          ['rehab_duration_min', '单次最短时长（分钟）'],
-                          ['rehab_duration_max', '单次最长时长（分钟）'],
-                        ] as const
-                      ).map(([name, label]) =>
-                        basicField(
-                          name,
-                          <ProFormDigit
-                            name={name}
-                            label={label}
-                            placeholder="两项留空时使用固定时长"
-                            disabled={!allowed(name)}
-                            min={1}
-                            max={720}
-                            fieldProps={{ precision: 0 }}
-                          />,
-                        ),
-                      )}
+                      {(!wizard || variable) &&
+                        (
+                          [
+                            ['rehab_duration_min', '单次最短时长（分钟）'],
+                            ['rehab_duration_max', '单次最长时长（分钟）'],
+                          ] as const
+                        ).map(([name, label]) =>
+                          basicField(
+                            name,
+                            <ProFormDigit
+                              name={name}
+                              label={label}
+                              placeholder="两项留空时使用固定时长"
+                              disabled={!allowed(name)}
+                              min={1}
+                              max={720}
+                              fieldProps={{ precision: 0 }}
+                            />,
+                          ),
+                        )}
                       {basicField(
                         'rehab_catalog_disabled',
                         <ProFormSwitch
@@ -793,6 +1182,7 @@ export default function TherapyCatalog({
               },
               {
                 key: 'orders',
+                forceRender: Boolean(editor?.copy),
                 label: (
                   <span className={styles.tabLabel}>
                     关联医嘱项目
@@ -823,17 +1213,43 @@ export default function TherapyCatalog({
                       initial={context?.item.rehab_order_items || []}
                       editable={canEditOrderLinks}
                       onCountChange={setOrderCount}
+                      onRows={wizard ? setPicked : undefined}
                       ref={(handle) => {
                         relationRefs.current[orderField] = handle;
                       }}
                       onDirty={() => dirty.current.add(orderField)}
                     />
-                    {context && currentRights?.can_read_reference_prices && (
-                      <ReferencePrices
-                        key={context.item.modified}
-                        name={context.item.name}
+                    {wizard &&
+                      allowed('rehab_default_order_item') &&
+                      canEditOrderLinks && (
+                        <ProFormSelect
+                          name="rehab_default_order_item"
+                          label="首选医嘱（可选）"
+                          placeholder="多项时由医生选择，单项自动带出"
+                          options={picked.map((r) => ({
+                            value: r.order_item,
+                            label: r.item_name || r.order_item,
+                          }))}
+                          fieldProps={{ allowClear: true }}
+                        />
+                      )}
+                    {wizard && (
+                      <ChargeLines
+                        ids={picked
+                          .map((r) => r.order_item || '')
+                          .filter(Boolean)}
+                        day={rights.site_date}
+                        canPreview={rights.can_preview_prices}
                       />
                     )}
+                    {!wizard &&
+                      context &&
+                      currentRights?.can_read_reference_prices && (
+                        <ReferencePrices
+                          key={context.item.modified}
+                          name={context.item.name}
+                        />
+                      )}
                   </div>
                 ),
               },
@@ -851,6 +1267,28 @@ export default function TherapyCatalog({
                 forceRender: true,
                 children: (
                   <div className={styles.stack}>
+                    {wizard && (
+                      <>
+                        <DefinitionFields
+                          visible={visible}
+                          allowed={allowed}
+                          modern
+                        />
+                        {manageBooking ? (
+                          <Rules
+                            day={rights.site_date}
+                            value={booking}
+                            duration={duration}
+                            onChange={bookingChange}
+                          />
+                        ) : (
+                          <Alert
+                            type="info"
+                            title="预约时段与团体规则无维护权限，保留原配置。"
+                          />
+                        )}
+                      </>
+                    )}
                     <TherapyEditorSection
                       title="人员与设备要求"
                       icon={<TeamOutlined />}
@@ -950,44 +1388,52 @@ export default function TherapyCatalog({
                   </div>
                 ),
               },
-            ].filter((item) => availableTabs.includes(item.key))}
+            ].filter((item) =>
+              wizard
+                ? item.key !== 'definition' &&
+                  (item.key !== 'orders' || canReadOrderLinks)
+                : availableTabs.includes(item.key),
+            )}
           />
         )}
-        {!creating && context?.can_delete && !editor?.readOnly && (
-          <Popconfirm
-            title="删除此治疗项目？"
-            description="已有收费绑定或业务引用的项目需要使用停用。"
-            onConfirm={async () => {
-              if (working.current) return;
-              working.current = true;
-              setSaving(true);
-              try {
-                await mutate('delete_treatment', {
-                  name: context.item.name,
-                  modified: context.item.modified,
-                });
-                dirty.current.clear();
-                setEditor(undefined);
-                action.current?.reload();
-                message.success('治疗项目已删除');
-              } catch (reason) {
-                setError(errorMessage(reason));
-              } finally {
-                working.current = false;
-                setSaving(false);
-              }
-            }}
-          >
-            <Button
-              type="text"
-              className={styles.deleteAction}
-              danger
-              disabled={saving}
+        {(!wizard || tab === 'basic') &&
+          !creating &&
+          context?.can_delete &&
+          !editor?.readOnly && (
+            <Popconfirm
+              title="删除此治疗项目？"
+              description="已有收费绑定或业务引用的项目需要使用停用。"
+              onConfirm={async () => {
+                if (working.current) return;
+                working.current = true;
+                setSaving(true);
+                try {
+                  await mutate('delete_treatment', {
+                    name: context.item.name,
+                    modified: context.item.modified,
+                  });
+                  dirty.current.clear();
+                  setEditor(undefined);
+                  action.current?.reload();
+                  message.success('治疗项目已删除');
+                } catch (reason) {
+                  setError(errorMessage(reason));
+                } finally {
+                  working.current = false;
+                  setSaving(false);
+                }
+              }}
             >
-              删除治疗项目
-            </Button>
-          </Popconfirm>
-        )}
+              <Button
+                type="text"
+                className={styles.deleteAction}
+                danger
+                disabled={saving}
+              >
+                删除治疗项目
+              </Button>
+            </Popconfirm>
+          )}
       </DrawerForm>
       <Drawer
         title="治疗分类管理"

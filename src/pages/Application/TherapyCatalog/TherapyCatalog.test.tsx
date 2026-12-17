@@ -6,6 +6,9 @@ import TherapyCatalog from './index';
 import type { Context, Rights, Treatment } from './service';
 
 const remote = vi.hoisted(() => ({
+  center: vi.fn(),
+  change: vi.fn(),
+  submit: vi.fn(),
   api: vi.fn(),
   mutate: vi.fn(),
   links: vi.fn(),
@@ -689,4 +692,91 @@ it('recovers a failed candidate search and fits both order panels on a phone', a
     )
     .toBeVisible();
   expectFits(availableOrders);
+});
+function setupCenter() {
+  rights = {
+    ...baseline,
+    center: true,
+    can_manage_booking: true,
+    site_date: '2026-12-17',
+    can_update: true,
+  };
+  remote.center.mockImplementation(async (method) => {
+    if (method === 'listing')
+      return {
+        data: [balance],
+        success: true,
+        total: 1,
+        metrics: { all: 1, enabled: 1, config: 0, fees: 1 },
+        branches: [{ key: 'Treatment|C', label: '运动治疗', count: 1 }],
+      };
+    if (method === 'overview')
+      return {
+        ...rights,
+        item: balance,
+        can_edit: true,
+        hidden_links: false,
+        impact: { orders: 1, tasks: 0 },
+        history: [],
+        charges: {},
+      };
+    if (method === 'preflight')
+      return {
+        warnings: [],
+        issues: ['当天有排班，但班次未覆盖本治疗项目'],
+        staff: [],
+        resources: [],
+        shifts: [],
+      };
+    return {};
+  });
+}
+it('filters the treatment centre and explains unavailable shifts without a write', async () => {
+  setupCenter();
+  await mount();
+  await expect.element(getProject()).toBeVisible();
+  await page.getByRole('button', { name: /收费异常/ }).click();
+  await expect
+    .poll(() => remote.center.mock.calls.at(-1)?.[1]?.focus)
+    .toBe('fees');
+  await getProject().click();
+  await drawer.getByRole('tab', { name: '排班情况' }).click();
+  await expect
+    .element(drawer.getByText('当天有排班，但班次未覆盖本治疗项目'))
+    .toBeVisible();
+  expect(remote.change).not.toHaveBeenCalled();
+});
+it('previews a group definition before saving with an automatic code', async () => {
+  setupCenter();
+  remote.change.mockResolvedValue({
+    token: 'checked',
+    count: 1,
+    rows: [{ index: 1, label: '团体运动训练', changes: [] }],
+  });
+  remote.submit.mockResolvedValue({ names: ['T-001'], count: 1 });
+  await mount();
+  await newButton.click();
+  await drawer.getByRole('button', { name: '团体治疗' }).click();
+  await drawer
+    .getByRole('textbox', { name: '治疗项目名称' })
+    .fill('团体运动训练');
+  await drawer.getByRole('button', { name: '下一步' }).click();
+  await expect
+    .element(drawer.getByText('收费依据', { exact: true }))
+    .toBeVisible();
+  await drawer.getByRole('button', { name: '下一步' }).click();
+  await drawer.getByRole('button', { name: '核对变更' }).click();
+  await expect
+    .element(drawer.getByText('请核对变更，确认后生效'))
+    .toBeVisible();
+  expect(remote.submit).not.toHaveBeenCalled();
+  const draft = remote.change.mock.calls[0][1];
+  expect(draft.rows[0].booking).toMatchObject({
+    rehab_group_enabled: 1,
+    rehab_group_capacity: 6,
+  });
+  expect(draft.rows[0].values).not.toHaveProperty('rehab_treatment_code');
+  await drawer.getByRole('button', { name: '确认保存' }).click();
+  await expect.element(page.getByText('继续新增')).toBeVisible();
+  expect(remote.submit).toHaveBeenCalledWith(draft, 'checked');
 });

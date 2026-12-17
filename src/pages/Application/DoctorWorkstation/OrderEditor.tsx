@@ -456,15 +456,20 @@ export default function OrderEditor({
       (options) => {
         if (!active) return;
         setLinkedItems({ ...request, options });
+        const preferred =
+          !prior && !initial ? options.find((r) => r.preferred) : undefined;
         if (
           (options.length === 1 ||
+            preferred ||
             (prior && options.some((r) => r.value === prior.order_item))) &&
           form.getFieldValue('therapy_type') === selectedTherapy &&
           form.getFieldValue('care_setting') === careSetting &&
           !form.getFieldValue('order_item')
         ) {
           const item =
-            options.find((r) => r.value === prior?.order_item) ?? options[0];
+            options.find((r) => r.value === prior?.order_item) ??
+            preferred ??
+            options[0];
           form.setFieldsValue({
             order_item: item.value,
             ...itemDefaults(item),
@@ -497,6 +502,7 @@ export default function OrderEditor({
     form,
     visit.key,
     linkAttempt,
+    initial,
     prior,
   ]);
   const values = initial
@@ -961,6 +967,10 @@ export default function OrderEditor({
                         '原医嘱项目已不在可用关联中，请重新选择。'
                       ) : orderItems.length === 1 && validOrderItem ? (
                         '已带出此治疗项目唯一可用的医嘱项目。'
+                      ) : orderItems.some(
+                          (r) => r.preferred && r.value === selectedItem,
+                        ) ? (
+                        '当前为项目首选医嘱，可按本次需要改选。'
                       ) : undefined
                     }
                   />
