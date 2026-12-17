@@ -76,6 +76,13 @@ export type Values = {
   medical_department?: string;
   department?: string;
   employee_number?: string;
+  designation?: string;
+  phone?: string;
+  employment?: string;
+  title?: string;
+  photo?: string;
+  with_license?: boolean;
+  credential?: import('./centerModel').License;
   gender?: string;
   date_of_birth?: string;
   date_of_joining?: string;
@@ -108,7 +115,17 @@ export function payload(values: Values, existing: Identity) {
     existing,
   );
   const first_name = values.first_name?.trim();
+  const profile = Object.fromEntries(
+    (['phone', 'employment', 'title', 'photo'] as const)
+      .filter((k) => values[k])
+      .map((k) => [k, values[k]]),
+  );
   return {
+    ...((createEmployee || createPractitioner) &&
+      Object.keys(profile).length > 0 && { profile }),
+    ...(createPractitioner &&
+      values.with_license &&
+      values.credential && { credential: values.credential }),
     existing: Object.fromEntries(
       identityFields.filter((k) => existing[k]).map((k) => [k, existing[k]]),
     ),
@@ -125,6 +142,7 @@ export function payload(values: Values, existing: Identity) {
         gender: values.gender,
         date_of_birth: values.date_of_birth,
         date_of_joining: values.date_of_joining,
+        ...(values.designation && { designation: values.designation }),
         ...(values.department && { department: values.department }),
         ...(values.employee_number?.trim() && {
           employee_number: values.employee_number.trim(),

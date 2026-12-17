@@ -376,6 +376,7 @@ function Application({ appName, user }: { appName: string; user: RehabUser }) {
                   initialView={personnelView}
                   projectRoute={routeFor('Rehab Staff Project Scope')}
                   teamRoute={routeFor('Rehab Therapy Team')}
+                  rosterRoute={routeFor('Rehab Staff Roster Slot')}
                   renderDirectory={(source, keyword, actions) => {
                     if (source === 'user')
                       return (

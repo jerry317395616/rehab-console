@@ -64,6 +64,7 @@ export type PersonnelRow = {
 };
 
 export type PersonnelRights = {
+  center?: boolean;
   can_create_user: boolean;
   can_create_employee: boolean;
   can_create_practitioner: boolean;

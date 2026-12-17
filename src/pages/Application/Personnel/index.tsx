@@ -24,6 +24,7 @@ import {
 import { type ReactNode, useRef, useState } from 'react';
 import { errorMessage } from '../ChargeCatalog/feedback';
 import type { PersonnelAccountActions } from '../UserList';
+import Center from './Center';
 import { DirectoryPane, StaffName, staffColumns } from './DirectoryPane';
 import styles from './DirectoryPane.module.css';
 import PersonnelDrawer from './PersonnelDrawer';
@@ -104,6 +105,7 @@ type Props = {
   initialView: PersonnelView;
   projectRoute?: string;
   teamRoute?: string;
+  rosterRoute?: string;
   renderDirectory: (
     source: Source,
     keyword: string | undefined,
@@ -115,6 +117,7 @@ export default function Personnel({
   initialView,
   projectRoute,
   teamRoute,
+  rosterRoute,
   renderDirectory,
 }: Props) {
   const table = useRef<ActionType>(undefined);
@@ -277,183 +280,203 @@ export default function Personnel({
           }
         />
       )}
-      <DirectoryPane
-        title="人员名册"
-        icon={<TeamOutlined />}
-        detail={
-          total != null && !failure ? `当前范围共 ${total} 人` : undefined
-        }
-        actions={
-          <>
-            <Dropdown
-              key="directories"
-              trigger={['click']}
-              menu={{
-                items: visible.map((key) => ({
-                  key,
-                  label: directories[key],
-                  onClick: () => setDirectory({ source: key }),
-                })),
-              }}
-              disabled={!visible.length}
-            >
-              <Button>
-                专项管理 <DownOutlined aria-hidden="true" />
-              </Button>
-            </Dropdown>
-            {canCreate && (
-              <Button
-                key="add"
-                type="primary"
-                icon={<PlusOutlined aria-hidden />}
-                onClick={() => setDrawer({})}
-              >
-                新增人员
-              </Button>
-            )}
-          </>
-        }
-      >
-        <Segmented<PersonnelView>
-          size={wide ? 'middle' : 'small'}
-          aria-label="人员范围"
-          value={view}
-          options={(['all', ...visible] as PersonnelView[]).map((value) => ({
-            value,
-            label: title[value],
-          }))}
-          onChange={(next) => {
-            setView(next);
-            table.current?.setPageInfo?.({ current: 1 });
-          }}
-        />
-        <Input.Search
-          className={styles.search}
-          aria-label="搜索人员"
-          placeholder="姓名、工号、用户名或邮箱"
-          maxLength={120}
-          value={query}
-          allowClear
-          onChange={(e) => {
-            setQuery(e.target.value);
-            if (!e.target.value) {
-              setKeyword('');
-              table.current?.setPageInfo?.({ current: 1 });
-            }
-          }}
-          onSearch={(value) => {
-            setKeyword(value.trim());
-            table.current?.setPageInfo?.({ current: 1 });
-          }}
-        />
-      </DirectoryPane>
-      <ProTable<PersonnelRow, PersonnelSearch>
-        rowKey="key"
-        className={styles.records}
-        actionRef={table}
-        params={{ view, keyword }}
-        headerTitle={wide ? '人员清单' : undefined}
-        options={wide ? undefined : { density: false, setting: false }}
-        search={false}
-        pagination={{
-          defaultPageSize: 20,
-          showSizeChanger: Boolean(wide),
-          simple: !wide,
-        }}
-        tableLayout={wide ? 'fixed' : 'auto'}
-        scroll={
-          wide
-            ? {
-                x:
-                  columns.reduce(
-                    (sum, column) => sum + Number(column.width),
-                    0,
-                  ) +
-                  actionWidth +
-                  statusColumns.reduce(
-                    (sum, column) => sum + Number(column.width),
-                    0,
-                  ),
-              }
-            : undefined
-        }
-        request={async (params) => {
-          try {
-            const response = await listPeople(params);
-            setRights(response.rights);
-            setTotal(response.total);
-            setFailure('');
-            return response;
-          } catch (reason) {
-            setFailure(errorMessage(reason));
-            setRights(undefined);
-            setDrawer(undefined);
-            setRoleUser(undefined);
-            return { data: [], total: 0, success: true };
+      {rights?.center ? (
+        <Center
+          table={table}
+          rights={rights}
+          initialView={initialView}
+          links={{ projectRoute, teamRoute, rosterRoute }}
+          openDirectory={(source, term) =>
+            setDirectory({ source, keyword: term })
           }
-        }}
-        columns={staffColumns<PersonnelRow>([
-          ...columns,
-          ...statusColumns,
-          {
-            title: '操作',
-            valueType: 'option',
-            width: actionWidth,
-            fixed: wide ? 'right' : undefined,
-            render: (_, row) => {
-              const existing = visible.filter((source) => row[source]);
-              const missing = sources.filter(
-                (source) => !row[source] && rights?.[`can_create_${source}`],
-              );
-              return (
-                <Space size={4} wrap>
-                  {row.user && rights?.can_edit_user_roles && (
-                    <Button
-                      type="link"
-                      size="small"
-                      onClick={() => setRoleUser(row.user)}
-                    >
-                      配置康复岗位
-                    </Button>
-                  )}
-                  {missing.length > 0 && row.user_type !== 'Website User' && (
-                    <Button
-                      size="small"
-                      type="link"
-                      onClick={() => setDrawer({ person: row })}
-                    >
-                      {missing.length === 1
-                        ? {
-                            user: '开通账号',
-                            employee: '补建员工档案',
-                            practitioner: '补建医务档案',
-                          }[missing[0]]
-                        : '补全档案'}
-                    </Button>
-                  )}
-                  {existing.length > 0 && (
-                    <Dropdown
-                      trigger={['click']}
-                      menu={{
-                        items: existing.map((source) => ({
-                          key: source,
-                          label: directories[source],
-                          onClick: () =>
-                            setDirectory({ source, keyword: row[source] }),
-                        })),
-                      }}
-                    >
-                      <Button type="link" size="small">
-                        查看档案
-                      </Button>
-                    </Dropdown>
-                  )}
-                </Space>
-              );
-            },
-          },
-        ])}
-      />
+          onboard={(person) => setDrawer({ person })}
+          jobs={setRoleUser}
+        />
+      ) : (
+        <>
+          <DirectoryPane
+            title="人员名册"
+            icon={<TeamOutlined />}
+            detail={
+              total != null && !failure ? `当前范围共 ${total} 人` : undefined
+            }
+            actions={
+              <>
+                <Dropdown
+                  key="directories"
+                  trigger={['click']}
+                  menu={{
+                    items: visible.map((key) => ({
+                      key,
+                      label: directories[key],
+                      onClick: () => setDirectory({ source: key }),
+                    })),
+                  }}
+                  disabled={!visible.length}
+                >
+                  <Button>
+                    专项管理 <DownOutlined aria-hidden="true" />
+                  </Button>
+                </Dropdown>
+                {canCreate && (
+                  <Button
+                    key="add"
+                    type="primary"
+                    icon={<PlusOutlined aria-hidden />}
+                    onClick={() => setDrawer({})}
+                  >
+                    新增人员
+                  </Button>
+                )}
+              </>
+            }
+          >
+            <Segmented<PersonnelView>
+              size={wide ? 'middle' : 'small'}
+              aria-label="人员范围"
+              value={view}
+              options={(['all', ...visible] as PersonnelView[]).map(
+                (value) => ({
+                  value,
+                  label: title[value],
+                }),
+              )}
+              onChange={(next) => {
+                setView(next);
+                table.current?.setPageInfo?.({ current: 1 });
+              }}
+            />
+            <Input.Search
+              className={styles.search}
+              aria-label="搜索人员"
+              placeholder="姓名、工号、用户名或邮箱"
+              maxLength={120}
+              value={query}
+              allowClear
+              onChange={(e) => {
+                setQuery(e.target.value);
+                if (!e.target.value) {
+                  setKeyword('');
+                  table.current?.setPageInfo?.({ current: 1 });
+                }
+              }}
+              onSearch={(value) => {
+                setKeyword(value.trim());
+                table.current?.setPageInfo?.({ current: 1 });
+              }}
+            />
+          </DirectoryPane>
+          <ProTable<PersonnelRow, PersonnelSearch>
+            rowKey="key"
+            className={styles.records}
+            actionRef={table}
+            params={{ view, keyword }}
+            headerTitle={wide ? '人员清单' : undefined}
+            options={wide ? undefined : { density: false, setting: false }}
+            search={false}
+            pagination={{
+              defaultPageSize: 20,
+              showSizeChanger: Boolean(wide),
+              simple: !wide,
+            }}
+            tableLayout={wide ? 'fixed' : 'auto'}
+            scroll={
+              wide
+                ? {
+                    x:
+                      columns.reduce(
+                        (sum, column) => sum + Number(column.width),
+                        0,
+                      ) +
+                      actionWidth +
+                      statusColumns.reduce(
+                        (sum, column) => sum + Number(column.width),
+                        0,
+                      ),
+                  }
+                : undefined
+            }
+            request={async (params) => {
+              try {
+                const response = await listPeople(params);
+                setRights(response.rights);
+                setTotal(response.total);
+                setFailure('');
+                return response;
+              } catch (reason) {
+                setFailure(errorMessage(reason));
+                setRights(undefined);
+                setDrawer(undefined);
+                setRoleUser(undefined);
+                return { data: [], total: 0, success: true };
+              }
+            }}
+            columns={staffColumns<PersonnelRow>([
+              ...columns,
+              ...statusColumns,
+              {
+                title: '操作',
+                valueType: 'option',
+                width: actionWidth,
+                fixed: wide ? 'right' : undefined,
+                render: (_, row) => {
+                  const existing = visible.filter((source) => row[source]);
+                  const missing = sources.filter(
+                    (source) =>
+                      !row[source] && rights?.[`can_create_${source}`],
+                  );
+                  return (
+                    <Space size={4} wrap>
+                      {row.user && rights?.can_edit_user_roles && (
+                        <Button
+                          type="link"
+                          size="small"
+                          onClick={() => setRoleUser(row.user)}
+                        >
+                          配置康复岗位
+                        </Button>
+                      )}
+                      {missing.length > 0 &&
+                        row.user_type !== 'Website User' && (
+                          <Button
+                            size="small"
+                            type="link"
+                            onClick={() => setDrawer({ person: row })}
+                          >
+                            {missing.length === 1
+                              ? {
+                                  user: '开通账号',
+                                  employee: '补建员工档案',
+                                  practitioner: '补建医务档案',
+                                }[missing[0]]
+                              : '补全档案'}
+                          </Button>
+                        )}
+                      {existing.length > 0 && (
+                        <Dropdown
+                          trigger={['click']}
+                          menu={{
+                            items: existing.map((source) => ({
+                              key: source,
+                              label: directories[source],
+                              onClick: () =>
+                                setDirectory({ source, keyword: row[source] }),
+                            })),
+                          }}
+                        >
+                          <Button type="link" size="small">
+                            查看档案
+                          </Button>
+                        </Dropdown>
+                      )}
+                    </Space>
+                  );
+                },
+              },
+            ])}
+          />
+        </>
+      )}
       {rights && drawer && (
         <PersonnelDrawer
           open

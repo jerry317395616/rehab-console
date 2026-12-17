@@ -4,11 +4,14 @@ import { page } from 'vitest/browser';
 import { render } from 'vitest-browser-react';
 import Personnel from './index';
 
-const api = vi.hoisted(() => ({ listPeople: vi.fn() }));
+const api = vi.hoisted(() => ({
+  listPeople: vi.fn(),
+  getMappedDepartments: vi.fn(),
+}));
 vi.mock('./service', () => api);
 vi.mock('./PersonnelDrawer', () => ({ default: () => null }));
 vi.mock('./PersonnelJobsDrawer', () => ({ default: () => null }));
-vi.mock('@umijs/max', () => ({ Link: () => null }));
+vi.mock('@umijs/max', () => ({ Link: () => null, request: vi.fn() }));
 vi.mock('../ChargeCatalog/feedback', () => ({ errorMessage: String }));
 
 const scopes = [
