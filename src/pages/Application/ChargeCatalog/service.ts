@@ -9,6 +9,11 @@ export type Capability = {
   write_fields: string[];
 };
 export type ChargeOptions = {
+  workspace?: boolean;
+  site_date?: string;
+  can_export?: boolean;
+  can_bind?: boolean;
+  can_export_price?: boolean;
   item: Capability;
   price: Capability;
   can_read_groups: boolean;
@@ -17,6 +22,28 @@ export type ChargeOptions = {
   can_read_order_items: boolean;
 };
 export type ChargeItem = {
+  no_record?: boolean;
+  order_count?: number;
+  therapy_count?: number;
+  issues?: string[];
+  tips?: string[];
+  orders?: {
+    name: string;
+    label?: string;
+    scheme?: string;
+    active: boolean;
+    default_qty: number;
+    uom: string;
+    requirement: string;
+    quantity_mode: string;
+  }[];
+  therapies?: {
+    name: string;
+    label: string;
+    code?: string;
+    order: string;
+    active: boolean;
+  }[];
   name: string;
   modified: string;
   item_code?: string;
@@ -31,6 +58,11 @@ export type ChargeItem = {
   can_delete: boolean;
   price?: {
     status: 'priced' | 'missing' | 'ambiguous';
+    period?: string;
+    valid_from?: string;
+    valid_upto?: string;
+    last_end?: string;
+    next_start?: string;
     amount?: number;
     currency?: string;
     uom?: string;
@@ -125,6 +157,7 @@ export type List<T> = {
   data: T[];
   total: number;
   success: boolean;
+  totals?: Record<string, number>;
   read_fields?: string[];
   can_create?: boolean;
 };

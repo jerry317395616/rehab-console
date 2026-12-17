@@ -19,7 +19,7 @@ vi.mock('./service', async (original) => ({
   ...(await original<typeof import('./service')>()),
   ...api,
 }));
-vi.mock('@umijs/max', () => ({ request: vi.fn() }));
+vi.mock('@umijs/max', () => ({ request: vi.fn(), Link: () => null }));
 const itemFields = [
   'item_name',
   'stock_uom',
@@ -213,4 +213,35 @@ it('uses a group drawer on small screens and respects read-only capabilities', a
   expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(
     window.innerWidth + 1,
   );
+});
+it('区分未建价格和指定价目表下无有效价，按完整目录统计并筛选', async () => {
+  await page.viewport(1366, 768);
+  api.getOptions.mockResolvedValue({
+    ...options,
+    workspace: true,
+    site_date: '2026-12-17',
+  });
+  api.searchPriceOptions.mockResolvedValue([
+    { value: '门诊', label: '门诊' },
+    { value: '住院', label: '住院' },
+  ]);
+  api.getItems.mockImplementation(async (p) => ({
+    data: [{ ...rows[0], order_count: 2, therapy_count: 3 }],
+    total: 1,
+    success: true,
+    totals: { all: 19, enabled: 19, unpriced: p.price_list ? 18 : 17 },
+  }));
+  await mount();
+  const missing = page.getByRole('button', { name: /未建价格/ });
+  await expect.element(missing).toHaveTextContent('未建价格17');
+  await missing.click();
+  await expect
+    .poll(() => api.getItems.mock.lastCall?.[0].focus)
+    .toBe('unpriced');
+  await page.getByRole('combobox', { name: '收费价目表' }).click();
+  await page.getByText('门诊', { exact: true }).last().click();
+  await expect
+    .element(page.getByRole('button', { name: /无有效价/ }))
+    .toHaveTextContent('无有效价18');
+  await expect.poll(() => api.getItems.mock.lastCall?.[0].focus).toBe('all');
 });

@@ -9,7 +9,8 @@ import {
   ProFormTextArea,
   ProTable,
 } from '@ant-design/pro-components';
-import { Alert, App, Button, Form } from 'antd';
+import { Alert, App, Button, Form, Tag, Tooltip } from 'antd';
+import dayjs from 'dayjs';
 import React, { useRef, useState } from 'react';
 import {
   DataSection,
@@ -35,7 +36,13 @@ export default function PriceManager({
   itemCode,
   capabilities,
   onSaved,
+  siteDate,
+  unit,
+  preferred,
 }: {
+  siteDate?: string;
+  unit?: string;
+  preferred?: string;
   itemCode: string;
   capabilities: Capability;
   onSaved: () => void;
@@ -50,7 +57,13 @@ export default function PriceManager({
   const [saving, setSaving] = useState(false);
   function open(value: PriceAction) {
     form.resetFields();
-    if (value.kind !== 'create') form.setFieldsValue(value.price);
+    if (value.kind === 'create')
+      form.setFieldsValue({
+        uom: unit,
+        price_list: preferred,
+        valid_from: siteDate,
+      });
+    else if (value.kind === 'edit') form.setFieldsValue(value.price);
     setAction(value);
     setError(undefined);
     dirty.current = false;
@@ -80,7 +93,8 @@ export default function PriceManager({
         params={{ item_code: itemCode }}
         request={(params) => getPrices(itemCode, params)}
         pagination={{ defaultPageSize: 10 }}
-        scroll={{ x: 600 }}
+        scroll={{ x: 680 }}
+        size="small"
         columns={[
           {
             title: '价目表 / 单位',
@@ -135,6 +149,32 @@ export default function PriceManager({
                 }
               />
             ),
+          },
+          {
+            title: '状态',
+            width: 112,
+            hideInTable:
+              !siteDate ||
+              !readable.has('valid_from') ||
+              !readable.has('valid_upto'),
+            render: (_, r) => {
+              const date = siteDate || '';
+              const [state, color] =
+                r.valid_from && r.valid_from > date
+                  ? ['尚未生效', 'processing']
+                  : r.valid_upto && r.valid_upto < date
+                    ? ['已过期', 'default']
+                    : r.valid_upto &&
+                        r.valid_upto <=
+                          dayjs(date).add(30, 'day').format('YYYY-MM-DD')
+                      ? ['即将到期', 'warning']
+                      : ['生效中', 'success'];
+              return (
+                <Tooltip title={readable.has('note') ? r.note : undefined}>
+                  <Tag color={color}>{state}</Tag>
+                </Tooltip>
+              );
+            },
           },
           {
             title: '操作',
@@ -273,6 +313,15 @@ export default function PriceManager({
               type="info"
               showIcon
               title="原价格将保留，并在新价格生效前一天截止。"
+              description={
+                action?.kind === 'change' ? (
+                  <span>
+                    {action.price.price_list}　原价{' '}
+                    {action.price.price_list_rate} {action.price.currency} /{' '}
+                    {action.price.uom}
+                  </span>
+                ) : undefined
+              }
               style={{ marginBottom: 16 }}
             />
             <div className={dataStyles.fields}>

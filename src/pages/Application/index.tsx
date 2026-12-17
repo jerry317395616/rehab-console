@@ -451,7 +451,11 @@ function Application({ appName, user }: { appName: string; user: RehabUser }) {
               <InspectionRecords key={`${appName}:${selectedItem.id}`} />
             ) : selectedItem?.target?.type === 'Report' &&
               selectedItem.target.name === 'Rehab Charge Catalog' ? (
-              <ChargeCatalog key={`${appName}:${selectedItem.id}`} />
+              <ChargeCatalog
+                key={`${appName}:${selectedItem.id}`}
+                orderRoute={routeFor('Rehab Order Item')}
+                therapyRoute={routeFor('Therapy Type')}
+              />
             ) : intake && selected && selectedItem ? (
               <PatientIntake
                 key={queueKey}
