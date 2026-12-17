@@ -62,6 +62,7 @@ export default function OrganizationFields({
   company,
   values,
   methods,
+  embedded,
 }: {
   visible: CompanyField[];
   writable: CompanyField[];
@@ -70,6 +71,7 @@ export default function OrganizationFields({
   company?: string;
   values?: CompanyValues;
   methods: string[];
+  embedded?: boolean;
 }) {
   function formField(field: CompanyField) {
     const label = labels[field];
@@ -165,7 +167,7 @@ export default function OrganizationFields({
   }
   return (
     <div className={styles.sections}>
-      {!view && (
+      {!view && !embedded && (
         <FormSectionNav
           sections={groups
             .filter((group) =>
