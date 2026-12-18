@@ -243,12 +243,12 @@ export default function TemplateHub({
       };
     })
     .filter((n) => n.children.length || n.match);
-  const paper = (
+  const paper = (embedded = false) => (
     <>
       {problem ? (
         <Alert showIcon type="error" title={problem} />
       ) : sample?.body ? (
-        <Paper sample={sample} />
+        <Paper sample={sample} embedded={embedded} />
       ) : current && !sample ? (
         <Spin />
       ) : (
@@ -531,7 +531,7 @@ export default function TemplateHub({
               </small>
             </div>
           )}
-          {paper}
+          {paper(true)}
         </div>
       </div>
       <Drawer
@@ -552,7 +552,7 @@ export default function TemplateHub({
         size="min(840px,100vw)"
         onClose={() => expand(false)}
       >
-        {paper}
+        {expanded && paper()}
       </Drawer>
     </div>
   );

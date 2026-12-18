@@ -1,0 +1,35 @@
+.paper {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  height: calc(100dvh - 112px);
+  min-height: 240px;
+  min-width: 0;
+}
+.paper[data-embedded="true"] {
+  flex: 1;
+  height: auto;
+  min-height: 0;
+}
+.paper iframe {
+  min-height: 0;
+  width: 100%;
+  flex: 1;
+  border: 0;
+  border-radius: 6px;
+  background: #edf2f5;
+}
+.bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  color: #546b79;
+}
+.bar span:first-child {
+  margin-right: auto;
+}
+.bar > :nth-child(2) {
+  width: 99px;
+}

@@ -1,5 +1,8 @@
 import { Alert, Button, Spin } from 'antd';
 import { useEffect, useRef, useState } from 'react';
+import { MedicalPaper } from '../MedicalPaper';
+import type { PageContext } from '../MedicalPaper/paginate';
+import { editorStyle } from '../MedicalPaper/style';
 import css from './Chart.module.css';
 
 // An opaque origin, no storage, no Drive document and no network requests by the editor.
@@ -9,16 +12,24 @@ const writerUrl = new URL(
 );
 const policy =
   "default-src 'none'; base-uri 'none'; form-action 'none'; style-src 'unsafe-inline'";
-const src = `<!DOCTYPE html><html lang="zh-CN"><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${policy};script-src ${writerUrl.origin}"><div id="writer"></div><script src="${writerUrl.href}"></script></html>`;
+const src = `<!DOCTYPE html><html lang="zh-CN"><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${policy};script-src ${writerUrl.origin}"><style>${editorStyle}</style><div id="writer"></div><script src="${writerUrl.href}"></script></html>`;
 
-export function ReadOnly({ html }: { html: string }) {
+export function ReadOnly({
+  html,
+  context,
+}: {
+  html: string;
+  context: PageContext;
+}) {
   return (
-    <iframe
-      title="病历正文预览"
-      sandbox=""
-      className={css.preview}
-      srcDoc={`<!DOCTYPE html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${policy}"><style>body{padding:1rem 1.5rem;font:16px/1.9 system-ui;color:#203648;overflow-wrap:anywhere}table{width:100%;border-collapse:collapse}th,td{border:1px solid #a6bbcc;padding:6px}</style>${html}`}
-    />
+    <div className={css.preview} style={{ display: 'flex', padding: 8 }}>
+      <MedicalPaper
+        html={html}
+        embedded
+        label="病历正文预览"
+        context={context}
+      />
+    </div>
   );
 }
 export default function WriterFrame({

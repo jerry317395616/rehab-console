@@ -29,7 +29,7 @@
 .treeName{overflow-wrap:anywhere;
  small{color:var(--muted);font-variant-numeric:tabular-nums}
 }
-.center,.viewer,.paper{display:flex;flex-direction:column;min-width:0;min-height:0;}
+.center,.viewer{display:flex;flex-direction:column;min-width:0;min-height:0;}
 .scroll{overflow:auto;flex:1;border-radius:10px 10px 0 0;
  :global(.ant-pro-card-body){padding:0!important;}
  :global(.ant-table-tbody>tr){cursor:pointer;}
@@ -49,10 +49,6 @@
  >.cell{padding:0 0 10px;border-bottom:1px solid var(--edge)}
 }
 .foot{justify-content:flex-end;border-top:1px solid var(--edge);padding:10px;flex-wrap:wrap}
-.paper{flex:1;gap:8px;
- iframe{width:100%;border:none;border-radius:7px;flex:1 0 auto;height:calc(100dvh - 160px)}
-}
-.viewer .paper iframe{height:0;flex:1}
 .library{display:grid;gap:14px;min-width:0;align-content:start;
  section{display:grid;gap:2px;}
  section>strong{font-size:13px;color:#546e81;padding-bottom:4px}

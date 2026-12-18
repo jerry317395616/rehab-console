@@ -1,42 +1,36 @@
-import { PrinterOutlined } from '@ant-design/icons';
-import { Button, Space, Typography } from 'antd';
-import { useRef } from 'react';
+import { Typography } from 'antd';
+import { MedicalPaper } from '../MedicalPaper';
 import css from './hub.module.less';
 import type { Detail, Preview } from './service';
 
-export function Paper({ sample }: { sample: Preview }) {
-  const frame = useRef<HTMLIFrameElement>(null);
+export function Paper({
+  sample,
+  embedded,
+}: {
+  sample: Preview;
+  embedded?: boolean;
+}) {
   const content =
     sample.html ||
-    '<div style="white-space:pre-wrap">' +
-      sample.body
-        .replaceAll('&', '&amp;')
-        .replaceAll('<', '&lt;')
-        .replaceAll('>', '&gt;') +
-      '</div>';
+    sample.body
+      .split('\n')
+      .map(
+        (line) =>
+          '<p>' +
+          line
+            .replaceAll('&', '&amp;')
+            .replaceAll('<', '&lt;')
+            .replaceAll('>', '&gt;') +
+          '</p>',
+      )
+      .join('');
   return (
-    <div className={css.paper}>
-      <Space className={css.line}>
-        <Typography.Text type="secondary">A4 · 示例数据</Typography.Text>
-        <Button
-          icon={<PrinterOutlined />}
-          size="small"
-          onClick={() => frame.current?.contentWindow?.print()}
-        >
-          打印预览
-        </Button>
-      </Space>
-      <iframe
-        ref={frame}
-        title="模板示例正文"
-        sandbox="allow-same-origin allow-modals"
-        srcDoc={`<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none';style-src 'unsafe-inline';base-uri 'none';form-action 'none'"><style>
- *{box-sizing:border-box}html{background:#eef3f6}body{margin:12px auto;width:94%;background:white;color:#172e42;box-shadow:0 1px 6px #24445516;min-height:133vw;padding:8%;font:14px/1.7 system-ui;overflow-wrap:anywhere}
- h1,h2,h3,p{margin:.4em 0}td,th{border:1px solid #bac8d3;padding:5px;vertical-align:top}table{border-collapse:collapse;width:100%;table-layout:fixed}tr{break-inside:avoid}
- @page{size:A4;margin:18mm} @media print{html,body{background:white;min-height:0;margin:0;padding:0;width:auto;box-shadow:none;font-size:11pt}}
- </style><body>${content}</body></html>`}
-      />
-    </div>
+    <MedicalPaper
+      html={content}
+      context={{ title: '病历模板 V' + sample.revision, watermark: '示例数据' }}
+      label="模板示例正文"
+      embedded={embedded}
+    />
   );
 }
 

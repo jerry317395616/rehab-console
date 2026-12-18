@@ -50,6 +50,7 @@ const tools=[
 ]
 // Ignore generated heading anchors, which are UI state rather than chart edits.
 function stable(value){return value.replace(/ (?:data-toc-id|id)="toc-[a-zA-Z0-9-]+"/g,'')}
+let observer
 let previous
 function send(type,html){
  const body=stable(html)
@@ -71,9 +72,15 @@ watch(editor,instance=>{
       if(!instance.chain().focus().insertContent(data.html).run())send('error')
    }
  }
+ observer?.disconnect()
+ const host=instance.view.dom.closest('.paper')
+ if(host){
+  observer=new ResizeObserver(([entry])=>host.style.setProperty('--clinical-scale',String(Math.min(1,Math.max(.36,(entry.contentRect.width-2)/(210*96/25.4))))))
+  observer.observe(host)
+ }
  send('ready',instance.getHTML())
 },{flush:'post'})
-onBeforeUnmount(()=>props.port.close())
+onBeforeUnmount(()=>{ observer?.disconnect();props.port.close() })
 function source(){
  const bytes=Uint8Array.from(atob(__WRITER_CODE__),s=>s.charCodeAt(0))
  const link=document.createElement('a')
@@ -92,9 +99,7 @@ body{margin:0;color:#1e3346;font:14px system-ui,'Microsoft Yahei',sans-serif;bac
 .tools button:nth-child(5){font-weight:800}.tools button:nth-child(6){font-style:italic}.tools button:nth-child(7){text-decoration:underline}
 .tools a{color:#587181;font-size:12px;padding:4px 7px;margin-left:auto}
 .paper{padding:12px;height:calc(100dvh - 47px);overflow:auto;overscroll-behavior:contain}
-.prose-v3{max-width:860px;margin:auto;background:white;border:1px solid #dce5ed;box-shadow:0 2px 7px #2342a008}
-.paper .ProseMirror{min-height:calc(100dvh - 78px);padding:clamp(16px,4vw,46px);font:16px/1.95 system-ui,'Microsoft Yahei',sans-serif;outline:none;overflow-wrap:anywhere}
-.paper .ProseMirror p{margin:0 0 10px}.paper h2{font-size:20px;margin:12px 0}.paper table{border-collapse:collapse;width:100%;table-layout:fixed}
-.paper td,.paper th{border:1px solid #b5c4cc;padding:6px}.paper th,.paper .selectedCell{background:#eaf4f5}
+.prose-v3{margin:auto;max-width:none}
+.paper .ProseMirror{outline:none;white-space:pre-wrap}
 .paper p.is-editor-empty:first-child::before{content:attr(data-placeholder);color:#7b8c9a;float:left;pointer-events:none;height:0}
 </style>

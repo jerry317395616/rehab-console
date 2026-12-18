@@ -4,6 +4,7 @@ import {
   FileAddOutlined,
   HistoryOutlined,
   PaperClipOutlined,
+  PrinterOutlined,
   ReloadOutlined,
   SaveOutlined,
   StarFilled,
@@ -29,6 +30,7 @@ import {
 } from 'antd';
 import { useEffect, useRef, useState } from 'react';
 import { errorMessage } from '../ChargeCatalog/feedback';
+import { MedicalPaper } from '../MedicalPaper';
 import MedicalTemplates from '../MedicalTemplates';
 import PatientOutcome from '../PatientOutcome';
 import css from './Chart.module.css';
@@ -216,6 +218,7 @@ function Chart({
   const [error, setError] = useState('');
   const [ready, setReady] = useState(false);
   const [epoch, reset] = useState(0);
+  const [proof, showProof] = useState(false);
   const [template, choose] = useState<string>();
   const picker = useChartTemplates(initial);
   const [library, manage] = useState(false);
@@ -429,6 +432,13 @@ function Chart({
   }
   const base = selected?.identity ?? initial.identity;
   const title = selected?.title ?? draft.title;
+  const pageContext = {
+    name: base.patient_name,
+    patient: base.patient,
+    visit: base.name,
+    title,
+    watermark: selected?.status === 'Completed' ? undefined : '草稿',
+  };
   const refs = selected?.refs ?? draft.refs;
   const metadata = selected ? selected.template : draft.template;
   const status =
@@ -478,6 +488,13 @@ function Chart({
               >
                 {status}
               </small>
+              <Button
+                icon={<PrinterOutlined />}
+                disabled={!ready || locked || !text(draft.html)}
+                onClick={() => showProof(true)}
+              >
+                分页预览
+              </Button>
               <Button
                 icon={<SaveOutlined />}
                 disabled={locked || !ready || blocked || !dirty}
@@ -569,6 +586,20 @@ function Chart({
             )
           )}
         </div>
+        {proof && editable && (
+          <Drawer
+            open
+            size="min(944px, 100vw)"
+            title="病历分页预览"
+            onClose={() => showProof(false)}
+          >
+            <MedicalPaper
+              label="病历草稿分页预览"
+              html={draft.html}
+              context={pageContext}
+            />
+          </Drawer>
+        )}
         {error && (
           <Alert
             showIcon
@@ -645,7 +676,7 @@ function Chart({
                 />
               )
             )}
-            <ReadOnly html={selected.html} />
+            <ReadOnly html={selected.html} context={pageContext} />
           </>
         ) : editable ? (
           <WriterFrame

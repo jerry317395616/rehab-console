@@ -15,6 +15,7 @@ import { Alert, App, Button, Drawer, Form, Space, Typography } from 'antd';
 import { useEffect, useRef, useState } from 'react';
 import { errorMessage } from '../ChargeCatalog/feedback';
 import { DataSection, dataStyles } from '../DataWorkspace';
+import { MedicalPaper } from '../MedicalPaper';
 import CategoryDirectory from './CategoryDirectory';
 import * as S from './service';
 import TemplateHub from './TemplateHub';
@@ -28,6 +29,7 @@ const actions = {
   approve: '审核通过',
   reject: '审核驳回',
   revise: '新建版本',
+  recall: '撤回并修订',
   discard: '作废草稿',
   withdraw: '停用版本',
 };
@@ -130,7 +132,10 @@ export default function MedicalTemplates({
     }
     modal.confirm({
       title: actions[action],
-      content: row?.template_title,
+      content:
+        action === 'recall'
+          ? '撤回此版本的审核，保留原文并建立下一版草稿。修订后需要重新提交审核。'
+          : row?.template_title,
       onOk: async () => {
         if (!(await transition(action))) throw new Error('模板状态未更新');
       },
@@ -217,6 +222,7 @@ export default function MedicalTemplates({
     operations.push('discard');
   }
   if (row?.can_review) operations.push('approve', 'reject');
+  if (row?.can_recall) operations.push('recall');
   if (row?.can_revise) operations.push('revise');
   if (row?.can_withdraw) operations.push('withdraw');
   const initial: Partial<S.Values> = draft?.copy
@@ -455,6 +461,21 @@ export default function MedicalTemplates({
                   )
                 }
               />
+            ) : row?.rich_body || draft.copy?.rich_body ? (
+              <div
+                style={{
+                  display: 'flex',
+                  height: 'min(46dvh,480px)',
+                  marginBottom: 12,
+                }}
+              >
+                <MedicalPaper
+                  embedded
+                  label="模板原文排版"
+                  html={row?.rich_body || draft.copy?.rich_body || ''}
+                  context={{ title: '病历模板', watermark: '模板原文' }}
+                />
+              </div>
             ) : (
               (row?.body || draft.copy?.body) && (
                 <Typography.Paragraph style={{ whiteSpace: 'pre-wrap' }}>
@@ -464,7 +485,8 @@ export default function MedicalTemplates({
             )}
             {editable && options?.writer_ready && (!row || dirty) && (
               <Typography.Paragraph type="secondary">
-                保存本次模板资料后，即可打开 Writer 编辑正文。
+                点击下方按钮即可保存并打开
+                Writer，编辑后用「校验与预览」检查分页。
               </Typography.Paragraph>
             )}
             <Space wrap>
@@ -556,7 +578,7 @@ export default function MedicalTemplates({
           title={`示例预览 V${sample.revision}`}
           open
           onClose={() => setSample(undefined)}
-          size="min(740px, 100vw)"
+          size="min(944px, 100vw)"
         >
           <Paper sample={sample} />
         </Drawer>

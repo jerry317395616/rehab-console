@@ -3,6 +3,7 @@ import { Alert, App, Button, Drawer, Select, Space, Typography } from 'antd';
 import { useEffect, useRef, useState } from 'react';
 import { errorMessage } from '../ChargeCatalog/feedback';
 import { DataTitle, dataStyles } from '../DataWorkspace';
+import { styleTemplateEditor } from '../MedicalPaper/style';
 import css from './hub.module.less';
 import {
   type Detail,
@@ -90,6 +91,7 @@ export default function WriterEditor({
     let interval: number;
     let timeout: number;
     let initialized: Document | null = null;
+    let unstyle: (() => void) | undefined;
     function mark(e: Event) {
       if (
         e.isTrusted &&
@@ -98,6 +100,7 @@ export default function WriterEditor({
         schedule.current();
     }
     function detach() {
+      unstyle?.();
       initialized?.removeEventListener('input', mark, true);
       window.clearTimeout(timer.current);
     }
@@ -122,6 +125,7 @@ export default function WriterEditor({
         initialBody.current = active.getHTML();
         initialized = iframe?.contentDocument ?? null;
         initialized?.addEventListener('input', mark, true);
+        if (initialized) unstyle = styleTemplateEditor(initialized);
         setReady(true);
       } catch (reason) {
         setLoadError(errorMessage(reason));
@@ -391,7 +395,7 @@ export default function WriterEditor({
             title="校验通过 · 示例预览"
             open
             onClose={() => show(undefined)}
-            size="min(810px,100vw)"
+            size="min(944px,100vw)"
           >
             <Paper sample={sample} />
           </Drawer>

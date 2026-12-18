@@ -46,6 +46,7 @@ export type Detail = Header & {
   reviewed_by_name?: string;
   can_edit: boolean;
   can_revise: boolean;
+  can_recall?: boolean;
   can_review: boolean;
   can_withdraw: boolean;
   history: Pick<Header, 'name' | 'revision' | 'status'>[];
