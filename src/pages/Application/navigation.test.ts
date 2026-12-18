@@ -110,3 +110,70 @@ describe('native sidebar navigation', () => {
     ]);
   });
 });
+
+describe('排班管理入口', () => {
+  const plan = {
+    id: 'plan',
+    title: '排班计划管理',
+    target: { type: 'DocType', name: 'Rehab Staff Roster Plan' },
+  };
+  const slot = {
+    id: 'slot',
+    title: '排班明细管理',
+    target: { type: 'DocType', name: 'Rehab Staff Roster Slot' },
+  };
+  const native: ApplicationModule = {
+    name: 'Rehab',
+    title: '康复管理',
+    items: [plan, slot],
+    default_item_id: 'slot',
+    navigation: [
+      leaf('home'),
+      section('排班与分派', [
+        { ...leaf('a', 'plan'), title: plan.title },
+        { ...leaf('b', 'slot'), title: slot.title },
+        leaf('治疗预约'),
+      ]),
+    ],
+  };
+  it('用授权清单关联没有 target 的生产菜单节点，保留原路由和父级', () => {
+    expect(navigationEntries(native).map(({ item }) => item.title)).toEqual([
+      'home',
+      '排班管理',
+      '治疗预约',
+    ]);
+    expect(landingItem(native)?.key).toBe('a');
+    expect(selectedEntry(native, 'slot', 'b')?.item.id).toBe('plan');
+    expect(selectedEntry(native, 'slot', 'b')?.parents[0]?.key).toBe(
+      '排班与分派',
+    );
+    expect(native.items).toEqual([plan, slot]);
+    expect(
+      navigationEntries({ ...native, navigation: moduleNavigation(native) }),
+    ).toEqual(navigationEntries(native));
+  });
+  it.each([plan, slot])('单项授权只保留 $title', (item) => {
+    const partial = {
+      ...native,
+      items: [item],
+      navigation: [{ ...leaf('a', item.id), title: item.title }],
+    };
+    expect(navigationEntries(partial).map((r) => r.item.title)).toEqual([
+      item.title,
+    ]);
+    expect(
+      selectedEntry(partial, item === slot ? plan.id : slot.id),
+    ).toBeUndefined();
+  });
+  it('兼容扁平清单并避免重复入口', () => {
+    expect(
+      moduleNavigation({ ...native, navigation: undefined }),
+    ).toMatchObject([{ title: '排班管理', id: 'plan' }]);
+    expect(
+      navigationEntries({
+        ...native,
+        navigation: [leaf('plan'), leaf('slot'), leaf('other', 'plan')],
+      }),
+    ).toHaveLength(1);
+  });
+});

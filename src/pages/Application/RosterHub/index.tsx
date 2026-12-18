@@ -360,7 +360,7 @@ export default function RosterHub({
                   <Alert
                     type="info"
                     title="当前科室本周没有启用的排班计划"
-                    description="可以切换周次，或查看计划的启用状态和有效期。已有班次仍可通过排班明细管理。"
+                    description="可以切换周次，或查看计划的启用状态和有效期。已有班次可在「排班明细」中查看。"
                     action={
                       <Button onClick={() => setTab('plans')}>查看计划</Button>
                     }

@@ -23,6 +23,7 @@ import {
   defaultSections,
   moduleNavigation,
   navigationEntries,
+  rosterPair,
   selectedEntry,
 } from './navigation';
 
@@ -206,11 +207,15 @@ export default function ApplicationNavigation({
 
   const term = collapsed ? '' : query.trim().toLocaleLowerCase();
   const matches = term
-    ? modules.flatMap((module) =>
-        navigationEntries(module)
+    ? modules.flatMap((module) => {
+        const roster = rosterPair(module);
+        return navigationEntries(module)
           .filter(({ item, parents }) =>
             [
               item.title,
+              ...(roster && item.id === roster.plan.id
+                ? [roster.plan.title, roster.slot.title]
+                : []),
               module.title,
               ...parents.map((parent) => parent.title),
             ].some((title) => title.toLocaleLowerCase().includes(term)),
@@ -222,8 +227,8 @@ export default function ApplicationNavigation({
               module.title,
               ...parents.map((parent) => parent.title),
             ].join(' / '),
-          })),
-      )
+          }));
+      })
     : [];
 
   return (

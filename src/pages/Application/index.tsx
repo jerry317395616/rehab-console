@@ -38,7 +38,12 @@ import MedicalDepartments from './MedicalDepartments';
 import MedicalStaff from './MedicalStaff';
 import MedicalTemplates from './MedicalTemplates';
 import CategoryDirectory from './MedicalTemplates/CategoryDirectory';
-import { landingItem, navigationEntries, selectedEntry } from './navigation';
+import {
+  landingItem,
+  navigationEntries,
+  rosterPair,
+  selectedEntry,
+} from './navigation';
 import PatientIntake from './PatientIntake';
 import {
   intakeNavigation,
@@ -149,25 +154,13 @@ function Application({ appName, user }: { appName: string; user: RehabUser }) {
       : appName === 'rehab' && selectedItem?.target?.type === 'DocType'
         ? viewForTarget(selectedItem.target.name)
         : undefined;
-  const planItem = selected?.items.find(
-    (x) => x.target?.name === 'Rehab Staff Roster Plan',
-  );
+  const roster = rosterPair(selected);
   const unifiedRoster =
-    !!planItem &&
-    selected?.items.some((x) => x.target?.name === 'Rehab Staff Roster Slot') &&
-    [
-      planItem.id,
-      selected.items.find((x) => x.target?.name === 'Rehab Staff Roster Slot')
-        ?.id,
-    ].includes(itemId);
+    roster && (roster.plan.id === itemId || roster.slot.id === itemId);
   const selectedNavigation =
     intake && selected
       ? navigationEntries(selected).find(({ item }) => intakeTab(item))
-      : selectedEntry(
-          selected,
-          unifiedRoster ? planItem?.id : personnelView ? 'personnel' : itemId,
-          nodeKey,
-        );
+      : selectedEntry(selected, personnelView ? 'personnel' : itemId, nodeKey);
   const handoff = location.state as { encounterKey?: unknown } | null;
   const encounterKey =
     typeof handoff?.encounterKey === 'string'

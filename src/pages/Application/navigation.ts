@@ -22,30 +22,47 @@ function sourceNavigation(module: ApplicationModule): NavigationNode[] {
   );
 }
 
+// The API supplies targets in the authorized item list. Sidebar nodes only carry IDs.
+export function rosterPair(module?: ApplicationModule) {
+  const find = (name: string) =>
+    module?.items.find(
+      ({ target }) => target?.type === 'DocType' && target.name === name,
+    );
+  const plan = find('Rehab Staff Roster Plan');
+  const slot = find('Rehab Staff Roster Slot');
+  return plan && slot ? { plan, slot } : undefined;
+}
+
+function menuId(module: ApplicationModule, id?: string) {
+  const pair = rosterPair(module);
+  return pair && pair.slot.id === id ? pair.plan.id : id;
+}
+
 export function moduleNavigation(module: ApplicationModule): NavigationNode[] {
   const nodes = sourceNavigation(module);
-  const has = (name: string) =>
-    module.items.some((r) => r.target?.name === name);
-  if (!has('Rehab Staff Roster Plan') || !has('Rehab Staff Roster Slot'))
-    return nodes;
-  function keep(node: NavigationNode) {
-    return (
-      node.type !== 'item' || node.target?.name !== 'Rehab Staff Roster Slot'
+  const pair = rosterPair(module);
+  if (!pair) return nodes;
+  let shown = false;
+  const combine = (node: NavigationItem): NavigationItem[] => {
+    if (node.id === pair.slot.id) return [];
+    if (node.id !== pair.plan.id) return [node];
+    if (shown) return [];
+    shown = true;
+    return [{ ...node, title: '排班管理' }];
+  };
+  return nodes.flatMap((node): NavigationNode[] => {
+    if (node.type === 'item') return combine(node);
+    if (node.type !== 'section') return [node];
+    const children = node.children.flatMap((child): typeof node.children =>
+      child.type === 'item' ? combine(child) : [child],
     );
-  }
-  function title<T extends NavigationNode>(node: T): T {
-    return node.type === 'item' &&
-      node.target?.name === 'Rehab Staff Roster Plan'
-      ? { ...node, title: '排班管理' }
-      : node;
-  }
-  return nodes
-    .filter(keep)
-    .map((node) =>
-      node.type === 'section'
-        ? { ...node, children: node.children.filter(keep).map(title) }
-        : title(node),
-    );
+    if (
+      children.length !== node.children.length &&
+      !children.some((child) => child.type === 'item')
+    )
+      return [];
+    return [{ ...node, children }];
+  });
 }
 
 export function navigationEntries(
@@ -67,17 +84,18 @@ export function selectedEntry(
   nodeKey?: string | null,
 ) {
   if (!module || !itemId) return undefined;
+  const current = menuId(module, itemId);
   const matches = navigationEntries(module).filter(
-    ({ item }) => item.id === itemId,
+    ({ item }) => item.id === current,
   );
   return matches.find(({ item }) => item.key === nodeKey) || matches[0];
 }
 
 export function landingItem(module: ApplicationModule) {
   const entries = navigationEntries(module);
-  return (
-    entries.find(({ item }) => item.id === module.default_item_id) ?? entries[0]
-  )?.item;
+  const preferred = menuId(module, module.default_item_id);
+  return (entries.find(({ item }) => item.id === preferred) ?? entries[0])
+    ?.item;
 }
 
 export function canCollapse(section: NavigationSection) {
