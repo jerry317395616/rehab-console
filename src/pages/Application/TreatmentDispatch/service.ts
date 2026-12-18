@@ -24,6 +24,7 @@ export type Choice = {
   visible_booked_minutes?: number | null;
 };
 export type Options = {
+  can_route_consults?: boolean;
   companies: Choice[];
   departments: Choice[];
   timezone: string;

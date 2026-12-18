@@ -20,6 +20,7 @@ import { history } from '@umijs/max';
 import {
   Alert,
   Button,
+  Drawer,
   Dropdown,
   Empty,
   Form,
@@ -34,6 +35,7 @@ import {
 } from 'antd';
 import { useEffect, useState } from 'react';
 import { OpsIdentity } from '../OpsWorkspace';
+import Consultations from '../PatientIntake/Consultations';
 import panel from '../QueueWorkspace.module.css';
 import { bookingPath } from './bookingRoute';
 import ChangeModal from './ChangeModal';
@@ -251,6 +253,7 @@ export default function TreatmentDispatch({
 }) {
   const [form] = Form.useForm<Filters>();
   const mobile = !Grid.useBreakpoint().md;
+  const [routing, route] = useState(false);
   const [options, setOptions] = useState<Options>();
   const scopeNotice = options?.scope_notice?.trim();
   const [error, setError] = useState<string>();
@@ -521,6 +524,17 @@ export default function TreatmentDispatch({
   const filtered = Object.values(query.filters).some(Boolean);
   return (
     <>
+      {routing && (
+        <Drawer
+          open
+          size="min(1080px,100%)"
+          title="康复会诊"
+          onClose={() => route(false)}
+          destroyOnHidden
+        >
+          <Consultations routing />
+        </Drawer>
+      )}
       <section className={styles.workspace} aria-label="治疗分派">
         <header className={styles.header}>
           <h1>分派队列</h1>
@@ -537,6 +551,9 @@ export default function TreatmentDispatch({
             }}
           />
           <div className={styles.headerActions}>
+            {options.can_route_consults && (
+              <Button onClick={() => route(true)}>会诊分派</Button>
+            )}
             <Typography.Text type="secondary" role="status">
               {result
                 ? `共 ${result.total} 条医嘱`

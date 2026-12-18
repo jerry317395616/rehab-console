@@ -32,6 +32,8 @@ export type Entry = {
   native_status: string;
   action: 'start' | 'continue' | 'view' | 'enter';
   started?: string;
+  flow?: import('../PatientIntake/QueueActions').Flow;
+  actions?: string[];
   future?: boolean;
 };
 export type Queue = {

@@ -29,7 +29,11 @@ import {
 import dayjs from 'dayjs';
 import { useEffect, useRef, useState } from 'react';
 import { errorMessage } from '../ChargeCatalog/feedback';
-import { states as nativeStates } from '../PatientVisits/service';
+import QueueActions from '../PatientIntake/QueueActions';
+import {
+  states as nativeStates,
+  receptionLabels,
+} from '../PatientVisits/service';
 import panel from '../QueueWorkspace.module.css';
 import css from './Reception.module.css';
 import * as R from './receptionApi';
@@ -37,6 +41,7 @@ import type { Options, VisitKind } from './service';
 
 const labels: Record<string, string> = {
   ...nativeStates,
+  ...receptionLabels,
   waiting: '待接诊',
   active: '接诊中',
   completed: '已完成',
@@ -44,6 +49,10 @@ const labels: Record<string, string> = {
   other: '其他',
 };
 const tones: Record<string, string> = {
+  registered: 'default',
+  called: 'blue',
+  missed: 'orange',
+  absent: 'orange',
   waiting: 'gold',
   active: 'blue',
   completed: 'cyan',
@@ -114,7 +123,8 @@ function useQueue(
     }
     read();
     const visible = () => {
-      if (!document.hidden) read();
+      if (!document.hidden && !document.querySelector('[role="dialog"]'))
+        read();
     };
     const timer = window.setInterval(visible, 30000);
     document.addEventListener('visibilitychange', visible);
@@ -205,6 +215,7 @@ function columnSet(
   ward: boolean,
   paused: boolean,
   select: Props['onSelect'],
+  refresh: () => void,
 ): ProColumns<R.Entry>[] {
   const compact = width < 790;
   const mobile = width < 570;
@@ -243,6 +254,7 @@ function columnSet(
                 {r.name} · {r.date.slice(0, 10)} {r.time?.slice(0, 5)}
               </small>
             )}
+            {r.flow?.ticket && <Tag color="cyan">候诊号 {r.flow.ticket}</Tag>}
             {mobile && status(r)}
           </div>
         </div>
@@ -291,6 +303,9 @@ function columnSet(
       render: (_, r) => (
         <div className={css.cell}>
           <span>{r.registered?.slice(0, 16) || '—'}</span>
+          {r.flow?.arrival && !r.started && (
+            <small>到诊于 {r.flow.arrival.slice(5, 16)}</small>
+          )}
           {r.started && <small>接诊于 {r.started.slice(5, 16)}</small>}
           {r.discharge && <small>{r.discharge.slice(0, 16)}</small>}
         </div>
@@ -300,7 +315,7 @@ function columnSet(
     columns.push({ title: '状态', width: 92, render: (_, r) => status(r) });
   columns.push({
     title: '操作',
-    width: mobile ? 105 : 122,
+    width: mobile ? 105 : ward ? 122 : 160,
     align: 'center',
     render: (_, r) => (
       <div className={css.operation}>
@@ -317,6 +332,14 @@ function columnSet(
         >
           {actions[r.action]}
         </Button>
+        {!ward && !!r.actions?.length && (
+          <QueueActions
+            compact
+            row={{ ...r, kind: 'outpatient' }}
+            done={refresh}
+            disabled={paused}
+          />
+        )}
         {r.future && <small>未到接诊时间</small>}
       </div>
     ),
@@ -521,7 +544,7 @@ export default function Reception({
           search={false}
           toolBarRender={false}
           options={false}
-          columns={columnSet(width, ward, paused, onSelect)}
+          columns={columnSet(width, ward, paused, onSelect, retry)}
           dataSource={data?.rows || []}
           loading={loading && !data}
           scroll={{ y: '100%' }}

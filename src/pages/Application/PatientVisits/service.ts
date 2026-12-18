@@ -30,11 +30,13 @@ export type Row = {
   modified: string;
   limitation?: string;
   completion_blocker?: string;
+  can_request_consult?: boolean;
   can_edit: boolean;
   can_complete: boolean;
   can_cancel: boolean;
 };
 export type Options = {
+  can_consult?: boolean;
   can_create: boolean;
   can_read_outpatient: boolean;
   can_read_inpatient: boolean;
@@ -109,6 +111,11 @@ export const states: Record<string, string> = {
   Discharged: '已出院',
 };
 export const receptionLabels: Record<string, string> = {
+  registered: '待签到',
+  called: '已叫号',
+  missed: '已过号',
+  absent: '未到诊',
+  withdrawn: '已退诊',
   waiting: '待接诊',
   active: '接诊中',
   completed: '已完成',
@@ -147,6 +154,18 @@ export const advice = (patient: string, company: string) =>
   get<Guidance>(api, 'intake_advice', { patient, company });
 export const actions: Record<string, string> = {
   create: '门诊登记',
+  queue_arrive: '门诊签到',
+  queue_call: '叫号',
+  queue_recall: '再次叫号',
+  queue_miss: '过号',
+  queue_absent: '标记未到',
+  queue_requeue: '重新排队',
+  queue_tail: '移至队尾',
+  queue_priority: '优先安排',
+  queue_withdraw: '退诊',
+  queue_redirect: '调整医生',
+  queue_redirect_signed: '调整医生',
+  ward_accept: '接收住院康复',
   start: '开始接诊',
   edit: '资料修改',
   complete: '完成接诊',

@@ -216,16 +216,26 @@
     flex: 1 1 150px;
   }
 }
-@media (max-width: 420px) {
+.intakeShell {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+}
+.mobileBar {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 40px;
+}
+@media (max-width: 767px) {
   .navigation > [class~="ant-tabs-nav"] {
-    flex-wrap: wrap;
+    min-height: 40px;
   }
-  .navigation
-    > [class~="ant-tabs-nav"]
-    [class~="ant-tabs-extra-content"]:first-child {
-    flex: 1 0 100%;
-  }
-  .pageTitle {
-    padding: 5px 0 0;
+  .navigation > [class~="ant-tabs-nav"] [class~="ant-tabs-tab"] {
+    padding-block: 8px;
   }
 }

@@ -1,0 +1,31 @@
+.chips {
+  display: flex;
+  flex: none;
+  gap: 6px;
+  padding: 9px 12px;
+  overflow-x: auto;
+  border-bottom: 1px solid var(--ant-color-border-secondary);
+}
+.chips button {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+.chips button[aria-pressed="true"] {
+  font-weight: 600;
+}
+.chips button span + span {
+  opacity: 0.85;
+}
+.details {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.details p {
+  margin-bottom: 8px;
+}
+@media (max-width: 760px) {
+  .chips {
+    gap: 2px;
+    padding: 7px 8px;
+  }
+}
