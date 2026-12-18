@@ -21,6 +21,7 @@ import styles from './ApplicationNavigation.module.css';
 import {
   canCollapse,
   defaultSections,
+  departmentPair,
   moduleNavigation,
   navigationEntries,
   rosterPair,
@@ -209,10 +210,19 @@ export default function ApplicationNavigation({
   const matches = term
     ? modules.flatMap((module) => {
         const roster = rosterPair(module);
+        const units = departmentPair(module);
         return navigationEntries(module)
           .filter(({ item, parents }) =>
             [
               item.title,
+              ...(units && item.id === units.medical.id
+                ? [
+                    units.org.title,
+                    units.medical.title,
+                    '部门管理',
+                    '医疗科室管理',
+                  ]
+                : []),
               ...(roster && item.id === roster.plan.id
                 ? [roster.plan.title, roster.slot.title]
                 : []),

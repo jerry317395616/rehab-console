@@ -33,7 +33,20 @@ export function rosterPair(module?: ApplicationModule) {
   return plan && slot ? { plan, slot } : undefined;
 }
 
+export function departmentPair(module?: ApplicationModule) {
+  if (module?.name !== 'Rehab') return;
+  const find = (name: string) =>
+    module.items.find(
+      ({ target }) => target?.type === 'DocType' && target.name === name,
+    );
+  const org = find('Department');
+  const medical = find('Medical Department');
+  return org && medical ? { org, medical } : undefined;
+}
+
 function menuId(module: ApplicationModule, id?: string) {
+  const units = departmentPair(module);
+  if (units && units.org.id === id) return units.medical.id;
   const pair = rosterPair(module);
   return pair && pair.slot.id === id ? pair.plan.id : id;
 }
@@ -41,9 +54,18 @@ function menuId(module: ApplicationModule, id?: string) {
 export function moduleNavigation(module: ApplicationModule): NavigationNode[] {
   const nodes = sourceNavigation(module);
   const pair = rosterPair(module);
-  if (!pair) return nodes;
+  const units = departmentPair(module);
+  if (!pair && !units) return nodes;
+  let unitShown = false;
   let shown = false;
   const combine = (node: NavigationItem): NavigationItem[] => {
+    if (units && node.id === units.org.id) return [];
+    if (units && node.id === units.medical.id) {
+      if (unitShown) return [];
+      unitShown = true;
+      return [{ ...node, title: '科室管理' }];
+    }
+    if (!pair) return [node];
     if (node.id === pair.slot.id) return [];
     if (node.id !== pair.plan.id) return [node];
     if (shown) return [];

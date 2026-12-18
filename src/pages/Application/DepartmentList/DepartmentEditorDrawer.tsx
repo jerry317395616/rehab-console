@@ -18,6 +18,7 @@ import DepartmentPeople from './DepartmentPeople';
 import {
   type Change,
   changes,
+  clinicalCategories,
   type DirectoryCaps,
   type Extension,
   type Profile,
@@ -45,6 +46,7 @@ export type DepartmentEditor =
   | { kind: 'view' | 'edit'; department: string; tab?: string };
 export default function DepartmentEditorDrawer({
   editor,
+  unified,
   nodes = [],
   caps,
   onSelect,
@@ -52,13 +54,17 @@ export default function DepartmentEditorDrawer({
   onSaved,
 }: {
   editor?: DepartmentEditor;
+  unified?: boolean;
   nodes?: DepartmentNode[];
   caps?: DirectoryCaps;
   onSelect?: (editor: DepartmentEditor) => void;
   onClose: () => void;
-  onSaved: () => void;
+  onSaved: (created?: string) => void;
 }) {
-  const [form] = Form.useForm<DepartmentValues & Extension>();
+  const [form] = Form.useForm<
+    DepartmentValues &
+      Extension & { clinical_mode?: 'off' | 'create' | 'existing' }
+  >();
   const company = Form.useWatch('company', form);
   const parent = Form.useWatch('parent_department', form);
   const { message, modal } = App.useApp();
@@ -218,12 +224,22 @@ export default function DepartmentEditorDrawer({
             <span className={createStyles.drawerIcon} aria-hidden="true">
               <ApartmentOutlined />
             </span>
-            {parent && visible.has('parent_department')
-              ? '新增下级部门'
-              : '新增部门'}
+            {unified
+              ? parent
+                ? '新增下级科室'
+                : '新增科室'
+              : parent && visible.has('parent_department')
+                ? '新增下级部门'
+                : '新增部门'}
           </span>
         ) : editor?.kind === 'edit' ? (
-          '编辑部门'
+          unified ? (
+            '编辑科室'
+          ) : (
+            '编辑部门'
+          )
+        ) : unified ? (
+          '科室详情'
         ) : (
           '部门详情'
         )
@@ -259,9 +275,28 @@ export default function DepartmentEditorDrawer({
           form.setFieldValue(['profile', 'scope'], '本部门');
           form.setFieldValue(['profile', 'managed'], []);
         }
+        const categoryChange =
+          creating &&
+          caps?.can_map &&
+          caps.can_create_medical !== undefined &&
+          changed.profile &&
+          Object.hasOwn(changed.profile, 'category');
+        if (categoryChange) {
+          form.setFieldValue(
+            'clinical_mode',
+            clinicalCategories.includes(changed.profile.category)
+              ? caps?.can_create_medical
+                ? 'create'
+                : 'existing'
+              : 'off',
+          );
+        }
         if (
           creating &&
-          (changed.disabled || Object.hasOwn(changed, 'company'))
+          (changed.disabled ||
+            Object.hasOwn(changed, 'company') ||
+            categoryChange ||
+            changed.clinical_mode)
         ) {
           form.setFieldValue('medical', []);
           form.setFieldValue(['profile', 'default_medical'], undefined);
@@ -302,7 +337,11 @@ export default function DepartmentEditorDrawer({
         canSave && tab === 'basic'
           ? {
               searchConfig: {
-                submitText: creating ? '创建部门' : '保存',
+                submitText: creating
+                  ? unified
+                    ? '创建科室'
+                    : '创建部门'
+                  : '保存',
                 resetText: '取消',
               },
               render: (_, buttons) => [
@@ -320,6 +359,7 @@ export default function DepartmentEditorDrawer({
         working.current = true;
         setSaving(true);
         setError(undefined);
+        let newName: string | undefined;
         try {
           const data = departmentValues(
             editor.kind === 'create'
@@ -358,15 +398,33 @@ export default function DepartmentEditorDrawer({
           if (profile.scope === '指定部门') profile.managed = inputs.managed;
           if (profile.managed && !profile.scope) profile.scope = inputs.scope;
           if (editor.kind === 'create') {
+            const mode = values.disabled
+              ? 'off'
+              : form.getFieldValue('clinical_mode');
+            const newMedical = mode === 'create';
+            const medical =
+              mode === 'off' || newMedical ? undefined : values.medical;
+            if (!medical?.length || !caps?.can_default)
+              delete profile.default_medical;
+            if (mode === 'existing' && !medical?.length) {
+              setError('请选择至少一个已有医疗科室。');
+              return false;
+            }
             const created =
-              Object.keys(profile).length || values.medical?.length
+              Object.keys(profile).length || medical?.length || newMedical
                 ? await createDepartment(data, {
                     profile,
-                    medical: values.medical,
+                    medical,
+                    ...(newMedical ? { new_medical: true } : {}),
                     first_confirmed: values.first_confirmed,
                   })
                 : await createDepartment(data);
-            void message.success(`部门“${created.name}”已创建。`);
+            newName = created.name;
+            void message.success(
+              newMedical
+                ? '组织部门与医疗科室已创建并关联。'
+                : `部门“${created.name}”已创建。`,
+            );
           } else if (context) {
             const preview = await previewDepartment(
               editor.department,
@@ -425,7 +483,7 @@ export default function DepartmentEditorDrawer({
           } else return false;
           if (!creating) void message.success('部门资料已保存。');
           dirty.current = false;
-          onSaved();
+          onSaved(newName);
           onClose();
           return true;
         } catch (reason) {

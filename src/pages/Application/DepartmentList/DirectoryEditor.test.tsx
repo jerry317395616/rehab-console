@@ -82,7 +82,7 @@ it('创建部门连同医疗科室一起保存，首次启用必须明确核对'
   );
   await dialog.getByRole('textbox', { name: '部门名称' }).fill('康复部');
   await dialog.getByRole('textbox', { name: '部门简称' }).fill('康复');
-  await dialog.getByRole('combobox', { name: '同时关联科室' }).click();
+  await dialog.getByRole('combobox', { name: /同时关联科室/ }).click();
   await page.getByText('康复科', { exact: true }).last().click();
   await dialog.getByText('这是该机构的首批关联').click();
   await dialog.getByRole('button', { name: '创建部门' }).click();
@@ -117,4 +117,68 @@ it('仅提交更新的管理资料，保留日期、医疗科室和只读信息'
   await expect
     .poll(() => payload('save')?.profile)
     .toEqual({ short_name: '康复中心' });
+});
+it('康复治疗默认开通医疗业务，首条关联须明确确认，一次提交', async () => {
+  await render(
+    <App>
+      <DepartmentEditorDrawer
+        unified
+        editor={{ kind: 'create', company: '一院' }}
+        caps={{ ...caps, can_create_medical: true }}
+        nodes={[]}
+        onClose={vi.fn()}
+        onSaved={vi.fn()}
+      />
+    </App>,
+  );
+  await dialog.getByRole('textbox', { name: '部门名称' }).fill('儿童康复科');
+  await dialog.getByRole('combobox', { name: '部门分类' }).click();
+  await page.getByText('康复治疗', { exact: true }).last().click();
+  await expect
+    .element(dialog.getByText(/将同步创建「儿童康复科」/))
+    .toBeVisible();
+  await dialog.getByRole('button', { name: '创建科室' }).click();
+  await expect.element(dialog.getByText('请确认关联影响')).toBeVisible();
+  expect(payload('create')).toBeUndefined();
+  await dialog
+    .getByRole('checkbox', { name: '已核对本机构的科室可选范围' })
+    .click();
+  await dialog.getByRole('button', { name: '创建科室' }).click();
+  await expect
+    .poll(() => payload('create'))
+    .toMatchObject({
+      new_medical: true,
+      first_confirmed: true,
+      profile: { category: '康复治疗' },
+      values: { department_name: '儿童康复科' },
+    });
+});
+it('切换为行政科室不保留旧的医疗关联或默认值', async () => {
+  await render(
+    <App>
+      <DepartmentEditorDrawer
+        unified
+        editor={{ kind: 'create', company: '一院' }}
+        caps={{ ...caps, can_create_medical: true }}
+        nodes={[]}
+        onClose={vi.fn()}
+        onSaved={vi.fn()}
+      />
+    </App>,
+  );
+  await dialog.getByRole('textbox', { name: '部门名称' }).fill('行政科');
+  await dialog.getByText('关联已有科室', { exact: true }).click();
+  await dialog.getByRole('combobox', { name: /同时关联科室/ }).click();
+  await page.getByText('康复科', { exact: true }).last().click();
+  await dialog.getByText('这是该机构的首批关联').click();
+  await dialog.getByRole('combobox', { name: '部门分类' }).click();
+  await page.getByText('行政', { exact: true }).last().click();
+  await dialog.getByRole('button', { name: '创建科室' }).click();
+  await expect
+    .poll(() => payload('create'))
+    .toMatchObject({ profile: { category: '行政' } });
+  const body = payload('create');
+  expect(body.new_medical).toBeUndefined();
+  expect(body.medical).toBeUndefined();
+  expect(body.profile.default_medical).toBeUndefined();
 });

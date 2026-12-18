@@ -334,8 +334,9 @@ function Editor({
         const preferred =
           options.find((o) => o.is_default) ??
           (options.length === 1 ? options[0] : undefined);
-        if (preferred && !form.getFieldValue('medical_department'))
-          form.setFieldValue('medical_department', preferred.value);
+        const current = form.getFieldValue('medical_department');
+        if (options.length && !options.some((r) => r.value === current))
+          form.setFieldValue('medical_department', preferred?.value);
       })
       .catch((reason) => {
         if (active) setMappingError(errorMessage(reason));
@@ -950,7 +951,7 @@ function Editor({
                   name="medical_department"
                   label="医疗科室"
                   rules={required}
-                  disabled={!company}
+                  disabled={!company || mapped.length === 1}
                   params={{ company, mapped }}
                   request={({ keyWords, company: c }) =>
                     mapped.length
@@ -965,10 +966,10 @@ function Editor({
                   extra={
                     mappingError
                       ? '组织部门映射加载失败，请核对并选择医疗科室。'
-                      : mapped.some((r) => r.is_default)
-                        ? '优先带出本部门的默认医疗科室，可改选其他关联科室。'
-                        : mapped.length === 1
-                          ? '已按组织部门的对应关系带出。'
+                      : mapped.length === 1
+                        ? '已按组织部门的唯一关联自动带出。'
+                        : mapped.some((r) => r.is_default)
+                          ? '优先带出本部门的默认医疗科室，可改选其他关联科室。'
                           : undefined
                   }
                 />

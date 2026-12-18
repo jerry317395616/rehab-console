@@ -97,6 +97,13 @@ export default function MedicalDepartments() {
     setBusy(true);
     try {
       const data = await preview(row.name, operation);
+      if (data.blocked?.length) {
+        modal.warning({
+          title: '暂不能全局停用该医疗科室',
+          content: `请先处理${data.blocked.join('、')}。全局停用会影响所有机构，如只调整本科室，请维护对应关系。`,
+        });
+        return;
+      }
       if (operation === 'rename') {
         renameForm.resetFields();
         setRenaming(data);

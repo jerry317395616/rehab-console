@@ -19,7 +19,9 @@ import {
   dataStyles,
   RecordLabel,
 } from '../DataWorkspace';
+import type { Impact } from './directory';
 import type { MedicalChoice } from './medicalService';
+import { ImpactSummary } from './ProfileFields';
 
 type Mapping = {
   name: string;
@@ -176,7 +178,49 @@ export default function MedicalMappings({
                   type="link"
                   size="small"
                   disabled={saving || Boolean(row.disabled && !row.can_enable)}
-                  onClick={() =>
+                  onClick={async () => {
+                    let check:
+                      | { blocked: string[]; impact: Impact; shared: boolean }
+                      | undefined;
+                    if (!row.disabled) {
+                      if (working.current) return;
+                      working.current = true;
+                      setSaving(true);
+                      try {
+                        check = await get<{
+                          blocked: string[];
+                          impact: Impact;
+                          shared: boolean;
+                        }>('department_clinical', 'mapping_impact', {
+                          name: row.name,
+                        });
+                      } catch (reason) {
+                        message.error(errorMessage(reason));
+                        return;
+                      } finally {
+                        working.current = false;
+                        setSaving(false);
+                      }
+                      if (check.blocked.length) {
+                        modal.warning({
+                          width: 560,
+                          title: '暂不能停用本科室关联',
+                          content: (
+                            <>
+                              <p>
+                                {row.company} · {row.medical_department}
+                              </p>
+                              <p>
+                                这是本机构对该医疗科室的最后一条启用关联，请先处理
+                                {check.blocked.join('、')}。
+                              </p>
+                              <ImpactSummary impact={check.impact} />
+                            </>
+                          ),
+                        });
+                        return;
+                      }
+                    }
                     modal.confirm({
                       title: `${row.disabled ? '启用' : '停用'}医疗科室对应关系？`,
                       content: (
@@ -185,6 +229,17 @@ export default function MedicalMappings({
                             name={row.medical_department}
                             detail={`${row.company} · ${row.department}`}
                           />
+                          {check && (
+                            <>
+                              <p>
+                                {check.shared
+                                  ? '同机构还有其他关联，相关业务仍可使用该医疗科室。'
+                                  : '这将停用本机构与该医疗科室的最后一条关联。'}
+                                不会全局停用医疗科室。
+                              </p>
+                              <ImpactSummary impact={check.impact} />
+                            </>
+                          )}
                           {!row.disabled && (
                             <Alert
                               showIcon
@@ -218,8 +273,8 @@ export default function MedicalMappings({
                           setSaving(false);
                         }
                       },
-                    })
-                  }
+                    });
+                  }}
                 >
                   {row.disabled ? '启用' : '停用'}
                 </Button>

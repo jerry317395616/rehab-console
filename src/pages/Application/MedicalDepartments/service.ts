@@ -25,6 +25,7 @@ export type Listing = Rights & {
 };
 export type Detail = Rights & { doc: Medical };
 export type Preview = {
+  blocked?: string[];
   name: string;
   modified: string;
   disabled: number;

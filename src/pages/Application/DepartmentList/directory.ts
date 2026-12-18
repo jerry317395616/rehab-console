@@ -8,7 +8,15 @@ import type {
 } from './service';
 
 const api = 'department_directory';
-export const categories = ['临床', '医技', '护理', '行政', '后勤', '其他'];
+export const clinicalCategories = ['临床', '康复治疗', '医技'];
+export const categories = [
+  ...clinicalCategories,
+  '护理',
+  '行政',
+  '财务',
+  '后勤',
+  '其他',
+];
 export const scopeOptions = [
   '本人',
   '本部门',
@@ -17,6 +25,8 @@ export const scopeOptions = [
   '本机构',
 ];
 export type DirectoryCaps = {
+  can_create_medical?: boolean;
+  today?: string;
   staff: boolean;
   can_manage_scope: boolean;
   can_map: boolean;
@@ -44,6 +54,7 @@ export type Profile = {
   issues?: string[];
 };
 export type Extension = {
+  new_medical?: boolean;
   profile?: Profile;
   medical?: string[];
   first_confirmed?: boolean;
@@ -56,7 +67,12 @@ export const impactLabels = {
   has_default: '默认医疗科室',
   plans: '有效排班计划',
   slots: '未结束班次',
-  tasks: '待执行及进行中任务',
+  teams: '启用的治疗组',
+  resources: '启用的治疗资源',
+  practitioners: '在用医务人员',
+  tasks: '未完成治疗任务',
+  bookings: '其中未来预约',
+  orders: '待审或有效医嘱',
   sessions: '近 30 天已提交治疗记录',
 };
 export type Impact = Partial<

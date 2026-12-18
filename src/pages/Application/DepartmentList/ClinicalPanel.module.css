@@ -1,0 +1,115 @@
+.tabs {
+  min-height: 0;
+  flex: 1;
+  padding: 0 18px;
+}
+.tabs > [class~="ant-tabs-content-holder"] {
+  overflow: auto;
+  padding: 0 2px 18px;
+}
+.content {
+  display: grid;
+  gap: 14px;
+}
+.content [class~="ant-pro-card-header"] {
+  padding-block: 12px;
+}
+.content [class~="ant-pro-card-title"] {
+  font-size: 15px;
+  font-weight: 600;
+}
+.content [class~="ant-descriptions-item-content"] {
+  overflow-wrap: anywhere;
+}
+.content [class~="ant-descriptions-item-label"] {
+  min-width: 76px;
+}
+.metrics {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  padding: 16px 0;
+  border: 1px solid var(--directory-line);
+  border-radius: 10px;
+  background: linear-gradient(108deg, rgba(35, 137, 124, 0.055), transparent);
+}
+.metrics > div {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 16px;
+  color: var(--directory-muted);
+  font-size: 13px;
+}
+.metrics > div + div {
+  border-inline-start: 1px solid var(--directory-line);
+}
+.metrics > div > span {
+  color: var(--ant-color-primary, #217769);
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  background: rgba(30, 148, 139, 0.09);
+  border-radius: 10px;
+  font-size: 18px;
+}
+.metrics b {
+  display: block;
+  color: var(--directory-ink);
+  font-size: 21px;
+  font-weight: 600;
+  line-height: 1.35;
+  font-variant-numeric: tabular-nums;
+}
+.activity {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 26px;
+  border-top: 1px solid var(--directory-line);
+  margin: 14px 0 10px;
+  padding-top: 12px;
+  color: var(--directory-muted);
+}
+.activity b {
+  margin-left: 8px;
+  color: var(--directory-ink);
+}
+.note {
+  font-size: 12px;
+  color: var(--directory-muted);
+}
+.dates {
+  margin-bottom: 14px;
+}
+.loading {
+  margin: 60px auto;
+}
+@media (max-width: 1365px) {
+  .metrics > div {
+    padding: 0 10px;
+    gap: 6px;
+  }
+  .metrics > div > span {
+    width: 28px;
+    height: 28px;
+    font-size: 16px;
+  }
+}
+@media (max-width: 900px) {
+  .metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    row-gap: 14px;
+  }
+  .metrics > div:nth-child(3) {
+    border: 0;
+  }
+}
+@media (max-width: 767px) {
+  .tabs {
+    padding: 0 10px;
+    flex: auto;
+  }
+  .metrics > div > span {
+    display: none;
+  }
+}

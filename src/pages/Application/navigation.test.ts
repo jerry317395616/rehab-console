@@ -177,3 +177,41 @@ describe('排班管理入口', () => {
     ).toHaveLength(1);
   });
 });
+describe('合并科室管理入口', () => {
+  const org = {
+    id: 'org',
+    title: '部门管理',
+    target: { type: 'DocType', name: 'Department' },
+  };
+  const med = {
+    id: 'med',
+    title: '医疗科室管理',
+    target: { type: 'DocType', name: 'Medical Department' },
+  };
+  const both: ApplicationModule = {
+    name: 'Rehab',
+    title: '康复管理',
+    items: [org, med],
+    default_item_id: org.id,
+    navigation: [
+      section('基础数据', [leaf('medical', med.id)]),
+      section('系统管理', [leaf('department', org.id)]),
+    ],
+  };
+  it('从授权项目匹配菜单，旧地址、默认页和搜索均定位同一个入口', () => {
+    const nav = moduleNavigation(both);
+    expect(nav).toHaveLength(1);
+    expect(navigationEntries(both)).toMatchObject([
+      { item: { id: 'med', title: '科室管理' } },
+    ]);
+    expect(selectedEntry(both, 'org')?.item).toEqual(landingItem(both));
+    expect(selectedEntry(both, 'med')?.parents[0]?.key).toBe('基础数据');
+    expect(moduleNavigation({ ...both, navigation: nav })).toEqual(nav);
+    expect(both.items).toEqual([org, med]);
+  });
+  it.each([org, med])('单独授权 $title 时保留该入口', (item) => {
+    const one = { ...both, items: [item], navigation: undefined };
+    expect(navigationEntries(one)).toMatchObject([{ item }]);
+    expect(selectedEntry(one, item === org ? 'med' : 'org')).toBeUndefined();
+  });
+});

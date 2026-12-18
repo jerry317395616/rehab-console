@@ -3,6 +3,7 @@ import {
   ProFormCheckbox,
   ProFormDatePicker,
   ProFormDigit,
+  ProFormRadio,
   ProFormSelect,
   ProFormText,
   ProFormTextArea,
@@ -12,6 +13,7 @@ import { useEffect, useState } from 'react';
 import styles from './DepartmentDirectory.module.css';
 import {
   categories,
+  clinicalCategories,
   type DirectoryCaps,
   type Impact,
   impactLabels,
@@ -66,6 +68,10 @@ export default function ProfileFields({
   const medical = Form.useWatch('medical', form);
   const disabled = Form.useWatch('disabled', form);
   const category = Form.useWatch(['profile', 'category'], form);
+  const name = Form.useWatch('department_name', form);
+  const mode = Form.useWatch('clinical_mode', { form, preserve: true });
+  const chooseMode = caps.can_create_medical !== undefined && creating;
+  const createNew = chooseMode && mode === 'create';
   const [first, setFirst] = useState(false);
   const [failed, setFailed] = useState(false);
   const [retry, setRetry] = useState(0);
@@ -87,7 +93,7 @@ export default function ProfileFields({
       active = false;
     };
   }, [company, canMap, retry]);
-  const clinical = ['临床', '医技', '护理'].includes(category);
+  const clinical = clinicalCategories.includes(category);
   const managed = nodes.filter((n) => n.company === company && !n.disabled);
   const fields = [
     { label: '部门编码', children: profile?.code || '创建后自动生成' },
@@ -251,13 +257,46 @@ export default function ProfileFields({
         </ProCard>
       )}
       {caps.can_read_map && (!creating || canMap) && (
-        <ProCard size="small" variant="outlined" title="医疗科室关联">
-          {canMap && (
+        <ProCard
+          size="small"
+          variant="outlined"
+          title={creating ? '医疗业务' : '医疗科室关联'}
+        >
+          {canMap && chooseMode && (
+            <ProFormRadio.Group
+              name="clinical_mode"
+              label="开展医疗业务"
+              initialValue="off"
+              options={[
+                { value: 'off', label: '暂不开通' },
+                ...(caps.can_create_medical
+                  ? [{ value: 'create', label: '新建同名医疗科室' }]
+                  : []),
+                { value: 'existing', label: '关联已有科室' },
+              ]}
+            />
+          )}
+          {canMap && createNew && (
+            <Alert
+              showIcon
+              type="info"
+              title={`将同步创建「${name?.trim() || '与部门同名'}」并设为默认医疗科室`}
+              description="已有同名医疗科室时，请改选「关联已有科室」。系统不会自动合并同名档案。"
+            />
+          )}
+          {canMap && (!chooseMode || mode === 'existing') && (
             <ProFormSelect
               name="medical"
               mode="multiple"
               label="同时关联科室"
-              placeholder="可多选，也可稍后维护"
+              rules={
+                chooseMode
+                  ? [{ required: true, message: '请选择已有医疗科室' }]
+                  : undefined
+              }
+              placeholder={
+                chooseMode ? '输入科室名称，可多选' : '可多选，也可稍后维护'
+              }
               showSearch
               params={{ company, retry }}
               fieldProps={{ filterOption: false, maxCount: 50 }}
@@ -277,15 +316,17 @@ export default function ProfileFields({
               }
             />
           )}
-          {available.length > 0 && caps.can_default && (
-            <ProFormSelect
-              name={['profile', 'default_medical']}
-              label="默认医疗科室"
-              options={available.map((value) => ({ value, label: value }))}
-              extra="新增医务人员时优先带出，允许改选。"
-            />
-          )}
-          {clinical && !available.length && (
+          {available.length > 0 &&
+            caps.can_default &&
+            (!chooseMode || mode === 'existing') && (
+              <ProFormSelect
+                name={['profile', 'default_medical']}
+                label="默认医疗科室"
+                options={available.map((value) => ({ value, label: value }))}
+                extra="新增医务人员时优先带出，允许改选。"
+              />
+            )}
+          {clinical && !available.length && !createNew && (
             <Alert
               showIcon
               type="warning"
@@ -295,7 +336,7 @@ export default function ProfileFields({
           {!creating && (
             <small>需新增或停用关联时，请在「关联医疗科室」页签办理。</small>
           )}
-          {canMap && first && available.length > 0 && (
+          {canMap && first && (available.length > 0 || createNew) && (
             <>
               <Alert
                 showIcon

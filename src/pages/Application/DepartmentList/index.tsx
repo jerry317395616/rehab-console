@@ -26,7 +26,9 @@ import {
 } from 'antd';
 import { useEffect, useState } from 'react';
 import { statusOf } from '@/services/rehab/auth';
+import MedicalDepartments from '../MedicalDepartments';
 import queue from '../QueueWorkspace.module.css';
+import ClinicalPanel from './ClinicalPanel';
 import DepartmentActionModal, {
   type DepartmentAction,
 } from './DepartmentActionModal';
@@ -54,7 +56,11 @@ import {
   getDepartmentTree,
 } from './service';
 
-export default function DepartmentList() {
+export default function DepartmentList({
+  unified = false,
+}: {
+  unified?: boolean;
+}) {
   const screens = Grid.useBreakpoint();
   const compact = !screens.md;
   const [directory, setDirectory] = useState<{
@@ -70,7 +76,8 @@ export default function DepartmentList() {
   const [kind, setKind] = useState<string>();
   const [category, setCategory] = useState<string>();
   const [incomplete, setIncomplete] = useState(false);
-  const [mode, setMode] = useState('列表');
+  const [mode, setMode] = useState(unified ? '工作台' : '列表');
+  const [archives, setArchives] = useState(false);
   const [importing, setImporting] = useState(false);
   const [editor, setEditor] = useState<DepartmentEditor>();
   const [action, setAction] = useState<DepartmentAction>();
@@ -98,7 +105,16 @@ export default function DepartmentList() {
             tree.nodes.some((row) => row.company === previous.company)
           )
             return { company: previous.company };
-          return {};
+          if (!unified) return {};
+          const first =
+            tree.nodes.find(
+              (r) => r.company && !r.disabled && r.profile?.medical?.length,
+            ) ||
+            tree.nodes.find((r) => r.company && !r.disabled) ||
+            tree.nodes.find((r) => r.company);
+          return first
+            ? { company: first.company || undefined, department: first.name }
+            : {};
         });
         setDirectory({
           options,
@@ -118,7 +134,7 @@ export default function DepartmentList() {
     return () => {
       active = false;
     };
-  }, [attempt]);
+  }, [attempt, unified]);
   useEffect(() => {
     const timer = window.setTimeout(() => setKeyword(input.trim()), 250);
     return () => window.clearTimeout(timer);
@@ -178,6 +194,7 @@ export default function DepartmentList() {
   const showStatus = readable.has('disabled');
   const showKind = readable.has('is_group');
   const selectScope = (next: DepartmentScope) => {
+    if (unified && !next.department && mode === '工作台') setMode('列表');
     setScope(next);
     setTreeOpen(false);
   };
@@ -396,7 +413,10 @@ export default function DepartmentList() {
     },
   ];
   return (
-    <section aria-label="部门目录" className={styles.workspace}>
+    <section
+      aria-label={unified ? '科室管理' : '部门目录'}
+      className={styles.workspace}
+    >
       {screens.xl && <ProCard className={styles.sidebar}>{navigation}</ProCard>}
       <ProCard className={styles.panel} styles={{ body: { padding: 0 } }}>
         <header className={styles.header}>
@@ -412,7 +432,7 @@ export default function DepartmentList() {
             </span>
             <div className={styles.titleBlock}>
               <div className={styles.path}>
-                部门目录
+                {unified ? '组织架构' : '部门目录'}
                 {scope.company && selected && (
                   <>
                     {' '}
@@ -428,9 +448,9 @@ export default function DepartmentList() {
               </div>
               <h2>
                 {heading}
-                {selected && Boolean(selected.is_group) && (
-                  <small>含下级</small>
-                )}
+                {mode !== '工作台' &&
+                  selected &&
+                  Boolean(selected.is_group) && <small>含下级</small>}
               </h2>
             </div>
           </div>
@@ -452,14 +472,33 @@ export default function DepartmentList() {
             {enhanced && (
               <Segmented
                 aria-label="切换部门视图"
-                options={['列表', '架构图']}
+                options={
+                  unified ? ['工作台', '列表', '架构图'] : ['列表', '架构图']
+                }
                 value={mode}
-                onChange={setMode}
+                onChange={(next) => {
+                  if (next === '工作台' && !selected?.company) {
+                    const first =
+                      range.find((n) => n.company && !n.disabled) ||
+                      range.find((n) => n.company);
+                    if (first)
+                      setScope({
+                        company: first.company || undefined,
+                        department: first.name,
+                      });
+                  }
+                  setMode(next);
+                }}
               />
             )}
-            {options.can_create && caps.can_manage_scope && (
-              <Button onClick={() => setImporting(true)}>批量新增</Button>
+            {unified && (
+              <Button onClick={() => setArchives(true)}>医疗科室档案</Button>
             )}
+            {mode !== '工作台' &&
+              options.can_create &&
+              caps.can_manage_scope && (
+                <Button onClick={() => setImporting(true)}>批量新增</Button>
+              )}
             {options.can_create && (
               <Button
                 type="primary"
@@ -472,132 +511,180 @@ export default function DepartmentList() {
                   })
                 }
               >
-                {childParent ? '新增下级部门' : '新增部门'}
+                {unified
+                  ? childParent
+                    ? '新增下级科室'
+                    : '新增科室'
+                  : childParent
+                    ? '新增下级部门'
+                    : '新增部门'}
               </Button>
             )}
           </div>
         </header>
-        {enhanced && (
-          <Indicators
-            rows={range}
-            enabled={showStatus}
-            staff={caps.staff}
-            issues={incomplete}
-            onIssues={() => setIncomplete(!incomplete)}
-          />
-        )}
-        <div className={styles.filters}>
-          <Input
-            className={styles.search}
-            prefix={<SearchOutlined aria-hidden="true" />}
-            aria-label="搜索部门"
-            placeholder="名称、编码、负责人或科室"
-            allowClear
-            maxLength={120}
-            value={input}
-            onChange={(event) => setInput(event.target.value)}
-            onPressEnter={() => setKeyword(input.trim())}
-          />
-          {enhanced && (
-            <Select
-              aria-label="筛选部门分类"
-              placeholder="全部分类"
-              className={styles.typeFilter}
-              allowClear
-              value={category}
-              options={categories.map((value) => ({ value, label: value }))}
-              onChange={setCategory}
-            />
-          )}
-          {showKind && (
-            <Select
-              className={styles.typeFilter}
-              aria-label="筛选部门类型"
-              placeholder="全部类型"
-              allowClear
-              value={kind}
-              options={[
-                { value: '1', label: '分组部门' },
-                { value: '0', label: '普通部门' },
-              ]}
-              onChange={setKind}
-            />
-          )}
-          {showStatus && (
-            <Segmented
-              aria-label="筛选部门状态"
-              value={status}
-              onChange={setStatus}
-              options={[
-                { value: '', label: '全部状态' },
-                { value: '0', label: '启用' },
-                { value: '1', label: '停用' },
-              ]}
-            />
-          )}
-        </div>
-        {mode === '架构图' ? (
-          <Chart rows={matching(range, filters)} onView={openProfile} />
-        ) : (
-          <div className={queue.workspacePanel}>
-            <ProTable<DepartmentRow>
-              rowKey="name"
-              className={styles.table}
-              size="middle"
-              columns={columns}
-              request={(params, sort) => getDepartments(params, sort, nodes)}
-              params={{
-                company: scope.company,
-                department: scope.department,
-                keyword,
-                category,
-                incomplete,
-                disabled: showStatus ? status : undefined,
-                is_group: showKind ? kind : undefined,
-                version: directory.version,
-              }}
-              cardProps={false}
-              search={false}
-              toolBarRender={false}
-              pagination={{
-                defaultPageSize: 20,
-                showSizeChanger: !compact,
-                pageSizeOptions: [10, 20, 50, 100],
-                showTotal: (total) => `共 ${total} 个部门`,
-                simple: compact,
-              }}
-              scroll={
-                compact
-                  ? { y: '55dvh' }
-                  : { x: screens.xl ? 810 : 695, y: '100%' }
+        {mode === '工作台' ? (
+          selected?.company ? (
+            <ClinicalPanel
+              key={selected.name}
+              node={selected}
+              nodes={nodes}
+              caps={caps}
+              version={directory.version}
+              onSaved={refresh}
+              onEdit={() =>
+                setEditor({ kind: 'edit', department: selected.name })
               }
-              dateFormatter="string"
-              locale={{
-                emptyText: (
-                  <Empty
-                    image={Empty.PRESENTED_IMAGE_SIMPLE}
-                    description={
-                      filtered
-                        ? '没有符合筛选条件的部门'
-                        : '当前范围暂无可见部门'
-                    }
-                  >
-                    {filtered && (
-                      <Button onClick={resetFilters}>清除筛选</Button>
-                    )}
-                  </Empty>
-                ),
-              }}
-              onRequestError={(reason) => {
-                const code = statusOf(reason);
-                setFailure(code === 401 || code === 403 ? '403' : '500');
-                if (code === 401)
-                  window.dispatchEvent(new Event('rehab:session-expired'));
-              }}
+              onLinks={() => openProfile(selected.name, 'mappings')}
             />
-          </div>
+          ) : (
+            <Empty
+              style={{ margin: '64px 12px' }}
+              description={
+                nodes.length ? '请选择机构下的科室' : '暂无科室，请先新增科室'
+              }
+            />
+          )
+        ) : (
+          <>
+            {enhanced && (
+              <Indicators
+                rows={range}
+                enabled={showStatus}
+                staff={caps.staff}
+                issues={incomplete}
+                onIssues={() => setIncomplete(!incomplete)}
+              />
+            )}
+            <div className={styles.filters}>
+              <Input
+                className={styles.search}
+                prefix={<SearchOutlined aria-hidden="true" />}
+                aria-label="搜索部门"
+                placeholder="名称、编码、负责人或科室"
+                allowClear
+                maxLength={120}
+                value={input}
+                onChange={(event) => setInput(event.target.value)}
+                onPressEnter={() => setKeyword(input.trim())}
+              />
+              {enhanced && (
+                <Select
+                  aria-label="筛选部门分类"
+                  placeholder="全部分类"
+                  className={styles.typeFilter}
+                  allowClear
+                  value={category}
+                  options={categories.map((value) => ({ value, label: value }))}
+                  onChange={setCategory}
+                />
+              )}
+              {showKind && (
+                <Select
+                  className={styles.typeFilter}
+                  aria-label="筛选部门类型"
+                  placeholder="全部类型"
+                  allowClear
+                  value={kind}
+                  options={[
+                    { value: '1', label: '分组部门' },
+                    { value: '0', label: '普通部门' },
+                  ]}
+                  onChange={setKind}
+                />
+              )}
+              {showStatus && (
+                <Segmented
+                  aria-label="筛选部门状态"
+                  value={status}
+                  onChange={setStatus}
+                  options={[
+                    { value: '', label: '全部状态' },
+                    { value: '0', label: '启用' },
+                    { value: '1', label: '停用' },
+                  ]}
+                />
+              )}
+            </div>
+            {mode === '架构图' ? (
+              <Chart rows={matching(range, filters)} onView={openProfile} />
+            ) : (
+              <div className={queue.workspacePanel}>
+                <ProTable<DepartmentRow>
+                  rowKey="name"
+                  className={styles.table}
+                  size="middle"
+                  columns={columns}
+                  request={(params, sort) =>
+                    getDepartments(params, sort, nodes)
+                  }
+                  params={{
+                    company: scope.company,
+                    department: scope.department,
+                    keyword,
+                    category,
+                    incomplete,
+                    disabled: showStatus ? status : undefined,
+                    is_group: showKind ? kind : undefined,
+                    version: directory.version,
+                  }}
+                  cardProps={false}
+                  search={false}
+                  toolBarRender={false}
+                  pagination={{
+                    defaultPageSize: 20,
+                    showSizeChanger: !compact,
+                    pageSizeOptions: [10, 20, 50, 100],
+                    showTotal: (total) => `共 ${total} 个部门`,
+                    simple: compact,
+                  }}
+                  scroll={
+                    compact
+                      ? { y: '55dvh' }
+                      : { x: screens.xl ? 810 : 695, y: '100%' }
+                  }
+                  dateFormatter="string"
+                  locale={{
+                    emptyText: (
+                      <Empty
+                        image={Empty.PRESENTED_IMAGE_SIMPLE}
+                        description={
+                          filtered
+                            ? '没有符合筛选条件的部门'
+                            : '当前范围暂无可见部门'
+                        }
+                      >
+                        {filtered && (
+                          <Button onClick={resetFilters}>清除筛选</Button>
+                        )}
+                      </Empty>
+                    ),
+                  }}
+                  onRequestError={(reason) => {
+                    const code = statusOf(reason);
+                    setFailure(code === 401 || code === 403 ? '403' : '500');
+                    if (code === 401)
+                      window.dispatchEvent(new Event('rehab:session-expired'));
+                  }}
+                />
+              </div>
+            )}
+          </>
         )}
       </ProCard>
+      {unified && (
+        <Drawer
+          title="医疗科室档案"
+          open={archives}
+          size="min(1020px, 100%)"
+          destroyOnHidden
+          onClose={() => {
+            setArchives(false);
+            refresh();
+          }}
+        >
+          <MedicalDepartments />
+        </Drawer>
+      )}
       {importing && (
         <ImportDepartments
           nodes={nodes}
@@ -615,13 +702,20 @@ export default function DepartmentList() {
         {navigation}
       </Drawer>
       <DepartmentEditorDrawer
+        unified={unified}
         key={editor && editor.kind !== 'create' ? editor.department : 'create'}
         editor={editor}
         nodes={nodes}
         caps={caps}
         onSelect={setEditor}
         onClose={() => setEditor(undefined)}
-        onSaved={refresh}
+        onSaved={(name) => {
+          if (name && unified) {
+            setScope({ department: name });
+            setMode('工作台');
+          }
+          refresh();
+        }}
       />
       <DepartmentActionModal
         action={action}
