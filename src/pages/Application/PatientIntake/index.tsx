@@ -11,6 +11,7 @@ type Props = {
   visits: boolean;
   initialTab: 'visits' | 'profiles';
   initialKind?: 'outpatient';
+  onBooking?: import('../PatientVisits/service').BookingLink;
   onOpenWorkstation?: (key: string) => void;
 };
 
@@ -19,6 +20,7 @@ export default function PatientIntake({
   visits,
   initialTab,
   initialKind,
+  onBooking,
   onOpenWorkstation,
 }: Props) {
   const [actionHost, setActionHost] = useState<HTMLDivElement | null>(null);
@@ -34,6 +36,7 @@ export default function PatientIntake({
                 initialKind={initialKind}
                 actionHost={actionHost}
                 allowRegistration={profiles}
+                onBooking={onBooking}
                 onOpenWorkstation={onOpenWorkstation}
               />
             ),
@@ -49,6 +52,7 @@ export default function PatientIntake({
             children: (
               <PatientRegistration
                 actionHost={actionHost}
+                onBooking={onBooking}
                 onOpenWorkstation={onOpenWorkstation}
               />
             ),

@@ -391,3 +391,88 @@ it('scrolls only the visit rows, keeps the header and pagination in place and re
     window.innerHeight,
   );
 });
+
+function adviceMock() {
+  const preview = backend(false);
+  const fallback = api.getMockImplementation();
+  if (!fallback) throw Error('没有测试数据');
+  api.mockImplementation(async (url, config) => {
+    if (url.endsWith('.get_options')) {
+      const previous = await fallback(url, config);
+      return {
+        message: {
+          ...previous.message,
+          write_fields: [
+            'company',
+            'patient',
+            'practitioner',
+            'rehab_visit_type',
+          ],
+          companies: [{ label: '示例医院', value: 'C' }],
+          departments: [{ label: '康复科', value: '康复科' }],
+        },
+      };
+    }
+    if (url.endsWith('.references'))
+      return { message: [{ value: 'D1', label: '原接诊医生' }] };
+    if (url.endsWith('.intake_advice'))
+      return {
+        message: {
+          patient: 'P17',
+          company: 'C',
+          recent: {
+            key: 'pe:V0',
+            date: '2026-11-18',
+            name: '原接诊医生',
+            doctor: { label: '原接诊医生', value: 'D1' },
+            department: '康复科',
+          },
+          episode: { title: '既有疗程', name: 'E1', key: 'pe:V0' },
+          booking: { times: ['09:45'], pending: { total: 2 } },
+        },
+      };
+    return fallback(url, config);
+  });
+  return preview;
+}
+
+it('offers a scoped booking handoff without saving another encounter', async () => {
+  await page.viewport(390, 844);
+  const preview = adviceMock();
+  const booking = vi.fn();
+  await render(
+    <App>
+      <PatientVisits onBooking={booking} />
+    </App>,
+  );
+  await selectExistingPatient();
+  await expect.element(page.getByText('今日治疗 09:45')).toBeVisible();
+  await page.getByRole('button', { name: '办理治疗预约' }).click();
+  expect(booking).toHaveBeenCalledWith({
+    patient: 'P17',
+    company: 'C',
+    workbench: true,
+  });
+  expect(preview).not.toHaveBeenCalled();
+});
+it('applies the prior eligible physician and return-visit type only on demand', async () => {
+  await page.viewport(1366, 850);
+  const preview = adviceMock();
+  await render(
+    <App>
+      <PatientVisits />
+    </App>,
+  );
+  await selectExistingPatient();
+  await expect.element(page.getByText(/既有疗程/)).toBeVisible();
+  await page.getByRole('button', { name: '复诊并选用原医生' }).click();
+  await page.getByRole('button', { name: '核对并预览' }).click();
+  await expect
+    .poll(() => preview.mock.calls[0]?.[0].values)
+    .toMatchObject({
+      patient: 'P17',
+      company: 'C',
+      practitioner: 'D1',
+      rehab_visit_type: '复诊',
+    });
+});

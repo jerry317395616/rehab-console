@@ -183,6 +183,12 @@ function Application({ appName, user }: { appName: string; user: RehabUser }) {
     return undefined;
   };
   const workstationRoute = routeFor('Rehab Doctor Workstation');
+  const intakeBookingRoute = routeFor('Rehab Treatment Task');
+  const bookingTarget = (
+    location.state as {
+      intakeBooking?: { patient: string; company: string; workbench?: boolean };
+    } | null
+  )?.intakeBooking;
   const staffLinks = () =>
     Object.fromEntries(
       (data?.modules ?? []).flatMap((module) =>
@@ -495,6 +501,14 @@ function Application({ appName, user }: { appName: string; user: RehabUser }) {
                 key={queueKey}
                 initialKind={initial.kind}
                 initialTab={intake}
+                onBooking={
+                  intakeBookingRoute
+                    ? (target) =>
+                        history.push(intakeBookingRoute, {
+                          intakeBooking: target,
+                        })
+                    : undefined
+                }
                 visits={selected.items.some(
                   (item) => intakeTab(item) === 'visits',
                 )}
@@ -539,7 +553,11 @@ function Application({ appName, user }: { appName: string; user: RehabUser }) {
               selectedItem?.target?.type === 'DocType' &&
               selectedItem.target.name === 'Rehab Treatment Task' ? (
               <TreatmentBooking
-                showRecords={search.get('records') === '1'}
+                showRecords={
+                  (!!bookingTarget && !bookingTarget.workbench) ||
+                  search.get('records') === '1'
+                }
+                intake={bookingTarget}
                 key={`${appName}:${queueKey}:${location.search}`}
                 workstationRoute={routeFor('rehab-treatment-workstation')}
                 initialOrder={

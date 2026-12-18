@@ -16,7 +16,7 @@ import {
 } from 'antd';
 import { type ReactNode, useCallback, useEffect, useState } from 'react';
 import { errorMessage } from '../ChargeCatalog/feedback';
-import { states } from '../PatientVisits/service';
+import { visitLabel } from '../PatientVisits/service';
 import { dialogProps, SurfaceTitle } from './ClinicalSurface';
 import styles from './PatientPicker.module.css';
 import * as S from './service';
@@ -420,7 +420,7 @@ export default function PatientPicker({
                                   : 'default'
                               }
                             >
-                              {states[row.status] || row.status || '—'}
+                              {visitLabel(row)}
                             </Tag>
                           </Space>
                           <Typography.Text type="secondary">

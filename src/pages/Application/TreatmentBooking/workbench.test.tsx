@@ -343,3 +343,27 @@ it.each([1366, 390])(
     expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(width + 1);
   },
 );
+
+it('filters both queues by exact intake patient and never books or selects without input', async () => {
+  backend(true);
+  await render(
+    <App>
+      <TreatmentBooking
+        intake={{ patient: 'P-17', company: '医院', workbench: true }}
+      />
+    </App>,
+  );
+  await expect
+    .poll(() => calls('pending_orders').at(-1)?.[1].params)
+    .toMatchObject({ patient: 'P-17', company: '医院' });
+  expect(calls('planning')).toHaveLength(0);
+  await page.getByRole('tab', { name: '预约记录' }).click();
+  await expect
+    .poll(() => calls('day').at(-1)?.[1].params)
+    .toMatchObject({ patient: 'P-17', company: '医院' });
+  await page.getByRole('button', { name: /患者编号 P-17/ }).click();
+  await expect
+    .poll(() => calls('day').at(-1)?.[1].params.patient)
+    .toBeUndefined();
+  expect(calls('create')).toHaveLength(0);
+});

@@ -30,6 +30,8 @@ type Props = {
   onTherapists?: (choices: Choice[]) => void;
   revision: number;
   initialOrder?: string;
+  patient?: string;
+  onClearPatient?: () => void;
   company?: string;
   department?: string;
   therapist?: string;
@@ -48,6 +50,8 @@ export default function OrderQueue({
   onTherapists,
   revision,
   initialOrder = '',
+  patient,
+  onClearPatient,
   company,
   department,
   therapist,
@@ -60,6 +64,7 @@ export default function OrderQueue({
   const [includeBlocked, setIncludeBlocked] = useState(false);
   const [refresh, setRefresh] = useState(0);
   const scope = JSON.stringify([
+    patient,
     company,
     department,
     therapist,
@@ -87,6 +92,7 @@ export default function OrderQueue({
     setResult(undefined);
     setError(undefined);
     read<Result>('pending_orders', {
+      ...(patient ? { patient } : {}),
       company,
       department,
       therapist,
@@ -120,6 +126,7 @@ export default function OrderQueue({
       active = false;
     };
   }, [
+    patient,
     company,
     department,
     therapist,
@@ -161,6 +168,16 @@ export default function OrderQueue({
       styles={{ body: { padding: 12 } }}
     >
       <Flex vertical gap={8}>
+        {patient && (
+          <Button
+            size="small"
+            title="清除患者筛选"
+            disabled={disabled}
+            onClick={onClearPatient}
+          >
+            患者编号 {patient} ×
+          </Button>
+        )}
         <Input.Search
           ref={search}
           aria-label="搜索待预约医嘱"

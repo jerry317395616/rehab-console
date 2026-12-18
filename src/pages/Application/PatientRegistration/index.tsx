@@ -50,9 +50,11 @@ function archiveStatus(status: string) {
 
 export default function PatientRegistration({
   actionHost,
+  onBooking,
   onOpenWorkstation,
 }: {
   actionHost?: HTMLDivElement | null;
+  onBooking?: import('../PatientVisits/service').BookingLink;
   onOpenWorkstation?: (key: string) => void;
 } = {}) {
   const { message } = App.useApp();
@@ -582,6 +584,7 @@ export default function PatientRegistration({
             patient={visitPatient.name}
             patientLabel={visitPatient.label}
             initialKey={visitPatient.key}
+            onBooking={onBooking}
             onOpenWorkstation={onOpenWorkstation}
           />
         )}

@@ -32,6 +32,7 @@ type Props = {
   onClose: () => void;
   onCreate: (patient: S.Choice) => void;
   onContinue: (key: string) => void;
+  onBooking?: S.BookingLink;
 };
 
 export default function VisitIntake({
@@ -43,6 +44,7 @@ export default function VisitIntake({
   onClose,
   onCreate,
   onContinue,
+  onBooking,
 }: Props) {
   const screens = Grid.useBreakpoint();
   const [keyword, setKeyword] = useState('');
@@ -142,6 +144,24 @@ export default function VisitIntake({
       void choose({ value: fixedPatient, label: patientLabel || fixedPatient });
   }, [fixedPatient, patientLabel, today]);
 
+  const visitActions = (row: S.Row) => (
+    <Space wrap size={0}>
+      <Button type="link" size="small" onClick={() => onContinue(row.key)}>
+        继续本次就诊
+      </Button>
+      {onBooking && (
+        <Button
+          type="link"
+          size="small"
+          onClick={() =>
+            onBooking({ patient: row.patient, company: row.company })
+          }
+        >
+          查看治疗预约
+        </Button>
+      )}
+    </Space>
+  );
   return (
     <>
       <Drawer
@@ -289,14 +309,17 @@ export default function VisitIntake({
               />
               {loading && (
                 <Typography.Text>
-                  正在查询该患者当日的进行中门诊…
+                  正在查询该患者当日的未完成门诊…
                 </Typography.Text>
               )}
               {currentVisits && (
                 <>
                   {currentVisits.total > 0 && (
                     <>
-                      <Alert type="info" title="该患者当日已有进行中的门诊" />
+                      <Alert
+                        type="info"
+                        title="该患者当日已有未完成的门诊，请核对就诊目的"
+                      />
                       <Table<S.Row>
                         rowKey="key"
                         size="small"
@@ -324,10 +347,10 @@ export default function VisitIntake({
                                         {r.company} ·{' '}
                                         {r.practitioner_name || '—'}
                                       </span>
-                                      <small>就诊编号 {r.name}</small>
-                                      <Button onClick={() => onContinue(r.key)}>
-                                        继续本次就诊
-                                      </Button>
+                                      <small>
+                                        就诊编号 {r.name} · {S.visitLabel(r)}
+                                      </small>
+                                      {visitActions(r)}
                                     </div>
                                   ),
                                 },
@@ -340,17 +363,21 @@ export default function VisitIntake({
                                   title: '接诊医生',
                                   dataIndex: 'practitioner_name',
                                 },
-                                { title: '就诊编号', dataIndex: 'name' },
+                                {
+                                  title: '就诊编号与状态',
+                                  width: 132,
+                                  render: (_, r) => (
+                                    <div>
+                                      {r.name}
+                                      <br />
+                                      {S.visitLabel(r)}
+                                    </div>
+                                  ),
+                                },
                                 {
                                   title: '操作',
-                                  render: (_, r) => (
-                                    <Button
-                                      type="link"
-                                      onClick={() => onContinue(r.key)}
-                                    >
-                                      继续本次就诊
-                                    </Button>
-                                  ),
+                                  width: 120,
+                                  render: (_, r) => visitActions(r),
                                 },
                               ]
                         }

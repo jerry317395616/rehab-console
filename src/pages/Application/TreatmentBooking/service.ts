@@ -5,6 +5,7 @@ export { errorMessage } from '../ChargeCatalog/feedback';
 
 export type Choice = { value: string; label: string };
 export type Filters = {
+  patient?: string;
   date: string;
   company?: string;
   department?: string;

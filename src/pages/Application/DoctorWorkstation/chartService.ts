@@ -117,6 +117,12 @@ export const references = (bound: Bound, kind: SourceKind) =>
     ...bound,
     kind,
   });
+export const checkOutpatient = (bound: Bound, html: string) =>
+  post<{ phase: string; review: string[]; unresolved: boolean }>(
+    api,
+    'check_outpatient',
+    { ...bound, html },
+  );
 export function save(
   bound: Bound,
   draft: Draft,

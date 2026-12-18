@@ -3,6 +3,10 @@ import { Alert, App, Button, Empty, Select, Space, Tag } from 'antd';
 import type { ReactNode } from 'react';
 import { useEffect, useRef, useState } from 'react';
 import { errorMessage } from '../ChargeCatalog/feedback';
+import {
+  CompletionChecks,
+  canConfirm,
+} from '../PatientVisits/CompletionChecks';
 import * as V from '../PatientVisits/service';
 import { ExecutionProgress, execution, type ListedOrder } from './OrderTables';
 import styles from './Pathway.module.css';
@@ -276,6 +280,7 @@ export function Completion({
   const { summary, course } = P.status(data);
   const [preview, setPreview] = useState<V.Preview & { id: string }>();
   const [error, setError] = useState('');
+  const [reviewed, setReviewed] = useState(false);
   const [uncertain, setUncertain] = useState(false);
   const [finished, setFinished] = useState(false);
   const writing = useRef(false);
@@ -299,12 +304,22 @@ export function Completion({
       let receipt: { key?: string } | undefined;
       if (!uncertain) {
         try {
-          receipt = await V.confirmAction(intent.token);
+          receipt = await V.confirmAction(intent.token, reviewed);
         } catch {
           setUncertain(true);
         }
       }
       if (!receipt) receipt = await V.receipt(intent.id);
+      if (!receipt.key && intent.checks) {
+        setUncertain(false);
+        setPreview(undefined);
+        setReviewed(false);
+        setError(
+          '未查到本次完成回执。请刷新接诊状态并重新预览，核对最新病历。',
+        );
+        onActivity('dirty');
+        return;
+      }
       if (receipt.key !== visit.key) {
         setUncertain(true);
         onActivity('dirty');
@@ -394,6 +409,7 @@ export function Completion({
                   action: 'complete',
                   reason,
                 });
+                setReviewed(false);
                 setPreview({ ...value, id });
                 onActivity('dirty');
               });
@@ -417,6 +433,12 @@ export function Completion({
           {error && <Alert type="warning" title={error} />}
           {preview && (
             <>
+              <CompletionChecks
+                checks={preview.checks}
+                checked={reviewed}
+                onChange={setReviewed}
+                disabled={busy || uncertain}
+              />
               <Alert showIcon type="warning" title={preview.notice} />
               <div className={styles.footer}>
                 {!uncertain && (
@@ -427,6 +449,7 @@ export function Completion({
                 <Button
                   type="primary"
                   loading={busy}
+                  disabled={!uncertain && !canConfirm(preview.checks, reviewed)}
                   onClick={() => confirm(preview)}
                 >
                   {uncertain ? '核查完成回执' : '确认完成接诊'}

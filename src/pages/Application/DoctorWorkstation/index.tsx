@@ -42,7 +42,7 @@ import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { errorMessage } from '../ChargeCatalog/feedback';
 import { inbox } from '../Followup/service';
 import PatientOutcome from '../PatientOutcome';
-import { states as visitStates } from '../PatientVisits/service';
+import { visitLabel } from '../PatientVisits/service';
 import panel from '../QueueWorkspace.module.css';
 import type { ScoreDetails } from '../ScaleBank/service';
 import { ScoreBreakdown } from '../ScaleBank/Trial';
@@ -59,6 +59,7 @@ import {
   SurfaceTitle,
 } from './ClinicalSurface';
 import ui from './ClinicalSurface.module.css';
+import IntakeRisk from './IntakeRisk';
 import OrderEditor from './OrderEditor';
 import {
   type ListedOrder,
@@ -955,7 +956,7 @@ export default function DoctorWorkstation({
                             : 'default'
                         }
                       >
-                        {visitStates[patient.status] || patient.status}
+                        {visitLabel(patient)}
                       </Tag>
                     )}
                   </div>
@@ -969,6 +970,11 @@ export default function DoctorWorkstation({
                 <span>本次就诊 {patient.name}</span>
                 {patient.company && <span>{patient.company}</span>}
                 {patient.department && <span>{patient.department}</span>}
+                <IntakeRisk
+                  key={patient.key}
+                  context={context}
+                  onOpen={openOrder}
+                />
               </div>
               {diagnosis && (
                 <div className={layout.diagnosis} title={diagnosis}>

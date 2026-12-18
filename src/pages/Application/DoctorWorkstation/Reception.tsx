@@ -40,7 +40,7 @@ const labels: Record<string, string> = {
   waiting: '待接诊',
   active: '接诊中',
   completed: '已完成',
-  cancelled: '已取消',
+  cancelled: '已作废',
   other: '其他',
 };
 const tones: Record<string, string> = {

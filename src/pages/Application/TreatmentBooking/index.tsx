@@ -57,11 +57,13 @@ type DayResult = {
 };
 
 export default function TreatmentBooking({
+  intake,
   initialOrder,
   initialDate,
   showRecords,
   workstationRoute,
 }: {
+  intake?: { company: string; patient: string; workbench?: boolean };
   initialOrder?: string;
   initialDate?: string;
   showRecords?: boolean;
@@ -74,7 +76,10 @@ export default function TreatmentBooking({
   const [tab, setTab] = useState(
     showRecords && !initialOrder ? 'records' : 'workbench',
   );
-  const [scope, setScope] = useState<Scope>({});
+  const [scope, setScope] = useState<Scope>(
+    intake ? { company: intake.company } : {},
+  );
+  const [focusPatient, setFocusPatient] = useState(intake?.patient);
   const [queueTherapists, setQueueTherapists] = useState<Choice[]>([]);
   const [date, setDate] = useState('');
   const [recordsDate, setRecordsDate] = useState('');
@@ -111,10 +116,11 @@ export default function TreatmentBooking({
     () => ({
       ...scope,
       date: recordsDate,
+      patient: focusPatient,
       keyword: keyword || undefined,
       status,
     }),
-    [scope, recordsDate, keyword, status],
+    [scope, recordsDate, keyword, status, focusPatient],
   );
   const filters = records ? recordFilters : calendarFilters;
   const current =
@@ -456,6 +462,8 @@ export default function TreatmentBooking({
                 >
                   {options.can_book && (
                     <OrderQueue
+                      patient={focusPatient}
+                      onClearPatient={() => setFocusPatient(undefined)}
                       selectedOrder={draft?.task?.rehab_order || draft?.order}
                       revision={revision}
                       selectedDuration={duration}
@@ -552,6 +560,14 @@ export default function TreatmentBooking({
                       onChange={setRecordsDate}
                       records
                     />
+                    {focusPatient && (
+                      <Button
+                        onClick={() => setFocusPatient(undefined)}
+                        title="清除患者筛选"
+                      >
+                        患者编号 {focusPatient} ×
+                      </Button>
+                    )}
                     <Input.Search
                       aria-label="搜索预约记录"
                       placeholder="患者、医嘱或项目"
@@ -577,6 +593,7 @@ export default function TreatmentBooking({
                     />
                     <Button
                       onClick={() => {
+                        setFocusPatient(undefined);
                         setSearchText('');
                         setKeyword('');
                         setStatus(undefined);

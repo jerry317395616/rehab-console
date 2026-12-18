@@ -451,6 +451,72 @@ function Chart({
           : current
             ? `已保存 · V${current.revision} · ${current.creation.slice(11, 19)}`
             : '输入后自动保存';
+  async function confirmChart() {
+    if (saving.current || busy || !editable || !ready || blocked) return;
+    const mark = version.current;
+    let checks: Awaited<ReturnType<typeof S.checkOutpatient>> | undefined;
+    if (base.kind === 'outpatient') {
+      saving.current = true;
+      setBusy('loading');
+      try {
+        checks = await S.checkOutpatient(bound, draft.html);
+        if (!live.current || mark !== version.current) return;
+        if (checks.unresolved) {
+          setError('请填写正文并处理未替换的模板字段，再完成病历。');
+          return;
+        }
+      } catch (e) {
+        if (live.current)
+          setError(errorMessage(e, '请核对本次就诊与病历读取权限。'));
+        return;
+      } finally {
+        saving.current = false;
+        if (live.current) setBusy(undefined);
+      }
+    }
+    modal.confirm({
+      ...confirmProps,
+      title: '确认完成并锁定本份病历？',
+      content: (
+        <>
+          <p>
+            {details(base)} · {base.name}
+          </p>
+          {checks && (
+            <Alert
+              type={checks.review.length ? 'warning' : 'info'}
+              title={checks.phase + '病历核对'}
+              description={
+                <>
+                  {checks.review.length > 0 && (
+                    <p>
+                      未识别到以下栏目内容，请核对原文，缺项请返回补写。
+                      <br />
+                      {checks.review.join('、')}
+                    </p>
+                  )}
+                  请核对就诊时间、科室、病史、检查结果、诊断、处理意见与医师签名。
+                </>
+              }
+            />
+          )}
+          <p>
+            请核对正文与 {refs.length}{' '}
+            条引用。完成后不可修改，未提交至医院病案系统。
+          </p>
+        </>
+      ),
+      okText: '核对并完成',
+      cancelText: '继续编辑',
+      onOk: () => {
+        if (!live.current || version.current !== mark || saving.current) {
+          message.warning('病历内容或保存状态已变化，请重新核对。');
+          return;
+        }
+        return saveLatest.current(true);
+      },
+    });
+  }
   const canLeave = !dirty && !locked;
   const back = () => {
     if (current?.status === 'Completed') {
@@ -506,26 +572,7 @@ function Chart({
                 type="primary"
                 icon={<CheckCircleOutlined />}
                 disabled={locked || blocked || !ready || !text(draft.html)}
-                onClick={() =>
-                  modal.confirm({
-                    ...confirmProps,
-                    title: '确认完成并锁定本份病历？',
-                    content: (
-                      <>
-                        <p>
-                          {details(base)} · {base.name}
-                        </p>
-                        <p>
-                          请核对正文与 {refs.length}{' '}
-                          条引用。完成后不可修改，未提交至医院病案系统。
-                        </p>
-                      </>
-                    ),
-                    okText: '核对并完成',
-                    cancelText: '继续编辑',
-                    onOk: () => saveLatest.current(true),
-                  })
-                }
+                onClick={confirmChart}
               >
                 完成病历
               </Button>

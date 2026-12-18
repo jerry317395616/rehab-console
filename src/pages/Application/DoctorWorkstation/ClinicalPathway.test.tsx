@@ -329,3 +329,30 @@ it('only binds an open outpatient reassessment after explicit confirmation', asy
     { ...bound, episode: 'ep', name: 'a3', confirmed: true },
   ]);
 });
+
+it('requires acknowledgement of unverified clinical sections before encounter completion', async () => {
+  change
+    .mockResolvedValueOnce({
+      token: 'c1',
+      notice: '确认前核对',
+      checks: {
+        phase: '复诊',
+        drafts: 0,
+        completed: 1,
+        blocked: '',
+        ack_required: true,
+        review: ['处理意见'],
+      },
+    })
+    .mockResolvedValueOnce({ key: bound.key });
+  await start();
+  await step('接诊随访').click();
+  await page.getByLabelText('完成说明').fill('病历已在院内核实');
+  await button('预览完成接诊').click();
+  await expect.element(button('确认完成接诊')).toBeDisabled();
+  await page.getByRole('checkbox', { name: /已核对本次病历/ }).click();
+  await button('确认完成接诊').click();
+  await expect
+    .poll(() => change.mock.calls.at(-1))
+    .toEqual(['confirm_complete', { token: 'c1', chart_checked: true }]);
+});

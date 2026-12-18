@@ -86,6 +86,14 @@ const mount = async (
           writable: true,
         },
       };
+    if (method === 'check_outpatient')
+      return {
+        message: {
+          phase: '初诊',
+          review: ['诊断', '处理意见'],
+          unresolved: data.data.html.includes('{{'),
+        },
+      };
     if (method === 'references') return { message: { rows: [source] } };
     if (method === 'detail')
       return {
@@ -166,4 +174,18 @@ it('restores an older snapshot by appending to the latest revision', async () =>
     expected: 2,
     html: '第一版',
   });
+});
+
+it('checks outpatient sections before signing and keeps the editor open for corrections', async () => {
+  const write = vi.fn().mockResolvedValue({ ...summary, revision: 1 });
+  await mount(write);
+  await editor().fill('主诉：示例');
+  await page.getByRole('button', { name: /完成病历/ }).click();
+  await expect.element(page.getByText('初诊病历核对')).toBeVisible();
+  await expect.element(page.getByText(/诊断、处理意见$/)).toBeVisible();
+  await page.getByRole('button', { name: '继续编辑' }).click();
+  await editor().fill('{{patient}}');
+  await page.getByRole('button', { name: /完成病历/ }).click();
+  await expect.element(page.getByText(/请填写正文并处理未替换/)).toBeVisible();
+  expect(write.mock.calls.every(([v]) => !v.complete)).toBe(true);
 });

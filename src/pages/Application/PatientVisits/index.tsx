@@ -55,6 +55,8 @@ import {
   PatientIdentity,
   VisitIdentity,
 } from '../PatientIntake/PatientIdentity';
+import { CompletionChecks, canConfirm } from './CompletionChecks';
+import IntakeAdvice from './IntakeAdvice';
 import * as S from './service';
 import VisitIntake from './VisitIntake';
 
@@ -84,8 +86,12 @@ const statusColors: Record<string, string> = {
 };
 function visitStatus(row: S.Row) {
   return (
-    <Tag color={statusColors[row.status]}>
-      {S.states[row.status] || row.status || '未登记状态'}
+    <Tag
+      color={
+        row.reception_state === 'waiting' ? 'gold' : statusColors[row.status]
+      }
+    >
+      {S.visitLabel(row)}
     </Tag>
   );
 }
@@ -128,6 +134,7 @@ export default function PatientVisits({
   initialKey,
   initialKind = 'all',
   allowRegistration = false,
+  onBooking,
   onOpenWorkstation,
 }: {
   actionHost?: HTMLDivElement | null;
@@ -136,6 +143,7 @@ export default function PatientVisits({
   initialKey?: string;
   initialKind?: string;
   allowRegistration?: boolean;
+  onBooking?: import('../PatientVisits/service').BookingLink;
   onOpenWorkstation?: (encounterKey: string) => void;
 }) {
   const { message, modal } = App.useApp(),
@@ -175,6 +183,7 @@ export default function PatientVisits({
       action: 'complete' | 'cancel';
     }>(),
     [actionPreview, setActionPreview] = useState<S.Preview>();
+  const [reviewed, setReviewed] = useState(false);
   const [appointments, setAppointments] = useState<S.Choice[]>([]);
   const [intakeOpen, setIntakeOpen] = useState(false);
   const [intakePatient, setIntakePatient] = useState<S.Choice>();
@@ -184,6 +193,43 @@ export default function PatientVisits({
     department = Form.useWatch('department', form),
     doctor = Form.useWatch('practitioner', form),
     date = Form.useWatch('encounter_date', form);
+  const leaveIntake = (next: () => void) => {
+    if (busyRef.current) return;
+    const go = () => {
+      setEditOpen(false);
+      setIntakeOpen(false);
+      next();
+    };
+    if (!dirty.current) go();
+    else
+      modal.confirm({
+        title: '离开未保存的门诊登记？',
+        content: '本次未保存的登记信息将被放弃。',
+        okText: '放弃并继续',
+        cancelText: '继续登记',
+        onOk: go,
+      });
+  };
+  useEffect(() => {
+    if (
+      view === 'history' ||
+      selected ||
+      action ||
+      editOpen ||
+      intakeOpen ||
+      moreOpen
+    )
+      return;
+    const refresh = () => {
+      if (!document.hidden && !busyRef.current) table.current?.reload();
+    };
+    const interval = window.setInterval(refresh, 30000);
+    document.addEventListener('visibilitychange', refresh);
+    return () => {
+      window.clearInterval(interval);
+      document.removeEventListener('visibilitychange', refresh);
+    };
+  }, [view, selected, action, editOpen, intakeOpen, moreOpen]);
   const fail = (e: unknown) => message.error(errorMessage(e));
   useEffect(() => {
     let active = true;
@@ -246,6 +292,10 @@ export default function PatientVisits({
           ? { ...ctx.values, department: ctx.row.department }
           : {
               patient: identified?.value,
+              company:
+                current.companies.length === 1
+                  ? current.companies[0].value
+                  : undefined,
               encounter_date: current.site_now.slice(0, 10),
               encounter_time: current.site_now.slice(11, 19),
               rehab_visit_type: '初诊',
@@ -786,10 +836,16 @@ export default function PatientVisits({
             name="status"
             label="就诊状态"
             allowClear
-            options={Object.entries(S.states).map(([value, label]) => ({
-              value,
-              label,
-            }))}
+            options={Object.entries({
+              ...S.states,
+              'reception:waiting': '待接诊',
+              'reception:active': '接诊中',
+            })
+              .filter(([v]) => !['Open', 'Ordered'].includes(v))
+              .map(([value, label]) => ({
+                value,
+                label,
+              }))}
           />
         </ModalForm>
       )}
@@ -799,6 +855,7 @@ export default function PatientVisits({
           fixedPatient={fixedPatient}
           patientLabel={patientLabel}
           today={opts.site_now.slice(0, 10)}
+          onBooking={onBooking}
           allowRegistration={allowRegistration}
           onClose={() => setIntakeOpen(false)}
           onCreate={(identified) => edit(undefined, identified)}
@@ -915,6 +972,60 @@ export default function PatientVisits({
             {!editing && <small>保存为接诊草稿</small>}
           </PatientIdentity>
         </Col>
+        {!editing &&
+          editOpen &&
+          intakePatient &&
+          company &&
+          enabled('company') && (
+            <Col span={24} style={{ marginBottom: 12 }}>
+              <IntakeAdvice
+                key={JSON.stringify([intakePatient.value, company])}
+                patient={intakePatient.value}
+                company={company}
+                disabled={busy || !!preview}
+                onCourse={
+                  onOpenWorkstation
+                    ? (key) => leaveIntake(() => onOpenWorkstation(key))
+                    : undefined
+                }
+                onBooking={
+                  onBooking
+                    ? (target) => leaveIntake(() => onBooking(target))
+                    : undefined
+                }
+                onUse={(recent) => {
+                  const change = () => {
+                    if (recent.doctor && enabled('practitioner')) {
+                      appointmentQuery.current++;
+                      setAppointments([]);
+                      form.setFieldsValue({
+                        department: recent.department,
+                        practitioner: recent.doctor.value,
+                        appointment: undefined,
+                      });
+                    }
+                    if (enabled('rehab_visit_type'))
+                      form.setFieldValue('rehab_visit_type', '复诊');
+                    dirty.current = true;
+                    setPreview(undefined);
+                    setAck(false);
+                  };
+                  if (
+                    recent.doctor &&
+                    ((doctor && doctor !== recent.doctor.value) ||
+                      form.getFieldValue('appointment'))
+                  ) {
+                    modal.confirm({
+                      title: '改用上次接诊医生？',
+                      content:
+                        '将同时更新科室并清除已关联的门诊预约，请重新核对。',
+                      onOk: change,
+                    });
+                  } else change();
+                }}
+              />
+            </Col>
+          )}
         {enabled('patient') && (
           <ProFormSelect
             name="patient"
@@ -1166,11 +1277,7 @@ export default function PatientVisits({
           <>
             <VisitIdentity
               row={selected.row}
-              extra={
-                <Tag>
-                  {S.states[selected.row.status] || selected.row.status}
-                </Tag>
-              }
+              extra={<Tag>{S.visitLabel(selected.row)}</Tag>}
             />
             <Tabs
               activeKey={tab}
@@ -1333,6 +1440,7 @@ export default function PatientVisits({
           busyRef.current = true;
           setBusy(true);
           try {
+            setReviewed(false);
             setActionPreview(
               await S.previewAction({
                 key: action.row.key,
@@ -1368,9 +1476,16 @@ export default function PatientVisits({
         />
         {actionPreview && (
           <Space orientation="vertical">
+            <CompletionChecks
+              checks={actionPreview.checks}
+              checked={reviewed}
+              onChange={setReviewed}
+              disabled={busy}
+            />
             <Alert type="warning" title={actionPreview.notice} />
             <Button
               type="primary"
+              disabled={!canConfirm(actionPreview.checks, reviewed)}
               danger={action?.action === 'cancel'}
               loading={busy}
               onClick={async () => {
@@ -1378,7 +1493,10 @@ export default function PatientVisits({
                 busyRef.current = true;
                 setBusy(true);
                 try {
-                  const result = await S.confirmAction(actionPreview.token);
+                  const result = await S.confirmAction(
+                    actionPreview.token,
+                    reviewed,
+                  );
                   setAction(undefined);
                   table.current?.reload();
                   await openDetail(result.key);

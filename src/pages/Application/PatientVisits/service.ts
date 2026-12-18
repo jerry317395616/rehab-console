@@ -25,6 +25,7 @@ export type Row = {
   time?: string;
   end_date?: string;
   status: string;
+  reception_state?: string;
   docstatus: number;
   modified: string;
   limitation?: string;
@@ -84,6 +85,14 @@ export type Detail = {
 };
 export type Preview = {
   token: string;
+  checks?: {
+    phase: string;
+    drafts: number;
+    completed: number;
+    review: string[];
+    blocked: string;
+    ack_required: boolean;
+  };
   notice: string;
   changes?: Change[];
   has_possible_duplicates?: boolean;
@@ -99,6 +108,43 @@ export const states: Record<string, string> = {
   'Discharge Scheduled': '待出院',
   Discharged: '已出院',
 };
+export const receptionLabels: Record<string, string> = {
+  waiting: '待接诊',
+  active: '接诊中',
+  completed: '已完成',
+  cancelled: '已作废',
+};
+export function visitLabel(row: Pick<Row, 'reception_state' | 'status'>) {
+  return (
+    receptionLabels[row.reception_state || ''] ||
+    states[row.status] ||
+    row.status ||
+    '未登记状态'
+  );
+}
+export type Guidance = {
+  patient: string;
+  company: string;
+  recent?: {
+    key?: string;
+    date?: string;
+    department?: string;
+    name?: string;
+    doctor?: Choice | null;
+  } | null;
+  episode?: { key: string; title: string; name: string } | null;
+  booking?: {
+    times: string[] | null;
+    pending: { total: number } | null;
+  } | null;
+};
+export type BookingLink = (target: {
+  patient: string;
+  company: string;
+  workbench?: boolean;
+}) => void;
+export const advice = (patient: string, company: string) =>
+  get<Guidance>(api, 'intake_advice', { patient, company });
 export const actions: Record<string, string> = {
   create: '门诊登记',
   start: '开始接诊',
@@ -132,5 +178,9 @@ export const receipt = (request_id: string) =>
   get<{ key?: string }>(api, 'get_receipt', { request_id });
 export const previewAction = (data: unknown) =>
   post<Preview>(api, 'preview_complete', data);
-export const confirmAction = (token: string) =>
-  post<{ key: string }>(api, 'confirm_complete', { token });
+export const confirmAction = (token: string, reviewed = false) =>
+  post<{ key: string }>(
+    api,
+    'confirm_complete',
+    reviewed ? { token, chart_checked: true } : { token },
+  );

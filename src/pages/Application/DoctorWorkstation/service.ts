@@ -141,6 +141,11 @@ export type Options = {
   timezone: string;
 };
 export type Context = {
+  allergy?: {
+    state: 'unknown' | 'unavailable' | 'recorded';
+    text?: string;
+    updated?: string;
+  } | null;
   context: {
     key: string;
     modified: string;
@@ -269,6 +274,7 @@ export type PatientEncounter = Pick<
   | 'department'
   | 'date'
   | 'time'
+  | 'reception_state'
   | 'status'
 >;
 export type VisitKind = Visit['kind'];
