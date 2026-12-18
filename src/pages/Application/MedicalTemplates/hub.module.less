@@ -77,14 +77,13 @@
  .columns{grid-template-columns:minmax(400px,1fr) minmax(312px,38%);}
 }
 @container(max-width:900px){
- .viewer,.scope{display:none}
- .scroll :global(colgroup col:nth-child(2)){width:0!important;}
+ .viewer{display:none}
  .columns{grid-template-columns:minmax(0,1fr)}
  .mobileScope{display:block!important;}
 }
 @media(max-width:900px){.rail{display:none}.editor{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:720px){
- .hub{height:calc(100dvh - 108px);min-height:540px;gap:6px;}
+ .hub{height:calc(100dvh - 128px);min-height:540px;gap:6px;}
  .top{gap:6px;:global(.ant-btn){padding-inline:7px;}}
  .filters{padding:7px;gap:6px;>:first-child{flex-basis:100%}}
  .scroll :global(.ant-table-tbody>tr>td),.scroll :global(.ant-table-thead>tr>th){padding:7px!important}

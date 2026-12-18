@@ -150,6 +150,17 @@ export default function TemplateHub({
   const [error, fail] = useState('');
   const [problem, warn] = useState('');
   const [fields, show] = useState(false);
+  const hub = useRef<HTMLDivElement>(null);
+  const [compact, setCompact] = useState(false);
+  useEffect(() => {
+    const root = hub.current;
+    if (!root) return;
+    const observer = new ResizeObserver(([entry]) =>
+      setCompact(entry.contentRect.width <= 900),
+    );
+    observer.observe(root);
+    return () => observer.disconnect();
+  }, []);
   const previewPane = useRef<HTMLDivElement>(null);
   const [expanded, expand] = useState(false);
   const rows = result?.rows || [];
@@ -268,7 +279,7 @@ export default function TemplateHub({
     />
   );
   return (
-    <div className={css.hub}>
+    <div ref={hub} className={css.hub}>
       <div className={css.top}>
         <Tabs
           size="small"
@@ -459,7 +470,7 @@ export default function TemplateHub({
                   {
                     title: '适用范围',
                     width: '24%',
-                    className: css.scope,
+                    hideInTable: compact,
                     render: (_, r) => (
                       <div className={css.cell}>
                         {S.scopes[r.scope]}
@@ -469,14 +480,14 @@ export default function TemplateHub({
                   },
                   {
                     title: '状态',
-                    width: 82,
+                    width: compact ? 76 : 82,
                     render: (_, r) => (
                       <Tag color={colors[r.status]}>{S.states[r.status]}</Tag>
                     ),
                   },
                   {
                     title: '操作',
-                    width: 72,
+                    width: compact ? 62 : 72,
                     render: (_, r) => (
                       <Button
                         type="link"

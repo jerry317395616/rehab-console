@@ -268,3 +268,36 @@ it('automatically syncs only after an edit and uses the returned stamp on the ne
   await expect.poll(() => saved.mock.calls.length).toBe(1);
   expect(api.sync.mock.lastCall).toEqual(['doc', 'new', next.rich_body]);
 });
+
+it('keeps state and action in separate columns on small screens', async () => {
+  await page.viewport(390, 844);
+  const row = makeRow('康复评估记录');
+  api.directory.mockResolvedValue({ rows: [row], total: 1 });
+  api.options.mockResolvedValue({
+    companies: [],
+    departments: [],
+    categories: [],
+    placeholders: {},
+    writer_ready: true,
+    can_manage_categories: false,
+  });
+  await render(
+    <App>
+      <MedicalTemplates />
+    </App>,
+  );
+  const record = page.getByRole('row').filter({ hasText: row.template_title });
+  await expect
+    .poll(() => record.element().querySelectorAll('td').length)
+    .toBe(3);
+  const state = record
+    .getByText('草稿', { exact: true })
+    .element()
+    .getBoundingClientRect();
+  const action = record
+    .getByRole('button', { name: /查\s*看/ })
+    .element()
+    .getBoundingClientRect();
+  expect(state.right).toBeLessThanOrEqual(action.left);
+  expect(action.right).toBeLessThanOrEqual(390);
+});
