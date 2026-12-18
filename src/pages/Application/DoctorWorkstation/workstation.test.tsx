@@ -619,3 +619,34 @@ it('does not switch patients when the selected visit returns a different patient
     .toBeVisible();
   await expect.element(page.getByText('本次就诊 V-ONE')).toBeVisible();
 });
+
+it('opens a chart without fetching clinical records before the selected visit is opened', async () => {
+  const workspace = () =>
+    api.mock.calls.filter(([url]) => url.endsWith('physician_chart.workspace'));
+  await mount(1366, () => context(first, []));
+  expect(workspace()).toHaveLength(0);
+  write.mockImplementation(async (method, params) => {
+    if (method !== 'workspace') throw new Error('Unexpected chart request');
+    return {
+      ...params,
+      identity: first,
+      history: [],
+      templates: [],
+      episodes: [],
+      writable: false,
+    };
+  });
+  await button('患者病历与结案').click();
+  await expect.element(tab('病历书写')).toBeVisible();
+  await expect
+    .element(page.getByText('请从历史病历中选择记录查看'))
+    .toBeVisible();
+  expect(workspace()).toHaveLength(1);
+  expect(workspace()[0][1].params).toEqual({
+    key: first.key,
+    patient: first.patient,
+  });
+  await userEvent.keyboard('{Escape}');
+  await expect.element(tab('康复医嘱')).toBeVisible();
+  await expect.element(page.getByText('本次就诊 V-ONE')).toBeVisible();
+});

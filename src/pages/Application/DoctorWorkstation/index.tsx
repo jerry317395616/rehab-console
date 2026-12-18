@@ -41,6 +41,7 @@ import dayjs from 'dayjs';
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { errorMessage } from '../ChargeCatalog/feedback';
 import { inbox } from '../Followup/service';
+import PatientOutcome from '../PatientOutcome';
 import { states as visitStates } from '../PatientVisits/service';
 import panel from '../QueueWorkspace.module.css';
 import type { ScoreDetails } from '../ScaleBank/service';
@@ -67,6 +68,8 @@ import {
   stageNames,
 } from './OrderTables';
 import PatientPicker from './PatientPicker';
+// Opening a chart must not trigger a second stylesheet or route chunk.
+import PhysicianChart from './PhysicianChart';
 import type { Seed, Stage } from './pathway';
 import Reception from './Reception';
 import * as reception from './receptionApi';
@@ -75,9 +78,7 @@ import { stopLabel, stopNotice } from './stopStatus';
 import layout from './Workstation.module.css';
 
 const PatientCourse = lazy(() => import('../PatientCourse'));
-const PhysicianChart = lazy(() => import('./PhysicianChart'));
 const Followup = lazy(() => import('../Followup'));
-const PatientOutcome = lazy(() => import('../PatientOutcome'));
 const Interruptions = lazy(() => import('./Interruptions'));
 const clinicalTools = {
   course: '疗程与治疗计划',
