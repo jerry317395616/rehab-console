@@ -37,12 +37,16 @@ const routeLabels: Partial<
 type Receipt = { created: number; skipped: number; shifts: number };
 export default function Generation({
   name,
+  weekStart,
+  projectNotice,
   links,
   onClose,
   onSaved,
   onOpenPlan,
 }: {
   name: string;
+  weekStart?: string;
+  projectNotice?: string;
   links: RosterLinks;
   onClose: () => void;
   onSaved: () => void;
@@ -67,12 +71,18 @@ export default function Generation({
         if (!active) return;
         setPlan(value);
         setError('');
-        const start = dayjs(
+        const earliest = dayjs(
           dayjs(value.starts_on).isAfter(value.site_today, 'day')
             ? value.starts_on
             : value.site_today,
         );
-        const last = start.add(6, 'day');
+        const week = weekStart ? dayjs(weekStart) : undefined;
+        const inWeek =
+          week &&
+          !week.isAfter(value.ends_on, 'day') &&
+          !week.add(6, 'day').isBefore(earliest, 'day');
+        const start = inWeek && week.isAfter(earliest, 'day') ? week : earliest;
+        const last = (inWeek ? week : start).add(6, 'day');
         const end = last.isAfter(value.ends_on, 'day')
           ? dayjs(value.ends_on)
           : last;
@@ -92,7 +102,7 @@ export default function Generation({
     return () => {
       active = false;
     };
-  }, [name, form, attempt]);
+  }, [name, form, attempt, weekStart]);
   function leave(next: () => void) {
     if (!busy.current)
       requestClose(dirty.current && !receipt, '离开并放弃本次生成设置？', next);
@@ -288,6 +298,9 @@ export default function Generation({
                   {plan.ends_on}
                 </div>
               </div>
+              {projectNotice && (
+                <Alert type="warning" showIcon title={projectNotice} />
+              )}
               {!plan.can_generate ? (
                 <Result
                   status="info"

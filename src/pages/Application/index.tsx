@@ -49,6 +49,7 @@ import PatientRegistration from './PatientRegistration';
 import PatientVisits from './PatientVisits';
 import { viewForTarget } from './Personnel/service';
 import RoleList from './RoleList';
+import RosterHub from './RosterHub';
 import RosterPlans from './RosterPlans';
 import RosterSlots from './RosterSlots';
 import ScaleBank from './ScaleBank';
@@ -148,10 +149,25 @@ function Application({ appName, user }: { appName: string; user: RehabUser }) {
       : appName === 'rehab' && selectedItem?.target?.type === 'DocType'
         ? viewForTarget(selectedItem.target.name)
         : undefined;
+  const planItem = selected?.items.find(
+    (x) => x.target?.name === 'Rehab Staff Roster Plan',
+  );
+  const unifiedRoster =
+    !!planItem &&
+    selected?.items.some((x) => x.target?.name === 'Rehab Staff Roster Slot') &&
+    [
+      planItem.id,
+      selected.items.find((x) => x.target?.name === 'Rehab Staff Roster Slot')
+        ?.id,
+    ].includes(itemId);
   const selectedNavigation =
     intake && selected
       ? navigationEntries(selected).find(({ item }) => intakeTab(item))
-      : selectedEntry(selected, personnelView ? 'personnel' : itemId, nodeKey);
+      : selectedEntry(
+          selected,
+          unifiedRoster ? planItem?.id : personnelView ? 'personnel' : itemId,
+          nodeKey,
+        );
   const handoff = location.state as { encounterKey?: unknown } | null;
   const encounterKey =
     typeof handoff?.encounterKey === 'string'
@@ -182,11 +198,13 @@ function Application({ appName, user }: { appName: string; user: RehabUser }) {
         ),
       ),
     );
-  const pageTitle = intake
-    ? intakeTitle
-    : personnelView
-      ? '人员管理'
-      : selectedItem?.title || selected?.title || data?.app.title || '应用';
+  const pageTitle = unifiedRoster
+    ? '排班管理'
+    : intake
+      ? intakeTitle
+      : personnelView
+        ? '人员管理'
+        : selectedItem?.title || selected?.title || data?.app.title || '应用';
   const back = (
     <Button
       aria-label="返回应用桌面"
@@ -530,6 +548,25 @@ function Application({ appName, user }: { appName: string; user: RehabUser }) {
               selectedItem?.target?.type === 'DocType' &&
               selectedItem.target.name === 'Rehab Resource' ? (
               <TreatmentResources key={`${appName}:${selectedItem.id}`} />
+            ) : unifiedRoster ? (
+              <RosterHub
+                key={queueKey + location.search}
+                initial={
+                  selectedItem?.target?.name === 'Rehab Staff Roster Slot'
+                    ? 'details'
+                    : 'week'
+                }
+                day={
+                  /^\d{4}-\d{2}-\d{2}$/.test(rosterDay) ? rosterDay : undefined
+                }
+                keyword={search.get('keyword')?.slice(0, 120)}
+                links={{
+                  roster_details: routeFor('Rehab Staff Roster Slot'),
+                  qualifications: routeFor('Rehab Staff Project Scope'),
+                  bookings: routeFor('Rehab Treatment Task'),
+                  tasks: routeFor('rehab-treatment-workstation'),
+                }}
+              />
             ) : selectedItem?.target?.type === 'DocType' &&
               selectedItem.target.name === 'Rehab Staff Roster Slot' ? (
               <RosterSlots

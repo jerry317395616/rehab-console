@@ -16,7 +16,16 @@ import {
   ProFormText,
   ProFormTextArea,
 } from '@ant-design/pro-components';
-import { Alert, App, Button, Form, Popconfirm, Space, Tag } from 'antd';
+import {
+  Alert,
+  App,
+  Button,
+  Checkbox,
+  Form,
+  Popconfirm,
+  Space,
+  Tag,
+} from 'antd';
 import dayjs from 'dayjs';
 import { useEffect, useRef, useState } from 'react';
 import { medicalOptions } from '../DepartmentList/medicalService';
@@ -63,6 +72,7 @@ export default function PlanEditor({
 }) {
   const [tab, setTab] = useState<string>(name && !copy ? initialTab : 'basic');
   const [form] = Form.useForm();
+  const [openPreview, preferPreview] = useState(true);
   const company = Form.useWatch('company', { form, preserve: true }),
     department = Form.useWatch('department', { form, preserve: true });
   const [plan, setPlan] = useState<Plan>();
@@ -334,6 +344,14 @@ export default function PlanEditor({
                         上一步
                       </Button>
                     )}
+                    {tab === 'slots' && onGenerate && options.can_generate && (
+                      <Checkbox
+                        checked={openPreview}
+                        onChange={(e) => preferPreview(e.target.checked)}
+                      >
+                        保存后预览排班
+                      </Checkbox>
+                    )}
                     {tab === 'slots' ? (
                       <Button
                         type="primary"
@@ -364,6 +382,15 @@ export default function PlanEditor({
                   <Button key="cancel" disabled={saving} onClick={close}>
                     取消
                   </Button>,
+                  onGenerate && options.can_generate && !!plan?.enabled && (
+                    <Checkbox
+                      key="preview"
+                      checked={openPreview}
+                      onChange={(e) => preferPreview(e.target.checked)}
+                    >
+                      保存后预览排班
+                    </Checkbox>
+                  ),
                   buttons[1],
                 ],
               }
@@ -403,7 +430,7 @@ export default function PlanEditor({
         setSaving(true);
         setError(undefined);
         try {
-          await mutate('save_plan', {
+          const result = await mutate('save_plan', {
             name: existing ? name : undefined,
             modified: existing ? plan?.modified : undefined,
             plan_title: values.plan_title,
@@ -419,8 +446,20 @@ export default function PlanEditor({
             slots,
           });
           dirty.current = false;
-          message.success('排班规则已保存，可按需生成实际班次。');
+          const preview = !!(
+            openPreview &&
+            onGenerate &&
+            options.can_generate &&
+            (create || plan?.enabled) &&
+            result?.name
+          );
+          message.success(
+            preview
+              ? '规则已保存，请继续核对实际班次。'
+              : '计划已保存，尚未生成或改动实际班次。',
+          );
           onSaved();
+          if (preview) onGenerate?.(result.name);
           return true;
         } catch (reason) {
           setError(errorMessage(reason));
@@ -812,7 +851,7 @@ export default function PlanEditor({
             ]}
           />
           {editable && reasonField}
-          <small>保存后可在计划目录预览并生成排班。</small>
+          <small>保存规则不会改变已有班次，须核对后确认生成。</small>
         </ProCard>
       ) : existing && editable ? (
         reasonField
@@ -859,6 +898,7 @@ export default function PlanEditor({
           company={company}
           department={department}
           projectOptions={projectOptions}
+          staff={people.map((p) => p.therapist)}
           onClose={() => setSlotEditor(undefined)}
           onSave={(rows, labels) => {
             setProjectOptions(labels);

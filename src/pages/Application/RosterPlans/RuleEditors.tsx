@@ -8,6 +8,7 @@ import {
 } from '@ant-design/pro-components';
 import { Alert, App, Button, Form, Space, Spin, Tag } from 'antd';
 import { useEffect, useRef, useState } from 'react';
+import { post } from '../ChargeCatalog/service';
 import { OpsScope, OpsSection } from '../OpsWorkspace';
 import useConfirmFormClose from '../useConfirmFormClose';
 import {
@@ -47,6 +48,7 @@ export function SlotEditor({
   slot,
   day,
   otherSlots,
+  staff,
   company,
   department,
   projectOptions,
@@ -56,6 +58,7 @@ export function SlotEditor({
   slot?: Slot;
   day?: number;
   otherSlots: Slot[];
+  staff?: string[];
   company: string;
   department: string;
   projectOptions: Choice[];
@@ -63,6 +66,42 @@ export function SlotEditor({
   onSave: (rows: Slot[], labels: Choice[]) => void;
 }) {
   const labels = useRef(projectOptions);
+  const [matching, setMatching] = useState(false);
+  const { message } = App.useApp();
+  async function match() {
+    setMatching(true);
+    try {
+      const rows = await post<Choice[]>('roster_batch', 'common', {
+        company,
+        department,
+        staff,
+      });
+      if (!rows.length) {
+        message.warning('当前人员没有共同可安排的项目，请检查人员项目对照。');
+        return;
+      }
+      if (rows.length > 20) {
+        message.warning('共同项目多于 20 项，请按本班业务手动选择。');
+        return;
+      }
+      labels.current = [
+        ...new Map(
+          [...labels.current, ...rows].map((r) => [r.value, r]),
+        ).values(),
+      ];
+      form.setFieldValue(
+        'projects',
+        rows.map((r) => r.value),
+      );
+      message.success(
+        '已带出 ' + rows.length + ' 个共同可执行项目，可继续调整。',
+      );
+    } catch (e) {
+      message.error(errorMessage(e));
+    } finally {
+      setMatching(false);
+    }
+  }
   const [form] = Form.useForm();
   const dialog = useRuleDialog(onClose);
   return (
@@ -176,6 +215,18 @@ export function SlotEditor({
               <ProFormSelect
                 name="projects"
                 label="可安排治疗项目"
+                extra={
+                  !!staff?.length && (
+                    <Button
+                      type="link"
+                      size="small"
+                      onClick={match}
+                      loading={matching}
+                    >
+                      带出适用人员共同授权项目
+                    </Button>
+                  )
+                }
                 rules={[
                   { required: true, message: '请选择可安排的治疗项目' },
                   {
@@ -185,7 +236,7 @@ export function SlotEditor({
                   },
                 ]}
                 params={{ company, department }}
-                options={projectOptions}
+                options={labels.current}
                 request={async ({ keyWords }) => {
                   const found = await choices(
                     company,

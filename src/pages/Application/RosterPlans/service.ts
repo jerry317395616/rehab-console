@@ -40,6 +40,7 @@ export type Plan = {
   project_choices: Choice[];
 };
 export type Options = {
+  can_generate?: boolean;
   site_today: string;
   companies: Choice[];
   departments: Choice[];

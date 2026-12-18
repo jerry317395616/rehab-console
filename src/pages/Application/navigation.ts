@@ -10,7 +10,7 @@ export type NavigationEntry = {
   parents: NavigationSection[];
 };
 
-export function moduleNavigation(module: ApplicationModule): NavigationNode[] {
+function sourceNavigation(module: ApplicationModule): NavigationNode[] {
   return (
     module.navigation ??
     module.items.map((item) => ({
@@ -20,6 +20,32 @@ export function moduleNavigation(module: ApplicationModule): NavigationNode[] {
       icon: null,
     }))
   );
+}
+
+export function moduleNavigation(module: ApplicationModule): NavigationNode[] {
+  const nodes = sourceNavigation(module);
+  const has = (name: string) =>
+    module.items.some((r) => r.target?.name === name);
+  if (!has('Rehab Staff Roster Plan') || !has('Rehab Staff Roster Slot'))
+    return nodes;
+  function keep(node: NavigationNode) {
+    return (
+      node.type !== 'item' || node.target?.name !== 'Rehab Staff Roster Slot'
+    );
+  }
+  function title<T extends NavigationNode>(node: T): T {
+    return node.type === 'item' &&
+      node.target?.name === 'Rehab Staff Roster Plan'
+      ? { ...node, title: '排班管理' }
+      : node;
+  }
+  return nodes
+    .filter(keep)
+    .map((node) =>
+      node.type === 'section'
+        ? { ...node, children: node.children.filter(keep).map(title) }
+        : title(node),
+    );
 }
 
 export function navigationEntries(
