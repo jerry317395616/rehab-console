@@ -46,7 +46,16 @@ export type Workspace = Bound & {
   next_offset?: number | null;
   identity: Base;
   writable: boolean;
-  templates: (Choice & { kind: string; group: string })[] | null;
+  preference_key?: string;
+  templates:
+    | (Choice & {
+        kind: string;
+        group: string;
+        family?: string;
+        category?: string;
+        scope?: string;
+      })[]
+    | null;
   episodes: Choice[];
 };
 export type Version = Pick<Header, 'revision' | 'status' | 'creation'>;
@@ -83,13 +92,26 @@ export const template = (
   name: string,
   kind: string,
   episode?: string,
+  refs?: Citation[],
 ) =>
-  get<{ html: string; template: Tag }>(api, 'preview_template', {
-    ...bound,
-    name,
-    kind,
-    episode,
-  });
+  refs?.length
+    ? post<{ html: string; template: Tag }>(api, 'preview_selection', {
+        ...bound,
+        name,
+        kind,
+        episode: episode || '',
+        refs: refs.map((row) => {
+          if (row.unavailable || row.changed)
+            throw new Error('请移除或重新选择已失效的引用资料。');
+          return { name: row.name, kind: row.kind, stamp: row.stamp };
+        }),
+      })
+    : get<{ html: string; template: Tag }>(api, 'preview_template', {
+        ...bound,
+        name,
+        kind,
+        episode,
+      });
 export const references = (bound: Bound, kind: SourceKind) =>
   get<{ rows: Ref[]; truncated: boolean }>(api, 'references', {
     ...bound,

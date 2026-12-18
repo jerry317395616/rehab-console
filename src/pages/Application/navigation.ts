@@ -44,7 +44,20 @@ export function departmentPair(module?: ApplicationModule) {
   return org && medical ? { org, medical } : undefined;
 }
 
+export function templatePair(module?: ApplicationModule) {
+  if (module?.name !== 'Rehab') return;
+  const find = (name: string) =>
+    module.items.find(
+      ({ target }) => target?.type === 'Page' && target.name === name,
+    );
+  const library = find('rehab-medical-templates');
+  const categories = find('rehab-medical-template-categories');
+  return library && categories ? { library, categories } : undefined;
+}
+
 function menuId(module: ApplicationModule, id?: string) {
+  const templates = templatePair(module);
+  if (templates && templates.categories.id === id) return templates.library.id;
   const units = departmentPair(module);
   if (units && units.org.id === id) return units.medical.id;
   const pair = rosterPair(module);
@@ -62,10 +75,12 @@ export function moduleNavigation(module: ApplicationModule): NavigationNode[] {
       : undefined;
   const pair = rosterPair(module);
   const units = departmentPair(module);
-  if (!pair && !units && !resource) return nodes;
+  const templates = templatePair(module);
+  if (!pair && !units && !resource && !templates) return nodes;
   let unitShown = false;
   let shown = false;
   const combine = (node: NavigationItem): NavigationItem[] => {
+    if (templates && node.id === templates.categories.id) return [];
     if (resource && resource.id === node.id)
       return [{ ...node, title: '治疗资源管理' }];
     if (units && node.id === units.org.id) return [];

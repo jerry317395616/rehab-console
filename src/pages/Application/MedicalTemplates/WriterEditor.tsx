@@ -3,7 +3,19 @@ import { Alert, App, Button, Drawer, Select, Space, Typography } from 'antd';
 import { useEffect, useRef, useState } from 'react';
 import { errorMessage } from '../ChargeCatalog/feedback';
 import { DataTitle, dataStyles } from '../DataWorkspace';
-import { type Detail, sync, type WriterSession } from './service';
+import css from './hub.module.less';
+import {
+  type Detail,
+  kinds,
+  type Options,
+  type Preview,
+  previewBody,
+  scopes,
+  sync,
+  type WriterSession,
+} from './service';
+import { FieldLibrary } from './TemplateHub';
+import { Paper } from './TemplatePaper';
 
 type EmbeddedEditor = HTMLElement & {
   editor?: {
@@ -32,12 +44,18 @@ export default function WriterEditor({
   fields,
   onClose,
   onSave,
+  onAutoSave,
+  options,
+  template,
 }: {
   name: string;
   session: WriterSession;
   savedBody?: string;
   fields: Record<string, string>;
   onClose: () => void;
+  options?: Options;
+  template?: Detail;
+  onAutoSave?: (detail: Detail) => void;
   onSave: (detail: Detail) => void;
 }) {
   const { modal } = App.useApp();
@@ -49,6 +67,20 @@ export default function WriterEditor({
   const [variable, setVariable] = useState<string>();
   const [error, setError] = useState('');
   const saving = useRef(false);
+  const latest = useRef(savedBody);
+  const stamp = useRef(session.modified);
+  const [sample, show] = useState<Preview>();
+  const [checking, check] = useState(false);
+  const [notice, status] = useState('编辑后自动保存草稿');
+  const timer = useRef<number>(undefined);
+  const automatic = useRef<() => void>(() => {});
+  const schedule = useRef<() => void>(() => {});
+  schedule.current = () => {
+    if (!onAutoSave) return;
+    window.clearTimeout(timer.current);
+    status('正在编辑，等待保存');
+    timer.current = window.setTimeout(() => automatic.current(), 2500);
+  };
   const initialBody = useRef('');
   const [busy, setBusy] = useState(false);
 
@@ -58,6 +90,17 @@ export default function WriterEditor({
     let interval: number;
     let timeout: number;
     let initialized: Document | null = null;
+    function mark(e: Event) {
+      if (
+        e.isTrusted &&
+        (e.target as HTMLElement)?.closest?.('.tiptap.ProseMirror')
+      )
+        schedule.current();
+    }
+    function detach() {
+      initialized?.removeEventListener('input', mark, true);
+      window.clearTimeout(timer.current);
+    }
     function stop() {
       window.clearInterval(interval);
       window.clearTimeout(timeout);
@@ -68,6 +111,7 @@ export default function WriterEditor({
       stop();
       try {
         const original = active.getHTML();
+        const savedBody = latest.current;
         if (savedBody && original !== savedBody) {
           // Writer can mount a cached document before its fresh response arrives.
           if (!active.commands.setContent(savedBody, { emitUpdate: false })) {
@@ -77,6 +121,7 @@ export default function WriterEditor({
         }
         initialBody.current = active.getHTML();
         initialized = iframe?.contentDocument ?? null;
+        initialized?.addEventListener('input', mark, true);
         setReady(true);
       } catch (reason) {
         setLoadError(errorMessage(reason));
@@ -84,6 +129,7 @@ export default function WriterEditor({
     }
     function start() {
       if (initialized && initialized === iframe?.contentDocument) return;
+      detach();
       stop();
       setReady(false);
       setLoadError('');
@@ -98,10 +144,11 @@ export default function WriterEditor({
     start();
     iframe.addEventListener('load', start);
     return () => {
+      detach();
       stop();
       iframe.removeEventListener('load', start);
     };
-  }, [session.url, savedBody, frame]);
+  }, [session.url, frame]);
 
   function editor() {
     const active = embeddedEditor(frame, session.url);
@@ -117,12 +164,13 @@ export default function WriterEditor({
     if (!localDraft) return;
     modal.confirm({
       title: '用本机正文替换当前编辑内容？',
-      content: '保存在模板中的正文会在你再次点击「保存模板正文」后更新。',
+      content: '恢复后请核对正文，继续编辑时将自动保存到当前模板草稿。',
       okText: '使用本机正文',
       cancelText: '保留当前编辑内容',
       onOk() {
         if (editor().commands.setContent(localDraft, { emitUpdate: true })) {
           setLocalDraft(undefined);
+          status('已恢复，请核对后保存');
         }
       },
     });
@@ -135,7 +183,9 @@ export default function WriterEditor({
       onClose();
       return;
     }
+    window.clearTimeout(timer.current);
     modal.confirm({
+      onCancel: () => schedule.current(),
       title: '关闭正文编辑器？',
       content: '这次编辑尚未保存到模板草稿。',
       okText: '放弃本次编辑',
@@ -144,29 +194,54 @@ export default function WriterEditor({
     });
   }
 
-  function insert() {
+  function insert(variable?: string) {
     if (!variable || !Object.hasOwn(fields, variable)) return;
     setError('');
     try {
       const active = editor();
       active.commands.focus();
-      if (!active.commands.insertContent(`{{${variable}}}`)) {
+      const token = '{{' + variable + '}}';
+      if (
+        !active.commands.insertContent(
+          variable.endsWith('_table') ? '<p>' + token + '</p>' : token,
+        )
+      ) {
         throw new Error('字段未插入，请在正文内选择插入位置后重试。');
       }
+      schedule.current();
     } catch (reason) {
       setError(errorMessage(reason));
     }
   }
 
-  async function save() {
+  automatic.current = () => {
+    void save(true);
+  };
+  async function save(auto = false) {
     if (saving.current) return;
+    window.clearTimeout(timer.current);
     saving.current = true;
     setError('');
     setBusy(true);
     try {
-      const updated = await sync(name, session.modified, editor().getHTML());
-      onSave(updated);
+      const html = editor().getHTML();
+      if (auto && html === initialBody.current) {
+        status('草稿无变更');
+        return;
+      }
+      status('正在保存草稿…');
+      const updated = await sync(name, stamp.current, html);
+      stamp.current = updated.modified;
+      initialBody.current = html;
+      latest.current = updated.rich_body ?? html;
+      const changed = editor().getHTML() !== html;
+      if (auto || changed) {
+        onAutoSave?.(updated);
+        if (changed) schedule.current();
+        else status('已自动保存 · ' + new Date().toLocaleTimeString('zh-CN'));
+      } else onSave(updated);
     } catch (reason) {
+      status('草稿未保存');
       const details = errorMessage(reason);
       setError(
         details === '当前记录正被其他操作处理，本次操作已回滚，请刷新后重试。'
@@ -179,17 +254,34 @@ export default function WriterEditor({
     }
   }
 
+  async function validate() {
+    check(true);
+    setError('');
+    try {
+      show(await previewBody(name, editor().getHTML()));
+    } catch (e) {
+      setError(errorMessage(e));
+    } finally {
+      check(false);
+    }
+  }
+
   return (
     <Drawer
       open
       title="Writer 模板正文"
-      size="min(100vw, 1320px)"
+      size="100vw"
       onClose={close}
       closable={!busy}
       keyboard={!busy}
       mask={{ closable: false }}
       extra={
-        <Button type="primary" disabled={!ready} loading={busy} onClick={save}>
+        <Button
+          type="primary"
+          disabled={!ready}
+          loading={busy}
+          onClick={() => save()}
+        >
           保存模板正文
         </Button>
       }
@@ -240,25 +332,70 @@ export default function WriterEditor({
               aria-live="polite"
             >{`{{${variable}}}`}</Typography.Text>
           )}
-          <Button onClick={insert} disabled={!ready || !variable || busy}>
+          <Button
+            onClick={() => insert(variable)}
+            disabled={!ready || !variable || busy}
+          >
             插入字段
           </Button>
+          {options && (
+            <>
+              <Button loading={checking} disabled={!ready} onClick={validate}>
+                校验与预览
+              </Button>
+              <Typography.Text type="secondary">{notice}</Typography.Text>
+            </>
+          )}
         </div>
         {!ready && !loadError && (
           <Typography.Text role="status">正在载入模板正文…</Typography.Text>
         )}
-        <iframe
-          key={attempt}
-          ref={setFrame}
-          title="Frappe Writer"
-          src={session.url}
-          style={{
-            width: '100%',
-            height: 'max(240px, calc(100dvh - 190px))',
-            border: 0,
-            visibility: ready ? 'visible' : 'hidden',
-          }}
-        />
+        <div
+          className={css.editor}
+          style={options ? undefined : { gridTemplateColumns: 'minmax(0,1fr)' }}
+        >
+          {options && template && (
+            <aside className={css.rail}>
+              <Typography.Title level={5}>
+                {template.template_title}
+              </Typography.Title>
+              <p>
+                {kinds[template.document_kind]} · {scopes[template.scope]} · V
+                {template.revision}
+              </p>
+              <p>
+                {template.company} {template.department}
+              </p>
+              <FieldLibrary
+                options={options}
+                kind={template.document_kind}
+                onInsert={insert}
+              />
+            </aside>
+          )}
+          <iframe
+            key={attempt}
+            ref={setFrame}
+            title="Frappe Writer"
+            src={session.url}
+            style={{
+              width: '100%',
+              height: 'max(240px, calc(100dvh - 190px))',
+              border: 0,
+              visibility: ready ? 'visible' : 'hidden',
+            }}
+          />
+        </div>
+        {sample && (
+          <Drawer
+            title="校验通过 · 示例预览"
+            open
+            onClose={() => show(undefined)}
+            size="min(810px,100vw)"
+          >
+            <Paper sample={sample} />
+          </Drawer>
+        )}
       </Space>
     </Drawer>
   );

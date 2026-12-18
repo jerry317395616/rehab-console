@@ -1,0 +1,91 @@
+.hub{
+  --ink:#183449;
+  --edge:#dce6ee;
+  --muted:#61778b;
+  --teal:#19796f;
+  color:var(--ink);
+  min-width:0;
+  height:calc(100dvh - 146px);min-height:480px;
+  display:flex;flex-direction:column;gap:10px;
+  container-type:inline-size;
+}
+.line,.top,.foot,.treeName{display:flex;justify-content:space-between;align-items:center;gap:8px;}
+.top{flex-wrap:wrap;
+ :global(.ant-tabs-nav){margin:0;}
+ :global(.ant-tabs-tab){font-weight:600;}
+}
+.filters,.side,.center,.viewer{background:white;border:1px solid var(--edge);border-radius:10px;min-width:0;box-shadow:0 2px 6px #17384c04}
+.filters{display:flex;padding:10px;flex-wrap:wrap;gap:8px;
+ >:first-child{flex:1.8 1 170px;}
+ :global(.ant-select){flex:1 1 116px;min-width:0}
+}
+.mobileCategory,.mobileScope{display:none!important;}
+.columns{display:grid;grid-template-columns:clamp(182px,16%,255px) minmax(410px,1fr) minmax(320px,34%);gap:10px;flex:1;min-height:0;grid-template-rows:minmax(0,1fr)}
+.side{overflow:auto;
+ :global(.ant-tree){margin-top:12px}
+ :global(.ant-tree-node-content-wrapper){min-width:0;padding:3px 6px;}
+ :global(.ant-tree-indent-unit){width:12px;}
+}
+.treeName{overflow-wrap:anywhere;
+ small{color:var(--muted);font-variant-numeric:tabular-nums}
+}
+.center,.viewer,.paper{display:flex;flex-direction:column;min-width:0;min-height:0;}
+.scroll{overflow:auto;flex:1;border-radius:10px 10px 0 0;
+ :global(.ant-pro-card-body){padding:0!important;}
+ :global(.ant-table-tbody>tr){cursor:pointer;}
+ :global(.ant-table-tbody>tr>td),:global(.ant-table-thead>tr>th){padding:12px!important}
+ :global(.ant-tag){margin-inline-end:0}
+ :global(.ant-table-thead>tr>th){position:sticky;top:0;z-index:1;background:#f5f8fa;}
+ :global(.ant-table-wrapper .ant-table){overflow:visible;}
+}
+.selected>td{background:#edf8f6!important;&:first-child{box-shadow:inset 3px 0 var(--teal)}}
+.cell{display:grid;gap:4px;overflow-wrap:anywhere;
+ button{padding:0;text-align:left;border:none;background:none;color:var(--ink);font-weight:600;cursor:pointer;overflow-wrap:anywhere;
+ &:hover{color:var(--teal)}
+ }
+ small{color:var(--muted);font-size:12px;line-height:1.45;}
+}
+.viewer{padding:14px;gap:12px;
+ >.cell{padding:0 0 10px;border-bottom:1px solid var(--edge)}
+}
+.foot{justify-content:flex-end;border-top:1px solid var(--edge);padding:10px;flex-wrap:wrap}
+.paper{flex:1;gap:8px;
+ iframe{width:100%;border:none;border-radius:7px;flex:1 0 auto;height:calc(100dvh - 160px)}
+}
+.viewer .paper iframe{height:0;flex:1}
+.library{display:grid;gap:14px;min-width:0;align-content:start;
+ section{display:grid;gap:2px;}
+ section>strong{font-size:13px;color:#546e81;padding-bottom:4px}
+ button{justify-content:flex-start;}
+}
+.field{padding:8px 0;border-bottom:1px solid #edf2f6;
+ small{display:block;color:#627487;font-size:12px;}
+}
+.diff{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(min(100%,265px),1fr));margin-bottom:14px;
+ section{border:1px solid #dde5ea;border-radius:8px;padding:10px;overflow-wrap:anywhere;}
+ section>div{padding:4px 8px;white-space:pre-wrap}
+}
+.insert{background:#e6f7f0;color:#126346;}
+.remove{background:#fff0ed;color:#943d24;}
+.editor{display:grid;grid-template-columns:220px minmax(0,1fr);gap:14px;}
+.rail{max-height:calc(100dvh - 184px);padding:10px;overflow:auto;border:1px solid #d9e6eb;border-radius:8px;
+ >p{font-size:13px;color:#637788;}
+}
+@container(max-width:1000px){
+ .side{display:none;}
+ .mobileCategory{display:flex!important;}
+ .columns{grid-template-columns:minmax(400px,1fr) minmax(312px,38%);}
+}
+@container(max-width:900px){
+ .viewer,.scope{display:none}
+ .scroll :global(colgroup col:nth-child(2)){width:0!important;}
+ .columns{grid-template-columns:minmax(0,1fr)}
+ .mobileScope{display:block!important;}
+}
+@media(max-width:900px){.rail{display:none}.editor{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:720px){
+ .hub{height:calc(100dvh - 108px);min-height:540px;gap:6px;}
+ .top{gap:6px;:global(.ant-btn){padding-inline:7px;}}
+ .filters{padding:7px;gap:6px;>:first-child{flex-basis:100%}}
+ .scroll :global(.ant-table-tbody>tr>td),.scroll :global(.ant-table-thead>tr>th){padding:7px!important}
+}

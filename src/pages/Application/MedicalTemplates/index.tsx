@@ -2,40 +2,23 @@ import {
   ApartmentOutlined,
   FileTextOutlined,
   FormOutlined,
-  PlusOutlined,
 } from '@ant-design/icons';
 import {
-  type ActionType,
   DrawerForm,
   ModalForm,
-  type ProColumns,
   ProFormDependency,
   ProFormSelect,
   ProFormText,
   ProFormTextArea,
 } from '@ant-design/pro-components';
-import {
-  Alert,
-  App,
-  Button,
-  Drawer,
-  Form,
-  Space,
-  Tabs,
-  Tag,
-  Typography,
-} from 'antd';
+import { Alert, App, Button, Drawer, Form, Space, Typography } from 'antd';
 import { useEffect, useRef, useState } from 'react';
 import { errorMessage } from '../ChargeCatalog/feedback';
-import {
-  DataSection,
-  DataTitle,
-  dataStyles,
-  RecordLabel,
-} from '../DataWorkspace';
-import { OpsDetailTable } from '../OpsWorkspace';
+import { DataSection, dataStyles } from '../DataWorkspace';
 import CategoryDirectory from './CategoryDirectory';
 import * as S from './service';
+import TemplateHub from './TemplateHub';
+import { Paper, VersionDiff } from './TemplatePaper';
 import WriterEditor from './WriterEditor';
 
 const required = [{ required: true, message: '请填写或选择此项' }];
@@ -50,19 +33,29 @@ const actions = {
 };
 type Action = keyof typeof actions;
 
-export default function MedicalTemplates() {
+export default function MedicalTemplates({
+  initialCategories = false,
+  personal = false,
+}: {
+  initialCategories?: boolean;
+  personal?: boolean;
+} = {}) {
   const { message, modal } = App.useApp();
-  const [statusFilter, setStatusFilter] = useState('');
-  const table = useRef<ActionType>(null);
+  const [reload, bump] = useState(0);
+  const refresh = () => bump((n) => n + 1);
   const [form] = Form.useForm<S.Values>();
+  const kind = Form.useWatch('document_kind', form);
   const [options, setOptions] = useState<S.Options>();
   const [optionsError, setOptionsError] = useState('');
   const [draft, setDraft] = useState<{ row?: S.Detail; copy?: S.Detail }>();
   const viewRequest = useRef(0);
   const [previous, setPrevious] = useState<S.Detail>();
-  const [categoryDirectory, setCategoryDirectory] = useState<{
-    company?: string;
-  }>();
+  const [categoryDirectory, setCategoryDirectory] = useState<
+    | {
+        company?: string;
+      }
+    | undefined
+  >(initialCategories ? {} : undefined);
   const [sample, setSample] = useState<S.Preview>();
   const [review, setReview] = useState<'approve' | 'reject'>();
   const [writer, setWriter] = useState<S.WriterSession>();
@@ -121,7 +114,7 @@ export default function MedicalTemplates() {
         note,
       });
       open({ row: updated });
-      table.current?.reload();
+      refresh();
       message.success(`${actions[action]}已完成`);
       return true;
     } catch (reason) {
@@ -177,7 +170,7 @@ export default function MedicalTemplates() {
       editor.setSelectionRange(start + token.length, start + token.length);
     });
   }
-  async function save(values: S.Values) {
+  async function save(values: S.Values, write = false) {
     if (busy) return false;
     setBusy(true);
     setSaveError('');
@@ -190,8 +183,9 @@ export default function MedicalTemplates() {
         writer: options?.writer_ready ? '1' : '0',
       });
       open({ row: updated });
-      table.current?.reload();
+      refresh();
       message.success('模板草稿已保存');
+      if (write) await openWriter(updated);
     } catch (reason) {
       setSaveError(errorMessage(reason));
     } finally {
@@ -200,15 +194,14 @@ export default function MedicalTemplates() {
     return false;
   }
 
-  async function openWriter() {
-    if (!row) return;
+  async function openWriter(target: S.Detail) {
     setBusy(true);
     try {
-      const session = await S.launch(row.name, row.modified);
+      const session = await S.launch(target.name, target.modified);
       if (!/^\/writer\/w\/[a-zA-Z0-9_.%-]+$/.test(session.url)) {
         throw new Error('Writer 文档地址无效。');
       }
-      setDraft({ row: { ...row, modified: session.modified } });
+      setDraft({ row: { ...target, modified: session.modified } });
       setWriter(session);
     } catch (reason) {
       message.error(errorMessage(reason));
@@ -217,91 +210,9 @@ export default function MedicalTemplates() {
     }
   }
 
-  const status: ProColumns<S.Header> = {
-    title: '状态',
-    dataIndex: 'status',
-    valueType: 'select',
-    valueEnum: S.states,
-    search: false,
-    render: (_, item) => (
-      <Tag
-        color={
-          item.status === 'Published'
-            ? 'success'
-            : item.status === 'In Review'
-              ? 'warning'
-              : 'default'
-        }
-      >
-        {S.states[item.status]}
-      </Tag>
-    ),
-  };
-  const columns: ProColumns<S.Header>[] = [
-    {
-      title: '模板名称',
-      dataIndex: 'search',
-      hideInTable: true,
-      fieldProps: { placeholder: '搜索病历模板名称', allowClear: true },
-    },
-    {
-      title: '模板名称',
-      dataIndex: 'template_title',
-      search: false,
-      render: (_, item) => (
-        <RecordLabel name={item.template_title} detail={`V${item.revision}`} />
-      ),
-    },
-    {
-      title: '机构',
-      dataIndex: 'company',
-      valueType: 'select',
-      fieldProps: { options: options?.companies },
-    },
-    {
-      title: '分类',
-      dataIndex: 'category_name',
-      valueType: 'select',
-      fieldProps: {
-        options: categories.map((item) => ({
-          value: item.name,
-          label: categoryLabel(item),
-        })),
-      },
-      render: (_, item) => {
-        const selected = categories.find(
-          (entry) => entry.name === item.category,
-        );
-        return selected ? categoryLabel(selected) : item.category;
-      },
-    },
-    {
-      title: '用途',
-      dataIndex: 'document_kind',
-      valueType: 'select',
-      valueEnum: S.kinds,
-    },
-    {
-      title: '范围',
-      dataIndex: 'scope',
-      valueType: 'select',
-      valueEnum: S.scopes,
-    },
-    { title: '科室', dataIndex: 'department', search: false },
-    status,
-    {
-      title: '操作',
-      valueType: 'option',
-      render: (_, item) => (
-        <Button type="link" onClick={() => view(item.name)}>
-          查看
-        </Button>
-      ),
-    },
-  ];
   const operations: Action[] = [];
   if (row?.can_edit) {
-    if (row.scope === 'Department') operations.push('submit');
+    if (row.scope !== 'Personal') operations.push('submit');
     else if (row.status === 'Draft') operations.push('publish');
     operations.push('discard');
   }
@@ -309,8 +220,22 @@ export default function MedicalTemplates() {
   if (row?.can_revise) operations.push('revise');
   if (row?.can_withdraw) operations.push('withdraw');
   const initial: Partial<S.Values> = draft?.copy
-    ? { ...draft.copy, template_title: `${draft.copy.template_title}（副本）` }
-    : (row ?? { scope: 'Personal', document_kind: 'Communication' });
+    ? {
+        ...draft.copy,
+        ...(draft.copy.scope === 'Institution' &&
+        !options?.can_manage_categories
+          ? { scope: 'Personal' as const }
+          : {}),
+        template_title: `${draft.copy.template_title}（副本）`,
+      }
+    : (row ?? {
+        scope: 'Personal',
+        document_kind: 'Chart',
+        company:
+          options?.companies.length === 1
+            ? options.companies[0].value
+            : undefined,
+      });
   const textMode =
     !options?.writer_ready && !row?.rich_body && !draft?.copy?.rich_body;
 
@@ -324,62 +249,16 @@ export default function MedicalTemplates() {
           title="本站尚未安装 Frappe Suite，可维护文本模板。"
         />
       )}
-      <Tabs
-        aria-label="按模板状态筛选"
-        className={dataStyles.tabs}
-        activeKey={statusFilter || 'all'}
-        onChange={(key) => setStatusFilter(key === 'all' ? '' : key)}
-        items={[
-          { key: 'all', label: '全部模板' },
-          ...Object.entries(S.states).map(([key, label]) => ({ key, label })),
-        ]}
-      />
-      <OpsDetailTable<S.Header>
-        locale={{ emptyText: '当前筛选范围内暂无病历模板。' }}
-        className={dataStyles.directory}
-        headerTitle={
-          <DataTitle icon={<FileTextOutlined />}>模板目录</DataTitle>
-        }
-        search={{ labelWidth: 'auto' }}
-        params={{ status: statusFilter || undefined }}
-        onReset={() => setStatusFilter('')}
-        rowKey="name"
-        columns={columns}
-        actionRef={table}
-        scroll={{ x: 840 }}
-        pagination={{ defaultPageSize: 20 }}
-        onRequestError={(reason) => message.error(errorMessage(reason))}
-        request={async ({ current, pageSize, ...filters }) => {
-          const result = await S.directory({
-            ...filters,
-            page: current,
-            page_size: pageSize,
-          });
-          return {
-            data: result.rows,
-            total: result.total,
-            success: true,
-          };
-        }}
-        toolBarRender={() => [
-          <Button
-            key="categories"
-            disabled={!options}
-            onClick={() => setCategoryDirectory({})}
-          >
-            管理分类
-          </Button>,
-          <Button
-            key="new"
-            icon={<PlusOutlined aria-hidden />}
-            type="primary"
-            disabled={!options}
-            onClick={() => open({})}
-          >
-            新增模板
-          </Button>,
-        ]}
-      />
+      {options && (
+        <TemplateHub
+          options={options}
+          initialView={personal ? 'mine' : 'all'}
+          reload={reload}
+          create={() => open({})}
+          categories={() => setCategoryDirectory({})}
+          view={view}
+        />
+      )}
       {draft && (
         <DrawerForm<S.Values>
           name="medical-template-editor"
@@ -472,7 +351,14 @@ export default function MedicalTemplates() {
               <ProFormSelect
                 name="scope"
                 label="适用范围"
-                valueEnum={S.scopes}
+                valueEnum={
+                  options?.can_manage_categories || row?.scope === 'Institution'
+                    ? S.scopes
+                    : {
+                        Personal: S.scopes.Personal,
+                        Department: S.scopes.Department,
+                      }
+                }
                 disabled={!!row}
                 rules={required}
               />
@@ -549,8 +435,13 @@ export default function MedicalTemplates() {
                       <Typography.Text type="secondary">
                         在光标处插入
                       </Typography.Text>
-                      {Object.entries(options?.placeholders ?? {}).map(
-                        ([key, label]) => (
+                      {Object.entries(options?.placeholders ?? {})
+                        .filter(
+                          ([key]) =>
+                            kind === 'Chart' ||
+                            !options?.chart_only?.includes(key),
+                        )
+                        .map(([key, label]) => (
                           <Button
                             key={key}
                             size="small"
@@ -559,8 +450,7 @@ export default function MedicalTemplates() {
                           >
                             {label}
                           </Button>
-                        ),
-                      )}
+                        ))}
                     </Space>
                   )
                 }
@@ -580,11 +470,18 @@ export default function MedicalTemplates() {
             <Space wrap>
               {editable && options?.writer_ready && (
                 <Button
-                  disabled={!row || dirty}
+                  type="primary"
                   loading={busy}
-                  onClick={openWriter}
+                  onClick={async () => {
+                    if (row && !dirty) return openWriter(row);
+                    const values = await form
+                      .validateFields()
+                      .catch(() => null);
+                    if (values)
+                      await save({ ...values, body: draft.copy?.body }, true);
+                  }}
                 >
-                  用 Writer 编辑正文
+                  {row ? '用 Writer 编辑正文' : '保存并开始编写'}
                 </Button>
               )}
               {row && (
@@ -609,30 +506,7 @@ export default function MedicalTemplates() {
               )}
             </Space>
           </DataSection>
-          {previous && row?.status === 'In Review' && (
-            <Tabs
-              items={[
-                {
-                  key: 'current',
-                  label: `本次 V${row.revision}`,
-                  children: (
-                    <Typography.Paragraph style={{ whiteSpace: 'pre-wrap' }}>
-                      {row.body}
-                    </Typography.Paragraph>
-                  ),
-                },
-                {
-                  key: 'previous',
-                  label: `前版 V${previous.revision}`,
-                  children: (
-                    <Typography.Paragraph style={{ whiteSpace: 'pre-wrap' }}>
-                      {previous.body}
-                    </Typography.Paragraph>
-                  ),
-                },
-              ]}
-            />
-          )}
+          {previous && row && <VersionDiff previous={previous} current={row} />}
           {!!row?.history.length && (
             <Space wrap>
               <Typography.Text strong>版本记录</Typography.Text>
@@ -654,13 +528,25 @@ export default function MedicalTemplates() {
         <WriterEditor
           name={row.name}
           session={writer}
+          options={options}
+          template={row}
           savedBody={row.rich_body}
-          fields={options?.placeholders ?? {}}
-          onClose={() => setWriter(undefined)}
+          onAutoSave={(updated) => setDraft({ row: updated })}
+          fields={Object.fromEntries(
+            Object.entries(options?.placeholders ?? {}).filter(
+              ([key]) =>
+                row.document_kind === 'Chart' ||
+                !options?.chart_only?.includes(key),
+            ),
+          )}
+          onClose={() => {
+            setWriter(undefined);
+            refresh();
+          }}
           onSave={(updated) => {
             setWriter(undefined);
             open({ row: updated });
-            table.current?.reload();
+            refresh();
             message.success('Writer 正文已保存到模板草稿');
           }}
         />
@@ -672,18 +558,7 @@ export default function MedicalTemplates() {
           onClose={() => setSample(undefined)}
           size="min(740px, 100vw)"
         >
-          {sample.html ? (
-            <iframe
-              title="模板示例正文"
-              sandbox=""
-              srcDoc={`<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'"><style>body{font:15px/1.6 system-ui}td,th{border:1px solid #ddd;padding:5px}table{border-collapse:collapse}</style>${sample.html}`}
-              style={{ width: '100%', height: '70vh', border: 0 }}
-            />
-          ) : (
-            <Typography.Paragraph style={{ whiteSpace: 'pre-wrap' }}>
-              {sample.body}
-            </Typography.Paragraph>
-          )}
+          <Paper sample={sample} />
         </Drawer>
       )}
       {review && (
@@ -727,7 +602,10 @@ export default function MedicalTemplates() {
           <CategoryDirectory
             company={categoryDirectory.company}
             initialOptions={options}
-            onOptions={setOptions}
+            onOptions={(o) => {
+              setOptions(o);
+              refresh();
+            }}
           />
         </Drawer>
       )}

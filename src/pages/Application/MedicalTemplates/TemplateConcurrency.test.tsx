@@ -198,3 +198,73 @@ it('opens the saved Writer body, recovers a local alternative by choice and reta
   await expect.poll(() => saved.mock.calls.length).toBe(1);
   expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(391);
 });
+
+it('automatically syncs only after an edit and uses the returned stamp on the next save', async () => {
+  await page.viewport(1400, 900);
+  const saved = vi.fn(),
+    auto = vi.fn();
+  const row = makeRow('初诊');
+  const next = {
+    ...row,
+    modified: 'new',
+    rich_body: '<p>正文{{patient_name}}</p>',
+  };
+  api.sync
+    .mockReset()
+    .mockResolvedValueOnce(next)
+    .mockResolvedValueOnce({ ...next, modified: 'last' });
+  await render(
+    <App>
+      <WriterEditor
+        name="doc"
+        session={{ url: '/writer/w/qa-body', modified: 'before' }}
+        savedBody="<p>正文</p>"
+        fields={{ patient_name: '患者姓名' }}
+        onClose={vi.fn()}
+        onSave={saved}
+        onAutoSave={auto}
+      />
+    </App>,
+  );
+  const frame = document.querySelector<HTMLIFrameElement>(
+    'iframe[title="Frappe Writer"]',
+  );
+  await expect
+    .poll(() => frame?.contentDocument?.location.pathname)
+    .toBe('/writer/w/qa-body');
+  await expect.poll(() => !!frame?.contentDocument?.body).toBe(true);
+  const doc = frame?.contentDocument;
+  if (!doc) throw new Error('未载入嵌入页');
+  const el = doc.createElement('div');
+  el.className = 'tiptap ProseMirror';
+  el.contentEditable = 'true';
+  el.innerHTML = '<p>暂存</p>';
+  Object.assign(el, {
+    editor: {
+      getHTML: () => el.innerHTML,
+      commands: {
+        focus: vi.fn(),
+        setContent: (v: string) => {
+          el.innerHTML = v;
+          return true;
+        },
+        insertContent: (v: string) => {
+          el.firstElementChild?.append(v);
+          return true;
+        },
+      },
+    },
+  });
+  doc.body.appendChild(el);
+  await expect.poll(() => el.innerHTML).toBe('<p>正文</p>');
+  expect(api.sync).not.toHaveBeenCalled();
+  await page.getByRole('combobox', { name: '模板字段' }).click();
+  await page.getByText('患者姓名', { exact: true }).last().click();
+  await page.getByRole('button', { name: '插入字段' }).click();
+  await expect.poll(() => auto.mock.calls.length, { timeout: 6000 }).toBe(1);
+  expect(api.sync).toHaveBeenCalledWith('doc', 'before', next.rich_body);
+  expect(saved).not.toHaveBeenCalled();
+  await page.getByRole('button', { name: /保存模板正文/ }).click();
+  await expect.poll(() => saved.mock.calls.length).toBe(1);
+  expect(api.sync.mock.lastCall).toEqual(['doc', 'new', next.rich_body]);
+});

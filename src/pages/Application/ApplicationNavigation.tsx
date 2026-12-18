@@ -26,6 +26,7 @@ import {
   navigationEntries,
   rosterPair,
   selectedEntry,
+  templatePair,
 } from './navigation';
 
 type Props = {
@@ -211,10 +212,14 @@ export default function ApplicationNavigation({
     ? modules.flatMap((module) => {
         const roster = rosterPair(module);
         const units = departmentPair(module);
+        const templates = templatePair(module);
         return navigationEntries(module)
           .filter(({ item, parents }) =>
             [
               item.title,
+              ...(templates && item.id === templates.library.id
+                ? [templates.categories.title, '文档分类', '模板字段']
+                : []),
               ...(item.title === '治疗资源管理'
                 ? ['治疗资源档案', '场地管理', '治疗区域', '资源日程']
                 : []),

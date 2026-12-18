@@ -44,6 +44,7 @@ import {
   navigationEntries,
   rosterPair,
   selectedEntry,
+  templatePair,
 } from './navigation';
 import PatientIntake from './PatientIntake';
 import {
@@ -155,6 +156,8 @@ function Application({ appName, user }: { appName: string; user: RehabUser }) {
       : appName === 'rehab' && selectedItem?.target?.type === 'DocType'
         ? viewForTarget(selectedItem.target.name)
         : undefined;
+  const templates = appName === 'rehab' ? templatePair(selected) : undefined;
+  const oldCategory = !!templates && templates.categories.id === itemId;
   const roster = rosterPair(selected);
   const units = appName === 'rehab' ? departmentPair(selected) : undefined;
   const unifiedDepartment =
@@ -195,8 +198,9 @@ function Application({ appName, user }: { appName: string; user: RehabUser }) {
         ),
       ),
     );
-  const pageTitle =
-    selectedItem?.target?.name === 'Rehab Resource'
+  const pageTitle = oldCategory
+    ? '病历模板管理'
+    : selectedItem?.target?.name === 'Rehab Resource'
       ? '治疗资源管理'
       : unifiedDepartment
         ? '科室管理'
@@ -451,8 +455,12 @@ function Application({ appName, user }: { appName: string; user: RehabUser }) {
               <ScaleBank key={`${appName}:${selectedItem.id}`} />
             ) : appName === 'rehab' &&
               selectedItem?.target?.type === 'Page' &&
-              selectedItem.target.name === 'rehab-medical-templates' ? (
-              <MedicalTemplates key={`${appName}:${selectedItem.id}`} />
+              (selectedItem.target.name === 'rehab-medical-templates' ||
+                oldCategory) ? (
+              <MedicalTemplates
+                initialCategories={oldCategory}
+                key={`${appName}:${selectedItem.id}`}
+              />
             ) : appName === 'rehab' &&
               selectedItem?.target?.type === 'Page' &&
               selectedItem.target.name ===

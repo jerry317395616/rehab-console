@@ -6,16 +6,20 @@ import {
   PaperClipOutlined,
   ReloadOutlined,
   SaveOutlined,
+  StarFilled,
+  StarOutlined,
 } from '@ant-design/icons';
 import { ProCard } from '@ant-design/pro-components';
 import {
   Alert,
   App,
   Button,
+  Drawer,
   Empty,
   Input,
   Modal,
   Radio,
+  Segmented,
   Select,
   Space,
   Spin,
@@ -25,11 +29,13 @@ import {
 } from 'antd';
 import { useEffect, useRef, useState } from 'react';
 import { errorMessage } from '../ChargeCatalog/feedback';
+import MedicalTemplates from '../MedicalTemplates';
 import PatientOutcome from '../PatientOutcome';
 import css from './Chart.module.css';
 import { confirmProps } from './ClinicalSurface';
 import ui from './ClinicalSurface.module.css';
 import * as S from './chartService';
+import { useChartTemplates } from './chartTemplates';
 import WriterFrame, { ReadOnly } from './WriterFrame';
 
 type Activity = 'idle' | 'dirty' | 'saving';
@@ -211,6 +217,26 @@ function Chart({
   const [ready, setReady] = useState(false);
   const [epoch, reset] = useState(0);
   const [template, choose] = useState<string>();
+  const picker = useChartTemplates(initial);
+  const [library, manage] = useState(false);
+  const picked = picker.visible.find((r) => r.value === template);
+  async function finishLibrary() {
+    manage(false);
+    try {
+      const result = await S.load(bound);
+      if (
+        live.current &&
+        result.key === bound.key &&
+        result.patient === bound.patient
+      ) {
+        picker.refresh(result.templates);
+        choose(undefined);
+        picker.change('all');
+      }
+    } catch (e) {
+      if (live.current) message.error(errorMessage(e));
+    }
+  }
   const [episode, link] = useState<string>();
   const [query, search] = useState('');
   const version = useRef(0);
@@ -359,7 +385,7 @@ function Chart({
     return () => clearTimeout(timer);
   }, [draft, editable, dirty, blocked, ready, busy, error]);
   async function applyTemplate() {
-    const choice = initial.templates?.find((t) => t.value === template);
+    const choice = picked;
     if (!choice || busy || saving.current) return;
     setBusy('loading');
     setError('');
@@ -370,12 +396,14 @@ function Chart({
         choice.value,
         choice.kind,
         episode,
+        draft.refs,
       );
       if (!live.current) return;
       if (mark !== version.current) {
         message.info('正文已变化，请重新套用。');
         return;
       }
+      picker.remember(choice);
       update({ html: result.html, template: result.template });
       setReady(false);
       reset((n) => n + 1);
@@ -710,25 +738,103 @@ function Chart({
         />
         {tab === 'templates' ? (
           <Space orientation="vertical" size={12} style={{ width: '100%' }}>
-            <Typography.Text type="secondary">
-              套用已发布的个人或本科室模板，自动填写患者及本次就诊资料。
-            </Typography.Text>
-            {initial.templates?.length ? (
-              <>
-                <Select
-                  aria-label="选择病历模板"
-                  placeholder="搜索病历模板"
-                  allowClear
-                  showSearch={{ optionFilterProp: 'label' }}
-                  style={{ width: '100%' }}
+            {picker.rows && (
+              <div>
+                <Button
+                  type="link"
+                  size="small"
+                  icon={<BookOutlined />}
                   disabled={locked}
-                  options={initial.templates.map((t) => ({
-                    ...t,
-                    label: `${t.group} · ${t.label}`,
-                  }))}
-                  value={template}
-                  onChange={choose}
+                  onClick={() => manage(true)}
+                >
+                  我的模板与审核
+                </Button>
+                {library && (
+                  <Drawer
+                    open
+                    title="病历模板管理"
+                    onClose={finishLibrary}
+                    size="100vw"
+                    mask={{ closable: false }}
+                  >
+                    <MedicalTemplates personal />
+                  </Drawer>
+                )}
+              </div>
+            )}
+            {picker.rows?.length ? (
+              <>
+                <Segmented
+                  block
+                  size="small"
+                  value={picker.filter}
+                  options={[
+                    { value: 'all', label: '推荐优先' },
+                    { value: 'stars', label: '收藏' },
+                    { value: 'recent', label: '最近' },
+                  ]}
+                  onChange={(v) => {
+                    picker.change(v);
+                    choose(undefined);
+                  }}
                 />
+                <Space.Compact style={{ width: '100%' }}>
+                  <Select
+                    aria-label="选择病历模板"
+                    placeholder="搜索模板或分类"
+                    allowClear
+                    showSearch={{ optionFilterProp: 'label' }}
+                    style={{ width: '100%', minWidth: 0 }}
+                    disabled={locked}
+                    notFoundContent="当前没有匹配模板"
+                    options={picker.visible.map((t) => ({
+                      value: t.value,
+                      label: [t.star ? '★' : '', t.group, t.label, t.category]
+                        .filter(Boolean)
+                        .join(' · '),
+                    }))}
+                    value={picked?.value}
+                    onChange={choose}
+                  />
+                  <Button
+                    aria-label={picked?.star ? '取消收藏' : '收藏模板'}
+                    disabled={!picked || locked}
+                    icon={
+                      picked?.star ? (
+                        <StarFilled style={{ color: '#c78c18' }} />
+                      ) : (
+                        <StarOutlined />
+                      )
+                    }
+                    onClick={() => {
+                      if (picked) picker.remember(picked, true);
+                    }}
+                  />
+                </Space.Compact>
+                {picker.filter === 'all' && (
+                  <Space wrap size={4}>
+                    {picker.ranked
+                      .filter((r) => r.reason && r.score > 0)
+                      .slice(0, 2)
+                      .map((r) => (
+                        <Button
+                          size="small"
+                          key={r.value}
+                          disabled={locked}
+                          title={r.reason + ' · ' + r.label}
+                          style={{ maxWidth: 210 }}
+                          onClick={() => choose(r.value)}
+                        >
+                          <Typography.Text ellipsis>
+                            {r.reason} · {r.label}
+                          </Typography.Text>
+                        </Button>
+                      ))}
+                  </Space>
+                )}
+                <Typography.Text type="secondary">
+                  按本次就诊匹配已发布模板。明细表仅填入「引用资料」中已选的本次记录。
+                </Typography.Text>
                 {initial.episodes.length > 0 && (
                   <Select
                     allowClear
@@ -744,7 +850,7 @@ function Chart({
                   block
                   type="primary"
                   ghost
-                  disabled={locked || !ready || !template}
+                  disabled={locked || !ready || !picked}
                   onClick={confirmTemplate}
                 >
                   套用模板
@@ -754,7 +860,7 @@ function Chart({
               <Empty
                 image={Empty.PRESENTED_IMAGE_SIMPLE}
                 description={
-                  initial.templates
+                  picker.rows
                     ? '暂无已发布模板，可直接书写或在病历模板管理中发布。'
                     : '未取得模板读取权限，可直接书写。'
                 }

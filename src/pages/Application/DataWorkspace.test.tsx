@@ -41,6 +41,7 @@ const templateOptions = {
   placeholders: {},
   writer_ready: true,
   can_manage_categories: true,
+  can_review: true,
 };
 const medicalRights = {
   can_create: true,
@@ -190,7 +191,18 @@ it('filters clinical templates at the server and opens a grouped draft form', as
       <MedicalTemplates />
     </App>,
   );
-  await page.getByRole('tab', { name: '待审核' }).click();
+  await page.getByRole('tab', { name: '待我审核' }).click();
+  await vi.waitFor(() =>
+    expect(request).toHaveBeenCalledWith(
+      expect.stringContaining('medical_templates.directory'),
+      expect.objectContaining({
+        params: expect.objectContaining({ view: 'review' }),
+      }),
+    ),
+  );
+  await page.getByRole('tab', { name: '模板库' }).click();
+  await page.getByRole('combobox', { name: '全部状态' }).click();
+  await page.getByText('待审核', { exact: true }).last().click();
   await vi.waitFor(() =>
     expect(request).toHaveBeenCalledWith(
       expect.stringContaining('medical_templates.directory'),
@@ -208,9 +220,16 @@ it('filters clinical templates at the server and opens a grouped draft form', as
     .element(editor.getByText('正文与预览', { exact: true }))
     .toBeVisible();
   await editor.getByRole('textbox', { name: /模板名称/ }).fill('治疗小结');
+  await editor.getByRole('button', { name: '保存并开始编写' }).click();
   await expect
-    .element(editor.getByRole('button', { name: '用 Writer 编辑正文' }))
-    .toBeDisabled();
+    .element(editor.getByText('请填写或选择此项').first())
+    .toBeVisible();
+  expect(
+    request.mock.calls.some(
+      ([path]) =>
+        String(path).endsWith('.save') || String(path).endsWith('.open_editor'),
+    ),
+  ).toBe(false);
 });
 
 it('folds and expands category branches on a phone and retains the parent when adding', async () => {

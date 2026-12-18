@@ -9,7 +9,11 @@ export const kinds = {
   Consent: '知情告知',
   Treatment: '治疗记录',
 };
-export const scopes = { Personal: '个人模板', Department: '科室模板' };
+export const scopes = {
+  Personal: '个人模板',
+  Department: '科室模板',
+  Institution: '机构模板',
+};
 export const states = {
   Draft: '草稿',
   'In Review': '待审核',
@@ -63,6 +67,11 @@ export type Options = {
   placeholders: Record<string, string>;
   can_manage_categories: boolean;
   writer_ready: boolean;
+  can_review?: boolean;
+  field_groups?: Record<string, string[]>;
+  chart_only?: string[];
+  sample?: Record<string, string | string[][]>;
+  preference_key?: string;
 };
 export type Preview = { body: string; html?: string; revision: number };
 export type WriterSession = { url: string; modified: string };
@@ -78,7 +87,11 @@ async function command<T>(method: string, data: object) {
 }
 export const options = () => get<Options>(api, 'options');
 export const directory = (params: Record<string, unknown>) =>
-  get<{ rows: Header[]; total: number }>(api, 'directory', params);
+  get<{
+    rows: Header[];
+    total: number;
+    category_counts?: Record<string, number>;
+  }>(api, 'directory', params);
 export const detail = (name: string) => get<Detail>(api, 'detail', { name });
 export const preview = (name: string) => get<Preview>(api, 'preview', { name });
 export const save = (data: object) => command<Detail>('save', data);
@@ -96,3 +109,5 @@ export const sync = (name: string, expected: string, html: string) =>
     expected,
     html,
   });
+export const previewBody = (name: string, html: string) =>
+  command<Preview>('preview_body', { name, html });
