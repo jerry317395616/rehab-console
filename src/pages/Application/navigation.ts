@@ -53,12 +53,21 @@ function menuId(module: ApplicationModule, id?: string) {
 
 export function moduleNavigation(module: ApplicationModule): NavigationNode[] {
   const nodes = sourceNavigation(module);
+  const resource =
+    module.name === 'Rehab'
+      ? module.items.find(
+          (i) =>
+            i.target?.type === 'DocType' && i.target.name === 'Rehab Resource',
+        )
+      : undefined;
   const pair = rosterPair(module);
   const units = departmentPair(module);
-  if (!pair && !units) return nodes;
+  if (!pair && !units && !resource) return nodes;
   let unitShown = false;
   let shown = false;
   const combine = (node: NavigationItem): NavigationItem[] => {
+    if (resource && resource.id === node.id)
+      return [{ ...node, title: '治疗资源管理' }];
     if (units && node.id === units.org.id) return [];
     if (units && node.id === units.medical.id) {
       if (unitShown) return [];

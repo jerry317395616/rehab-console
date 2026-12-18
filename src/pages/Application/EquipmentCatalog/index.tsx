@@ -19,14 +19,16 @@ import {
   type Options,
 } from './service';
 
-export default function EquipmentCatalog() {
+export default function EquipmentCatalog({ device }: { device?: string } = {}) {
   const action = useRef<ActionType>(undefined);
   const screens = Grid.useBreakpoint();
   const [statusFilter, setStatusFilter] = useState('all');
   const [options, setOptions] = useState<Options>();
   const [attempt, setAttempt] = useState(0);
   const [error, setError] = useState<string>();
-  const [editor, setEditor] = useState<Editor>();
+  const [editor, setEditor] = useState<Editor | undefined>(
+    device ? { kind: 'view', name: device } : undefined,
+  );
   const [state, setState] = useState<Device>();
   useEffect(() => {
     let active = true;

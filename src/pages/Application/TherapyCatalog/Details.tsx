@@ -241,7 +241,7 @@ export function Details({
         <Space wrap>
           <NextActions routes={routes} />
           {jump(routes, 'teams', '治疗组管理')}
-          {jump(routes, 'resources', '治疗资源档案')}
+          {jump(routes, 'resources', '治疗资源管理')}
         </Space>
       </section>
       {result && tab === 'staff' && (

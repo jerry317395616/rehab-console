@@ -75,6 +75,8 @@ export type Order = {
   counts: Counts;
 };
 export type OrderPlanning = Planning & {
+  room_notice?: string;
+  device_rooms?: Record<string, string[]>;
   date: string;
   duration: number;
   counts: Counts;

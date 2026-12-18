@@ -215,6 +215,9 @@ export default function ApplicationNavigation({
           .filter(({ item, parents }) =>
             [
               item.title,
+              ...(item.title === '治疗资源管理'
+                ? ['治疗资源档案', '场地管理', '治疗区域', '资源日程']
+                : []),
               ...(units && item.id === units.medical.id
                 ? [
                     units.org.title,

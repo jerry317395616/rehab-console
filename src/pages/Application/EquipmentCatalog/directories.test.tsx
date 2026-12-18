@@ -221,11 +221,42 @@ it.each([1366, 390])(
 it('recovers room fields explicitly and never shows a restricted room label', async () => {
   server.get.mockRejectedValueOnce(new Error('offline'));
   server.get.mockResolvedValueOnce({
-    ...options,
-    read_fields: ['resource_name', 'enabled'],
+    options: {
+      ...options,
+      companies: ['模拟医院'],
+      choices: {},
+      areas: [],
+      read_fields: ['resource_name', 'enabled'],
+    },
+    now: '2026-12-18 08:00:00',
+    today: '2026-12-18',
+    date: '2026-12-18',
+    rows: [
+      {
+        ...device,
+        profile: {},
+        resource_type: 'Room',
+        state: '空闲',
+        reasons: [],
+        events: [],
+        resource_name: '康复训练室',
+        display_label: 'ROOM-01',
+        can_edit: false,
+      },
+      {
+        ...device,
+        name: 'device2',
+        profile: {},
+        resource_type: 'Equipment',
+        state: '受限',
+        reasons: [restriction],
+        events: [],
+        can_edit: false,
+      },
+    ],
   });
   await openDirectory(<TreatmentResources />, 390);
-  await expect.element(page.getByText('无法加载场地目录')).toBeVisible();
+  await expect.element(page.getByText('无法加载治疗资源')).toBeVisible();
   expect(server.get).toHaveBeenCalledTimes(1);
   await page.getByRole('button', { name: /重\s*试/ }).click();
   await expect

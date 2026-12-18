@@ -195,15 +195,21 @@ function Application({ appName, user }: { appName: string; user: RehabUser }) {
         ),
       ),
     );
-  const pageTitle = unifiedDepartment
-    ? '科室管理'
-    : unifiedRoster
-      ? '排班管理'
-      : intake
-        ? intakeTitle
-        : personnelView
-          ? '人员管理'
-          : selectedItem?.title || selected?.title || data?.app.title || '应用';
+  const pageTitle =
+    selectedItem?.target?.name === 'Rehab Resource'
+      ? '治疗资源管理'
+      : unifiedDepartment
+        ? '科室管理'
+        : unifiedRoster
+          ? '排班管理'
+          : intake
+            ? intakeTitle
+            : personnelView
+              ? '人员管理'
+              : selectedItem?.title ||
+                selected?.title ||
+                data?.app.title ||
+                '应用';
   const back = (
     <Button
       aria-label="返回应用桌面"
@@ -456,7 +462,10 @@ function Application({ appName, user }: { appName: string; user: RehabUser }) {
                 selectedItem.target.name === 'Rehab Equipment Catalog') ||
               (selectedItem?.target?.type === 'Page' &&
                 selectedItem.target.name === 'rehab-equipment') ? (
-              <EquipmentCatalog key={`${appName}:${selectedItem.id}`} />
+              <EquipmentCatalog
+                key={`${appName}:${selectedItem.id}:${search.get('device') || ''}`}
+                device={search.get('device') || undefined}
+              />
             ) : selectedItem?.target?.type === 'DocType' &&
               selectedItem.target.name === 'Rehab Equipment Type' ? (
               <EquipmentTypeList key={`${appName}:${selectedItem.id}`} />
@@ -548,7 +557,13 @@ function Application({ appName, user }: { appName: string; user: RehabUser }) {
             ) : appName === 'rehab' &&
               selectedItem?.target?.type === 'DocType' &&
               selectedItem.target.name === 'Rehab Resource' ? (
-              <TreatmentResources key={`${appName}:${selectedItem.id}`} />
+              <TreatmentResources
+                key={`${appName}:${selectedItem.id}`}
+                equipmentRoute={
+                  routeFor('Rehab Equipment Catalog') ||
+                  routeFor('rehab-equipment')
+                }
+              />
             ) : unifiedRoster ? (
               <RosterHub
                 key={queueKey + location.search}

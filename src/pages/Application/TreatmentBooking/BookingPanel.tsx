@@ -48,6 +48,13 @@ type Props = {
   onDurationChange?: (duration: number | undefined) => void;
 };
 
+function matchingDevices(planning: OrderPlanning, room?: string) {
+  const allowed = room ? planning.device_rooms?.[room] : undefined;
+  return planning.resources.filter(
+    (r) =>
+      r.resource_type === 'Equipment' && (!allowed || allowed.includes(r.name)),
+  );
+}
 function availableResources(planning: OrderPlanning, resources: Resources) {
   const rooms = new Set(
     planning.resources
@@ -55,9 +62,7 @@ function availableResources(planning: OrderPlanning, resources: Resources) {
       .map((item) => item.name),
   );
   const devices = new Set(
-    planning.resources
-      .filter((item) => item.resource_type === 'Equipment')
-      .map((item) => item.name),
+    matchingDevices(planning, resources.room).map((item) => item.name),
   );
   const therapists = new Set(planning.therapists.map((item) => item.name));
   return Boolean(
@@ -168,8 +173,7 @@ function OrderBooking({
   }, [selectionKey]);
   const roomChoices =
     planning?.resources.filter((r) => r.resource_type === 'Room') || [];
-  const equipmentChoices =
-    planning?.resources.filter((r) => r.resource_type === 'Equipment') || [];
+  const equipmentChoices = planning ? matchingDevices(planning, room) : [];
   const planError = plan?.date === date ? plan.error : undefined;
   const duration =
     planning &&
@@ -189,17 +193,16 @@ function OrderBooking({
         const choices = value.resources.filter(
           (r) => r.resource_type === 'Room',
         );
-        const devices = value.resources.filter(
-          (r) => r.resource_type === 'Equipment',
-        );
         const previous = form.getFieldsValue(true);
+        const selectedRoom =
+          choices.find((r) => r.name === previous.room)?.name ||
+          (choices.length === 1 ? choices[0].name : undefined);
+        const devices = matchingDevices(value, selectedRoom);
         const validDevices = (previous.equipment || []).filter((id: string) =>
           devices.some((r) => r.name === id),
         );
         form.setFieldsValue({
-          room:
-            choices.find((r) => r.name === previous.room)?.name ||
-            (choices.length === 1 ? choices[0].name : undefined),
+          room: selectedRoom,
           equipment:
             !validDevices.length &&
             value.rules.requires_equipment &&
@@ -356,10 +359,11 @@ function OrderBooking({
         planning.booking_error,
         !task && planning.counts.remaining <= 0 && '医嘱没有剩余可预约次数',
         roomChoices.length === 0 &&
-          '当前科室没有可选场地，请到治疗资源档案核对场地和启用状态。',
+          (planning.room_notice ||
+            '当前科室没有可选场地，请到治疗资源管理核对场地和启用状态。'),
         planning.rules.requires_equipment &&
           equipmentChoices.length === 0 &&
-          '当前科室没有符合项目要求的治疗设备。',
+          '当前场地无匹配设备，请核对项目要求和固定设备所在区域。',
       ]
         .filter(Boolean)
         .join(' ')
@@ -395,6 +399,22 @@ function OrderBooking({
       )}
       <ProForm<Resources>
         form={form}
+        onValuesChange={(changed) => {
+          if (planning && Object.hasOwn(changed, 'room')) {
+            const next = matchingDevices(planning, changed.room);
+            const retained = (form.getFieldValue('equipment') || []).filter(
+              (id: string) => next.some((r) => r.name === id),
+            );
+            form.setFieldValue(
+              'equipment',
+              !retained.length &&
+                next.length === 1 &&
+                planning.rules.requires_equipment
+                ? [next[0].name]
+                : retained,
+            );
+          }
+        }}
         layout="vertical"
         submitter={false}
         disabled={saving}
@@ -416,7 +436,8 @@ function OrderBooking({
             placeholder="选择治疗场地"
             extra={
               planning && !roomChoices.length
-                ? '当前医嘱没有可选治疗场地，请核对机构、科室和已启用的场地档案。'
+                ? planning.room_notice ||
+                  '当前医嘱没有可选治疗场地，请核对机构、科室和已启用的场地档案。'
                 : undefined
             }
             showSearch

@@ -52,6 +52,20 @@ beforeEach(async () => {
   server.post.mockReset();
   server.get.mockImplementation(async (_module, method) => {
     if (method === 'get_options') return options;
+    if (method === 'board')
+      return {
+        today: '2026-12-01',
+        date: '2026-12-01',
+        now: '2026-12-01 09:34:17',
+        options: {
+          ...options,
+          companies: ['ORG'],
+          choices: {},
+          areas: [],
+          kinds: [],
+        },
+        rows: [],
+      };
     if (['search_options', 'references', 'search_devices'].includes(method))
       return [];
     return empty;
@@ -91,8 +105,8 @@ it.each([
   {
     page: <TreatmentResources />,
     title: '场地目录',
-    module: 'resource_console',
-    method: 'list_rooms',
+    module: 'resource_workspace',
+    method: 'board',
   },
   {
     page: <Devices />,
