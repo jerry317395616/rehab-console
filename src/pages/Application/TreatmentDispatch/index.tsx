@@ -242,10 +242,12 @@ function rowActions(row: Row): Action[] {
 
 export default function TreatmentDispatch({
   bookingRoute,
+  initialTeam,
   initialView,
 }: {
   bookingRoute?: string;
   initialView?: string;
+  initialTeam?: string;
 }) {
   const [form] = Form.useForm<Filters>();
   const mobile = !Grid.useBreakpoint().md;
@@ -254,8 +256,12 @@ export default function TreatmentDispatch({
   const [error, setError] = useState<string>();
   const [attempt, setAttempt] = useState(0);
   const [query, setQuery] = useState<Query>({
-    view: initialView === 'returned' ? 'returned' : 'pending',
-    filters: {},
+    view: initialTeam
+      ? 'all'
+      : initialView === 'returned'
+        ? 'returned'
+        : 'pending',
+    filters: initialTeam ? { team: initialTeam } : {},
     current: 1,
     pageSize: 20,
   });

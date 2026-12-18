@@ -915,6 +915,11 @@ export default function PlanEditor({
       )}
       {teamImport && (
         <TeamImport
+          asOf={
+            dates?.[0] && dayjs(dates[0]).isAfter(options.site_today, 'day')
+              ? dayjs(dates[0]).format('YYYY-MM-DD')
+              : options.site_today
+          }
           people={people}
           company={company}
           department={department}

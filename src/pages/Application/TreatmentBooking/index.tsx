@@ -59,17 +59,21 @@ type DayResult = {
 export default function TreatmentBooking({
   initialOrder,
   initialDate,
+  showRecords,
   workstationRoute,
 }: {
   initialOrder?: string;
   initialDate?: string;
+  showRecords?: boolean;
   workstationRoute?: string;
 }) {
   const [options, setOptions] = useState<Options>();
   const narrow = !Grid.useBreakpoint().md;
   const [optionsError, setOptionsError] = useState<string>();
   const [revision, setRevision] = useState(0);
-  const [tab, setTab] = useState('workbench');
+  const [tab, setTab] = useState(
+    showRecords && !initialOrder ? 'records' : 'workbench',
+  );
   const [scope, setScope] = useState<Scope>({});
   const [queueTherapists, setQueueTherapists] = useState<Choice[]>([]);
   const [date, setDate] = useState('');
@@ -140,14 +144,21 @@ export default function TreatmentBooking({
             ? initialDate
             : value.date;
         setDate(routedDate);
-        setRecordsDate(routedDate);
+        setRecordsDate(
+          showRecords &&
+            !initialOrder &&
+            initialDate &&
+            dayjs(initialDate).format('YYYY-MM-DD') === initialDate
+            ? initialDate
+            : routedDate,
+        );
         if (value.can_book && initialOrder) setDraft({ order: initialOrder });
       })
       .catch((reason) => active && setOptionsError(errorMessage(reason)));
     return () => {
       active = false;
     };
-  }, [initialOrder, initialDate, revision, options]);
+  }, [initialOrder, initialDate, revision, options, showRecords]);
 
   useEffect(() => {
     if (!filters.date) return;

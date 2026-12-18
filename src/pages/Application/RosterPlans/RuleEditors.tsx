@@ -364,6 +364,7 @@ export function PersonEditor({
 }
 
 export function TeamImport({
+  asOf,
   people,
   company,
   department,
@@ -374,6 +375,7 @@ export function TeamImport({
   company: string;
   department: string;
   onClose: () => void;
+  asOf: string;
   onSave: (people: Person[]) => void;
 }) {
   const { message } = App.useApp();
@@ -390,7 +392,7 @@ export function TeamImport({
     if (!team) return;
     let current = true;
     setResult(undefined);
-    api<Person[]>('team_people', { company, department, team })
+    api<Person[]>('team_people', { company, department, team, as_of: asOf })
       .then((rows) => {
         if (current) setResult({ team, rows });
       })
@@ -400,7 +402,7 @@ export function TeamImport({
     return () => {
       current = false;
     };
-  }, [team, company, department, attempt]);
+  }, [team, company, department, attempt, asOf]);
   const ready = result && result.team === team;
   const existing = new Set(people.map((p) => p.therapist));
   const rows = ready ? result.rows : [];
@@ -411,7 +413,7 @@ export function TeamImport({
       {...dialog}
       form={form}
       name="roster-plan-team-import"
-      title="从治疗组加入当前成员"
+      title="从治疗组加入成员"
       submitter={{
         searchConfig: { submitText: '加入当前成员', resetText: '取消' },
         submitButtonProps: { disabled: !additions.length || overLimit },
@@ -436,7 +438,7 @@ export function TeamImport({
             choices(company, department, 'team', keyWords || '')
           }
           fieldProps={{ showSearch: true, filterOption: false }}
-          extra="按当前成员清单加入。后续成员变化需在本计划另行维护。"
+          extra={`按 ${asOf} 当天在组成员加入。加入后按整份计划排班，成员变动请另行调整计划。`}
         />
         {team &&
           (!ready ? (
@@ -468,7 +470,7 @@ export function TeamImport({
                   ))}
                 </Space>
               ) : (
-                <Alert type="info" title="该治疗组没有符合条件的当前成员。" />
+                <Alert type="info" title="该日期没有符合条件的在组成员。" />
               )}
               {overLimit && (
                 <Alert

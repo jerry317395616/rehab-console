@@ -19,6 +19,7 @@ vi.mock('../ChargeCatalog/service', async (original) => ({
 }));
 
 const options = {
+  site_today: '2026-12-18',
   can_create: false,
   can_write: false,
   can_create_plans: false,
@@ -135,6 +136,22 @@ beforeEach(() => {
           ],
           hidden_links: true,
         });
+      case 'overview':
+        return {
+          team: {
+            name: 'TEAM-01',
+            team_name: '上肢运动治疗组',
+            members: [],
+            leader: '测试组长',
+            can_edit: false,
+          },
+          date: options.site_today,
+          stats: {},
+          alerts: [],
+          slots: [],
+          projects: [],
+          can_load: false,
+        };
       case 'get_teams':
         return data({
           name: 'TEAM-01',
@@ -240,12 +257,6 @@ it.each([
     status: '部分项目无权查看',
     width: 390,
   },
-  {
-    entry: <TherapyTeams />,
-    text: '上肢运动治疗组',
-    status: '测试组长',
-    width: 1366,
-  },
 ])(
   'keeps $status visible with long labels and scoped actions at $width px',
   async ({ entry, text, status, width }) => {
@@ -264,3 +275,19 @@ it.each([
     expect(server.post).not.toHaveBeenCalled();
   },
 );
+it('keeps the selected therapy team and its leader visible without write actions', async () => {
+  await openDirectory(<TherapyTeams />, 1366);
+  const identity = page.getByRole('button', { name: '上肢运动治疗组' });
+  await expect.element(identity).toBeVisible();
+  expect(identity.element().textContent).toContain('测试组长');
+  expect(identity.element().getBoundingClientRect().right).toBeLessThan(1366);
+  await expect
+    .element(page.getByRole('heading', { name: '上肢运动治疗组' }))
+    .toBeVisible();
+  expect(
+    page
+      .getByRole('button', { name: /编辑治疗组|新增治疗组|管理成员/ })
+      .elements(),
+  ).toHaveLength(0);
+  expect(server.post).not.toHaveBeenCalled();
+});

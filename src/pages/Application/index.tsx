@@ -507,7 +507,8 @@ function Application({ appName, user }: { appName: string; user: RehabUser }) {
             ) : selectedItem?.target?.type === 'DocType' &&
               selectedItem.target.name === 'Rehab Team Dispatch Item' ? (
               <TreatmentDispatch
-                key={queueKey}
+                key={queueKey + location.search}
+                initialTeam={search.get('team')?.slice(0, 140)}
                 initialView={initial.view}
                 bookingRoute={routeFor('Rehab Treatment Task')}
               />
@@ -515,6 +516,7 @@ function Application({ appName, user }: { appName: string; user: RehabUser }) {
               selectedItem?.target?.type === 'DocType' &&
               selectedItem.target.name === 'Rehab Treatment Task' ? (
               <TreatmentBooking
+                showRecords={search.get('records') === '1'}
                 key={`${appName}:${queueKey}:${location.search}`}
                 workstationRoute={routeFor('rehab-treatment-workstation')}
                 initialOrder={
@@ -582,7 +584,16 @@ function Application({ appName, user }: { appName: string; user: RehabUser }) {
               />
             ) : selectedItem?.target?.type === 'DocType' &&
               selectedItem.target.name === 'Rehab Therapy Team' ? (
-              <TherapyTeams key={`${appName}:${selectedItem.id}`} />
+              <TherapyTeams
+                key={`${appName}:${selectedItem.id}`}
+                links={{
+                  dispatch: routeFor('Rehab Team Dispatch Item'),
+                  plans: routeFor('Rehab Staff Roster Plan'),
+                  shifts: routeFor('Rehab Staff Roster Slot'),
+                  booking: routeFor('Rehab Treatment Task'),
+                  projects: routeFor('Rehab Staff Project Scope'),
+                }}
+              />
             ) : selectedItem?.target?.type === 'DocType' &&
               selectedItem.target.name === 'Rehab Staff Project Scope' ? (
               <StaffProjects key={`${appName}:${selectedItem.id}`} />

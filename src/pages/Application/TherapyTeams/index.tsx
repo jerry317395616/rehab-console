@@ -1,209 +1,306 @@
-import { PlusOutlined, TeamOutlined } from '@ant-design/icons';
-import type { ActionType, ProColumns } from '@ant-design/pro-components';
-import { Alert, Button, Result, Spin, Tag } from 'antd';
-import { useEffect, useRef, useState } from 'react';
+import { PlusOutlined, ReloadOutlined, TeamOutlined } from '@ant-design/icons';
+import { ProCard } from '@ant-design/pro-components';
 import {
-  activeFilters,
-  OpsDirectory,
-  OpsFilter,
-  OpsIdentity,
-} from '../OpsWorkspace';
-import { api, errorMessage, type Options, type Team } from './service';
+  Alert,
+  Button,
+  Empty,
+  Input,
+  Pagination,
+  Result,
+  Segmented,
+  Select,
+  Skeleton,
+  Space,
+  Tag,
+} from 'antd';
+import { useEffect, useState } from 'react';
+import {
+  api,
+  type Board,
+  type Directory,
+  type Editor,
+  errorMessage,
+  type Links,
+  type Options,
+  overview,
+} from './service';
+import s from './Team.module.css';
 import TeamEditor from './TeamEditor';
+import Workspace from './Workspace';
 
-export default function TherapyTeams() {
-  const [statusFilter, setStatusFilter] = useState('all');
-  const [options, setOptions] = useState<Options>();
-  const [error, setError] = useState<string>();
-  const [attempt, setAttempt] = useState(0);
-  const [editor, setEditor] = useState<{ name?: string; readOnly?: boolean }>();
-  const table = useRef<ActionType>(undefined);
+export default function TherapyTeams({ links = {} }: { links?: Links }) {
+  const [opts, config] = useState<Options>(),
+    [query, set] = useState({
+      keyword: '',
+      company: '',
+      department: '',
+      enabled: '',
+      current: 1,
+    }),
+    [keyword, search] = useState('');
+  const [list, results] = useState<Directory>(),
+    [picked, pick] = useState(''),
+    [tab, openTab] = useState('members'),
+    [date, change] = useState('');
+  const [data, show] = useState<Board>(),
+    [error, fail] = useState(''),
+    [detailError, problem] = useState(''),
+    [version, refresh] = useState(0),
+    [editor, edit] = useState<Editor>();
+  const reload = () => refresh((v) => v + 1);
   useEffect(() => {
-    let active = true;
+    let live = true;
+    fail('');
+    config(undefined);
+    results(undefined);
+    show(undefined);
     api<Options>('get_options')
-      .then((value) => {
-        if (active) {
-          setOptions(value);
-          setError(undefined);
+      .then((o) => {
+        if (live) {
+          config(o);
+          change((d) => d || o.site_today);
         }
       })
-      .catch((reason) => active && setError(errorMessage(reason)));
+      .catch((e) => {
+        if (live) fail(errorMessage(e));
+      });
     return () => {
-      active = false;
+      live = false;
     };
-  }, [attempt]);
-  const columns: ProColumns<Team>[] = [
-    {
-      title: '治疗组名称',
-      dataIndex: 'team_name',
-      width: 180,
-      search: false,
-      render: (_, r) => (
-        <OpsIdentity
-          name={r.team_name}
-          detail={r.name !== r.team_name ? r.name : undefined}
-          onOpen={() => setEditor({ name: r.name, readOnly: true })}
-        />
-      ),
-    },
-    {
-      title: '机构',
-      dataIndex: 'company',
-      valueType: 'select',
-      fieldProps: {
-        'aria-label': '机构',
-        showSearch: true,
-        options: options?.companies,
-      },
-      width: 144,
-    },
-    {
-      title: '治疗组名称或编号',
-      order: 100,
-      dataIndex: 'keyword',
-      hideInTable: true,
-      fieldProps: { 'aria-label': '治疗组名称或编号' },
-    },
-    {
-      title: '医疗科室',
-      dataIndex: 'department',
-      valueType: 'select',
-      fieldProps: {
-        'aria-label': '医疗科室',
-        showSearch: true,
-        options: options?.departments,
-      },
-      width: 130,
-    },
-    { title: '组长', dataIndex: 'leader', search: false },
-    {
-      title: '组长账号',
-      dataIndex: 'team_lead',
-      hideInTable: true,
-      fieldProps: { 'aria-label': '组长账号' },
-    },
-    {
-      title: '当前成员数',
-      dataIndex: 'member_count',
-      search: false,
-      width: 102,
-    },
-    {
-      title: '启用状态',
-      dataIndex: 'enabled',
-      search: false,
-      valueType: 'select',
-      valueEnum: { 1: '启用', 0: '停用' },
-      fieldProps: { 'aria-label': '启用状态' },
-      width: 92,
-      render: (_, row) => (
-        <Tag color={row.enabled ? 'success' : 'default'}>
-          {row.enabled ? '启用' : '停用'}
-        </Tag>
-      ),
-    },
-    {
-      title: '更新时间',
-      dataIndex: 'modified',
-      valueType: 'dateTime',
-      search: false,
-      width: 164,
-    },
-    {
-      title: '操作',
-      valueType: 'option',
-      fixed: 'right',
-      width: 112,
-      render: (_, row) => [
-        <Button
-          key="view"
-          type="link"
-          onClick={() => setEditor({ name: row.name, readOnly: true })}
-        >
-          查看
-        </Button>,
-        row.can_edit && (
-          <Button
-            key="edit"
-            type="link"
-            onClick={() => setEditor({ name: row.name })}
-          >
-            编辑
-          </Button>
+  }, [version]);
+  useEffect(() => {
+    const timer = setTimeout(
+      () =>
+        set((q) =>
+          q.keyword === keyword.trim()
+            ? q
+            : { ...q, keyword: keyword.trim(), current: 1 },
         ),
-      ],
-    },
-  ];
-  if (!options)
+      260,
+    );
+    return () => clearTimeout(timer);
+  }, [keyword]);
+  useEffect(() => {
+    if (!opts) return;
+    let live = true;
+    fail('');
+    results(undefined);
+    api<Directory>('get_teams', { ...query, page_size: 20 })
+      .then((d) => {
+        if (live) results(d);
+      })
+      .catch((e) => {
+        if (live) fail(errorMessage(e));
+      });
+    return () => {
+      live = false;
+    };
+  }, [opts, query]);
+  const selected = list?.data.find((r) => r.name === picked) || list?.data[0];
+  const id = selected?.name;
+  useEffect(() => {
+    if (!selected?.name || !date) return;
+    let live = true;
+    show(undefined);
+    problem('');
+    overview(selected.name, date)
+      .then((b) => {
+        if (live) show(b);
+      })
+      .catch((e) => {
+        if (live) problem(errorMessage(e));
+      });
+    return () => {
+      live = false;
+    };
+  }, [selected, date]);
+  function filter(p: Partial<typeof query>) {
+    pick('');
+    set({ ...query, ...p, current: p.current || 1 });
+  }
+  if (!opts)
     return error ? (
       <Result
-        status="warning"
         title="无法加载治疗组管理"
         subTitle={error}
-        extra={<Button onClick={() => setAttempt((v) => v + 1)}>重试</Button>}
+        status="warning"
+        extra={<Button onClick={reload}>重试</Button>}
       />
     ) : (
-      <Spin />
+      <Skeleton active />
     );
   return (
-    <>
-      {error && <Alert type="error" showIcon title={error} />}
-      <OpsDirectory<Team>
-        heading="治疗组目录"
-        icon={<TeamOutlined />}
-        emptyMessage="当前范围暂无治疗组"
-        failed={Boolean(error)}
-        filters={
-          <OpsFilter
-            label="筛选启停状态"
-            value={statusFilter}
-            onChange={setStatusFilter}
-            options={activeFilters}
+    <div className={s.shell}>
+      <div className={s.bar}>
+        <Space wrap>
+          <Input.Search
+            aria-label="搜索治疗组或成员"
+            allowClear
+            value={keyword}
+            onChange={(e) => search(e.target.value)}
+            placeholder="组名、编号、组长或成员"
+            style={{ width: 233 }}
           />
-        }
-        params={{ enabled: statusFilter !== 'all' ? statusFilter : undefined }}
-        rowKey="name"
-        actionRef={table}
-        columns={columns}
-        tableLayout="fixed"
-        scroll={{ x: 1024 }}
-        pagination={{ defaultPageSize: 20, showSizeChanger: true }}
-        request={async (params) => {
-          try {
-            const value = await api<{
-              data: Team[];
-              total: number;
-              success: boolean;
-            }>('get_teams', { ...params, page_size: params.pageSize });
-            setError(undefined);
-            return value;
-          } catch (reason) {
-            setError(errorMessage(reason));
-            return { data: [], total: 0, success: false };
-          }
-        }}
-        primaryAction={
-          options.can_create && (
+          {(['company', 'department'] as const).map((field, i) => (
+            <Select
+              key={field}
+              aria-label={i ? '医疗科室' : '机构'}
+              placeholder={i ? '全部科室' : '全部机构'}
+              allowClear
+              showSearch={{ optionFilterProp: 'label' }}
+              style={{ width: 148 }}
+              options={i ? opts.departments : opts.companies}
+              value={query[field] || undefined}
+              onChange={(v) => filter({ [field]: v || '' })}
+            />
+          ))}
+        </Space>
+        <Space>
+          <Button
+            aria-label="刷新治疗组"
+            icon={<ReloadOutlined />}
+            onClick={reload}
+          />
+          {opts.can_create && (
             <Button
-              key="add"
               type="primary"
               icon={<PlusOutlined />}
-              onClick={() => setEditor({})}
+              onClick={() => edit({ action: 'new' })}
             >
               新增治疗组
             </Button>
-          )
-        }
-      />
-      {editor && (
-        <TeamEditor
-          name={editor.name}
-          readOnly={editor.readOnly}
-          options={options}
-          onClose={() => setEditor(undefined)}
-          onSaved={() => table.current?.reload()}
+          )}
+        </Space>
+      </div>
+      {error && (
+        <Alert
+          title={error}
+          type="error"
+          showIcon
+          action={<Button onClick={reload}>重试</Button>}
         />
       )}
-    </>
+      <div className={s.layout}>
+        <ProCard className={s.panel} styles={{ body: { padding: 0 } }}>
+          <div className={s.dir}>
+            <div className={s.groupTitle}>
+              <div className={s.inline}>
+                <TeamOutlined />
+                <h3>治疗组目录</h3>
+                <Tag>{list?.total ?? '—'}</Tag>
+              </div>
+              <Segmented
+                block
+                aria-label="筛选启停状态"
+                value={query.enabled || 'all'}
+                options={[
+                  { label: '全部', value: 'all' },
+                  { label: '启用', value: '1' },
+                  { label: '停用', value: '0' },
+                ]}
+                onChange={(v) => filter({ enabled: v === 'all' ? '' : v })}
+              />
+            </div>
+            <div className={s.teams}>
+              {list
+                ? list.data.map((t) => (
+                    <button
+                      type="button"
+                      key={t.name}
+                      aria-label={t.team_name}
+                      aria-pressed={id === t.name}
+                      className={s.team}
+                      onClick={() => {
+                        pick(t.name || '');
+                        openTab('members');
+                      }}
+                    >
+                      <span className={s.line}>
+                        <strong>{t.team_name}</strong>
+                        <span className={t.enabled ? s.good : s.dim}>
+                          {t.enabled
+                            ? (t.member_count ?? '—') + ' 人'
+                            : '已停用'}
+                        </span>
+                      </span>
+                      <span className={s.sub}>
+                        组长 {t.leader} · {t.department}
+                      </span>
+                      <span className={s.sub}>{t.company}</span>
+                    </button>
+                  ))
+                : !error && <Skeleton active />}
+              {list && !list.total && (
+                <Empty
+                  image={Empty.PRESENTED_IMAGE_SIMPLE}
+                  description="暂无匹配的治疗组"
+                />
+              )}
+            </div>
+            {list && list.total > 20 && (
+              <Pagination
+                simple
+                size="small"
+                total={list.total}
+                pageSize={20}
+                current={query.current}
+                onChange={(current) => filter({ current })}
+              />
+            )}
+          </div>
+        </ProCard>
+        {!id && list ? (
+          <ProCard>
+            <Empty description="暂无治疗组，请调整筛选条件或新增治疗组。" />
+          </ProCard>
+        ) : detailError && id ? (
+          <Result
+            status="warning"
+            title="无法打开治疗组"
+            subTitle={detailError}
+            extra={<Button onClick={reload}>重试</Button>}
+          />
+        ) : data && data.team.name === id && data.date === date ? (
+          <Workspace
+            key={id + date}
+            data={data}
+            tab={tab}
+            openTab={openTab}
+            links={links}
+            edit={edit}
+            today={opts.site_today}
+            change={change}
+          />
+        ) : (
+          !error && (
+            <ProCard>
+              <Skeleton active paragraph={{ rows: 6 }} />
+            </ProCard>
+          )
+        )}
+      </div>
+      {editor && (
+        <TeamEditor
+          editor={editor}
+          opts={opts}
+          links={links}
+          close={() => edit(undefined)}
+          saved={(name) => {
+            edit(undefined);
+            search('');
+            set({
+              keyword: '',
+              company: '',
+              department: '',
+              enabled: '',
+              current: 1,
+            });
+            pick(name);
+            openTab('members');
+            reload();
+          }}
+        />
+      )}
+    </div>
   );
 }

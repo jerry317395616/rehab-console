@@ -24,6 +24,7 @@ vi.mock('../ChargeCatalog/service', async (original) => ({
 const options = {
   companies: [{ label: '示例医院', value: 'ORG' }],
   departments: [],
+  site_today: '2026-12-01',
   starts_on: '2026-12-01',
   ends_on: '2026-12-07',
   read_fields: ['enabled', 'resource_name', 'result'],
@@ -246,12 +247,21 @@ it.each([false, true])(
     }
   },
 );
-it('filters therapist groups on the server, renders labeled mobile rows and opens a read-only detail', async () => {
+it('filters therapist groups on the server and keeps the selected mobile workspace read-only', async () => {
   await page.viewport(390, 844);
   server.get.mockImplementation(async (_m, method) => {
     if (method === 'get_options') return options;
     if (method === 'medical_options') return [];
-    if (method === 'get_team') return team;
+    if (method === 'overview')
+      return {
+        team,
+        stats: {},
+        alerts: [],
+        slots: [],
+        projects: [],
+        date: options.site_today,
+        can_load: false,
+      };
     return { data: [team], total: 1, success: true };
   });
   await render(
@@ -273,23 +283,17 @@ it('filters therapist groups on the server, renders labeled mobile rows and open
       ),
     )
     .toBe(true);
-  const row = identity.element().closest('tr');
-  if (!row) throw new Error('Missing team row');
-  await expect.poll(() => getComputedStyle(row).display).toBe('grid');
-  const identityCell = row.querySelector('td[data-field="治疗组名称"]');
-  if (!identityCell) throw new Error('Missing mobile column label');
-  expect(getComputedStyle(identityCell, '::before').content).not.toBe('none');
-  expect(row.getBoundingClientRect().right).toBeLessThanOrEqual(391);
-  expect(row.querySelectorAll('[data-field]').length).toBeGreaterThan(4);
+  await expect.element(identity).toHaveAttribute('aria-pressed', 'true');
+  expect(identity.element().getBoundingClientRect().right).toBeLessThanOrEqual(
+    391,
+  );
   await identity.click();
   await expect
-    .element(page.getByRole('dialog').getByText('治疗组归属与负责人'))
+    .element(page.getByRole('tab', { name: '成员管理' }))
     .toBeVisible();
-  await expect
-    .element(
-      page.getByRole('dialog').getByRole('textbox', { name: '治疗组名称' }),
-    )
-    .toBeDisabled();
+  expect(
+    page.getByRole('button', { name: /管理成员|编辑治疗组/ }).elements(),
+  ).toHaveLength(0);
   expect(server.post).not.toHaveBeenCalled();
 });
 it.each([1440, 390])(
