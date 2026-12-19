@@ -443,7 +443,31 @@ export default function AssessmentOrders({
             </div>
             <div className={ui.questions}>
               {!catalog && !error && <Spin />}
-              {filter === '评估套餐' ? (
+              {catalog && !catalog.scales.length ? (
+                <Empty
+                  description={
+                    <Space orientation="vertical" size={6}>
+                      <strong>当前没有可选量表</strong>
+                      <span>
+                        请联系管理员在「基础数据 →
+                        量表题库管理」新增量表，提交审核并发布。
+                      </span>
+                      <small>
+                        已有量表时，请核对当前账号的量表读取权限。配置完成后可在此重新加载。
+                      </small>
+                    </Space>
+                  }
+                >
+                  <Button
+                    onClick={() => {
+                      setCatalog(undefined);
+                      reload((n) => n + 1);
+                    }}
+                  >
+                    重新加载量表
+                  </Button>
+                </Empty>
+              ) : filter === '评估套餐' ? (
                 <>
                   {!catalog?.bundles.length && (
                     <Empty description="选中量表后可以保存为个人套餐" />
@@ -482,7 +506,26 @@ export default function AssessmentOrders({
               ) : (
                 <>
                   {catalog && !filtered.length && (
-                    <Empty description="暂无匹配的量表" />
+                    <Empty
+                      description={
+                        search || domain
+                          ? '暂无匹配的量表'
+                          : filter === '我的常用'
+                            ? '点击量表旁的星标即可收藏'
+                            : '暂无最近使用的量表'
+                      }
+                    >
+                      <Button
+                        onClick={() => {
+                          setSearch('');
+                          setDomain(undefined);
+                          setFilter('全部量表');
+                          more(40);
+                        }}
+                      >
+                        查看全部量表
+                      </Button>
+                    </Empty>
                   )}
                   {filtered.slice(0, limit).map((s) => {
                     const chosen = selected.some(

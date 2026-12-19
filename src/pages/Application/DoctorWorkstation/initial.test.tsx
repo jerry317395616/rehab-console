@@ -220,3 +220,40 @@ it('saves a zero choice as answered before switching to the next scale', async (
     .toBeVisible();
   await expect.element(page.getByText('已作答 0 / 1')).toBeVisible();
 }, 14000);
+
+it('distinguishes an empty authorized catalog from a failed search and can reload after publication', async () => {
+  let calls = 0;
+  request.mockReset().mockImplementation(async (url: string) =>
+    url.endsWith('.picker')
+      ? {
+          message: {
+            scales: calls++ ? scales : [],
+            favorites: [],
+            recent: [],
+            bundles: [],
+            version: 'v',
+          },
+        }
+      : { message: [] },
+  );
+  await render(
+    <App>
+      <AssessmentOrders
+        pending={[]}
+        context={context}
+        disabled={false}
+        onDirty={vi.fn()}
+        onClose={vi.fn()}
+        single={vi.fn()}
+        add={vi.fn()}
+      />
+    </App>,
+  );
+  await expect.element(page.getByText('当前没有可选量表')).toBeVisible();
+  await button('重新加载量表').click();
+  await expect.element(button('选择活动评估')).toBeVisible();
+  await page.getByPlaceholder('搜索量表名称或编码').fill('不匹配');
+  await expect.element(page.getByText('暂无匹配的量表')).toBeVisible();
+  await button('查看全部量表').click();
+  await expect.element(button('选择活动评估')).toBeVisible();
+});
