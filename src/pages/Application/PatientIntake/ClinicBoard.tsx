@@ -21,6 +21,7 @@ import css from './ClinicBoard.module.css';
 import IntakePanel from './IntakePanel';
 import ui from './intake.module.css';
 import QueueActions, { type Flow } from './QueueActions';
+import ReceptionTools, { ScanVisit } from './ReceptionTools';
 
 type Entry = V.Row & {
   flow?: Flow;
@@ -244,6 +245,11 @@ export default function ClinicBoard({
             modes={current?.modes}
             done={refresh}
           />
+          {!ward &&
+            opts.can_intake_services &&
+            r.actions?.includes('arrive') && (
+              <ScanVisit row={r} refresh={refresh} />
+            )}
           {onOpen &&
             (ward
               ? r.status === 'Admitted' || r.status === 'Discharge Scheduled'
@@ -278,9 +284,21 @@ export default function ClinicBoard({
       title={ward ? '住院康复' : '候诊管理'}
       actionHost={host}
       action={
-        <Button icon={<ReloadOutlined />} onClick={refresh} loading={loading}>
-          刷新
-        </Button>
+        <Space size={6}>
+          {!ward && opts.can_intake_services && (
+            <ReceptionTools
+              opts={opts}
+              refresh={refresh}
+              initial={{
+                company: filters.company,
+                department: filters.department,
+              }}
+            />
+          )}
+          <Button icon={<ReloadOutlined />} onClick={refresh} loading={loading}>
+            刷新
+          </Button>
+        </Space>
       }
     >
       <div className={ui.toolbar}>

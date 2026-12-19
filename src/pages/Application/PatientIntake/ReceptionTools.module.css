@@ -1,0 +1,42 @@
+.controls,
+.tools {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  margin-block-end: 16px;
+}
+.tools p {
+  color: #516575;
+  min-height: 44px;
+  margin-bottom: 10px;
+}
+.summary {
+  border-radius: 10px;
+  background: #eff8f6;
+  border: 1px solid #c7e3df;
+  color: #24504f;
+  line-height: 1.9;
+  margin-block: 10px 18px;
+  padding: 12px 16px;
+  overflow-wrap: anywhere;
+}
+.summary strong {
+  font-size: 17px;
+}
+.code {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  text-align: center;
+  margin: 16px 0;
+}
+@media (max-width: 620px) {
+  .tools,
+  .controls {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+  .tools p {
+    min-height: 0;
+  }
+}

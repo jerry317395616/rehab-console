@@ -1,0 +1,125 @@
+.page,
+.board {
+  box-sizing: border-box;
+  min-height: 100dvh;
+  font-variant-numeric: tabular-nums;
+}
+.page {
+  color: #133c47;
+  background: linear-gradient(165deg, #def3ef, #f2f7fa 52%);
+  padding: max(6vh, 20px) 16px 32px;
+}
+.shell {
+  max-width: 460px;
+  margin: auto;
+}
+.brand {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  margin: 0 0 20px;
+  font-size: 19px;
+  font-weight: 600;
+}
+.brand > span {
+  color: #19796e;
+  font-size: 28px;
+}
+.page .card {
+  border-radius: 18px;
+  box-shadow: 0 10px 48px #1042430d;
+}
+.page h1 {
+  font-size: 24px;
+  margin: 0 0 6px;
+}
+.context {
+  color: #486377;
+  margin-bottom: 24px;
+}
+.foot {
+  text-align: center;
+  color: #526b7e;
+  margin-top: 20px;
+}
+.number {
+  display: block;
+  color: #126b60;
+  font-size: clamp(23px, 7vw, 36px);
+  margin-block: 8px;
+}
+.board {
+  color: #e8faf9;
+  background: radial-gradient(ellipse at 50% 40%, #125657, #0b283e 78%);
+  display: flex;
+  gap: 3vh;
+  flex-direction: column;
+  padding: 3vh 4vw;
+  text-align: center;
+}
+.calls > div {
+  display: grid;
+  min-width: 92px;
+  border-radius: 12px;
+  padding: 1.6vh 1vw;
+  text-align: center;
+  background: #ffffff14;
+  font-size: clamp(22px, 3vw, 48px);
+  flex: 1;
+}
+.board header,
+.board header > div,
+.calls {
+  display: flex;
+  align-items: center;
+  gap: 1.5vw;
+  flex-wrap: wrap;
+}
+.board header {
+  justify-content: space-between;
+  font-size: clamp(19px, 2vw, 40px);
+  border-bottom: 1px solid #ffffff35;
+  padding-bottom: 2vh;
+}
+.board header > div + div {
+  font-size: 0.82em;
+}
+.board header button {
+  color: inherit;
+  font-size: 1em;
+}
+.hero {
+  flex: 1;
+  display: grid;
+  align-content: center;
+  font-size: clamp(24px, 3vw, 60px);
+}
+.hero strong {
+  font-size: min(26vw, 26vh);
+  line-height: 1.28;
+  color: #89f3de;
+  letter-spacing: 0.04em;
+}
+.hero div:last-child {
+  color: #d1e6ee;
+  font-size: 0.7em;
+}
+.board section {
+  text-align: left;
+}
+.board h2 {
+  color: inherit;
+  font-size: clamp(18px, 2vw, 42px);
+  margin: 0 0 1vh;
+}
+.calls {
+  gap: 1vw;
+}
+.calls small {
+  color: #abd6db;
+  font-size: 0.56em;
+}
+.board footer {
+  color: #bddee3;
+  font-size: clamp(15px, 1.4vw, 32px);
+}

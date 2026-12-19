@@ -36,6 +36,8 @@ export type Row = {
   can_cancel: boolean;
 };
 export type Options = {
+  can_intake_services?: boolean;
+  intake_scope?: { company: string; departments: string[] };
   can_consult?: boolean;
   can_create: boolean;
   can_read_outpatient: boolean;
