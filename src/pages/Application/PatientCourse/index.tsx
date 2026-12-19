@@ -4,11 +4,22 @@ import {
   FormOutlined,
   LinkOutlined,
 } from '@ant-design/icons';
-import { Alert, Button, Empty, Form, Input, Select, Space, Tag } from 'antd';
+import {
+  Alert,
+  Button,
+  Empty,
+  Form,
+  Input,
+  Modal,
+  Select,
+  Space,
+  Tag,
+} from 'antd';
 import { useEffect, useRef, useState } from 'react';
 import { errorMessage } from '../ChargeCatalog/feedback';
 import { get, post } from '../ChargeCatalog/service';
 import ui from '../DoctorWorkstation/ClinicalSurface.module.css';
+import * as Initial from '../DoctorWorkstation/initial';
 import { type StopInfo, stopNotice } from '../DoctorWorkstation/stopStatus';
 import { ClinicalRows } from '../PatientIntake/ClinicalRows';
 import { ClinicalSection } from '../PatientIntake/ClinicalSection';
@@ -78,10 +89,12 @@ function CourseView({
   const [version, setVersion] = useState(0);
   const [busy, setBusy] = useState(false);
   const [dirty, setDirty] = useState(false);
+  const [sourceReport, source] = useState<Initial.ReportState>();
   const [reports, setReports] = useState<Choice[]>();
   const request = useRef<{ key: string; id: string } | undefined>(undefined);
   const writing = useRef(false);
   const [form] = Form.useForm();
+  const [prompt, dialog] = Modal.useModal();
   const editTitle = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (mode) editTitle.current?.focus();
@@ -117,6 +130,14 @@ function CourseView({
     if (mode !== 'save_goal') return;
     let current = true;
     setReports(undefined);
+    source(undefined);
+    Initial.report({ patient, key: encounterKey })
+      .then((s) => {
+        if (current && s.confirmed) source(s);
+      })
+      .catch(() => {
+        if (current) source(undefined);
+      });
     get<Choice[]>(api, 'baselines', { patient, encounter_key: encounterKey })
       .then((value) => {
         if (current) setReports(value);
@@ -457,6 +478,59 @@ function CourseView({
                 )}
                 {mode === 'save_goal' && (
                   <>
+                    {dialog}
+                    {sourceReport?.report && reports && (
+                      <Form.Item
+                        label="从已确认的综合评定引用功能问题"
+                        extra="选择后带入基线报告、目标名称和基线表现，请根据实际情况完善目标。"
+                      >
+                        <Select
+                          placeholder="选择功能问题"
+                          value={undefined}
+                          options={sourceReport.report.problems
+                            .map((p, i) => ({
+                              label: p.title + ' · ' + p.source,
+                              value: i,
+                              disabled: !reports.some(
+                                (r) => r.value === p.source,
+                              ),
+                              selected: p.selected,
+                            }))
+                            .filter((v) => v.selected)}
+                          onChange={(index: number) => {
+                            const item = sourceReport.report?.problems[index];
+                            if (
+                              !item?.selected ||
+                              !reports.some((r) => r.value === item.source)
+                            )
+                              return;
+                            const apply = () => {
+                              form.setFieldsValue({
+                                baseline: item.source,
+                                title: item.title,
+                                baseline_observation: item.observation,
+                              });
+                              setDirty(true);
+                            };
+                            if (
+                              form.getFieldValue('baseline') ||
+                              form.getFieldValue('title') ||
+                              form.getFieldValue('baseline_observation')
+                            ) {
+                              prompt.confirm({
+                                title: '覆盖现有基线报告、目标名称和基线表现？',
+                                content: item.title + ' · ' + item.source,
+                                okText: '确认引用',
+                                cancelText: '保留原内容',
+                                onOk: apply,
+                              });
+                              return;
+                            }
+                            apply();
+                          }}
+                        />
+                      </Form.Item>
+                    )}
                     {reports?.length === 0 && (
                       <Alert
                         type="info"

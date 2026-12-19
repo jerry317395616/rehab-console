@@ -17,6 +17,9 @@ export type Task = {
   patient: string;
   patient_name: string;
   assessment_template: string;
+  template_name_snapshot?: string;
+  template_description?: string;
+  remarks?: string;
   department?: string;
   stage: string;
   status: string;
@@ -61,10 +64,14 @@ export type TaskResult = {
   capabilities: { can_edit: boolean; can_submit: boolean };
 };
 export type Workspace = TaskResult & {
+  related_tasks?: Pick<Task, 'name' | 'assessment_template' | 'status'>[];
+  now?: string;
   identity: {
     name: string;
     patient_name: string;
     scope_label: string;
+    sex?: string;
+    age?: string | number;
     episode?: { name: string };
   };
   timezone: string;

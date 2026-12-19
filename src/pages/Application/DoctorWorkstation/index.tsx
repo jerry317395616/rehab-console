@@ -78,10 +78,13 @@ import * as S from './service';
 import { stopLabel, stopNotice } from './stopStatus';
 import layout from './Workstation.module.css';
 
+const InitialReport = lazy(() => import('./InitialReport'));
+const AssessmentOrders = lazy(() => import('./AssessmentOrders'));
 const PatientCourse = lazy(() => import('../PatientCourse'));
 const Followup = lazy(() => import('../Followup'));
 const Interruptions = lazy(() => import('./Interruptions'));
 const clinicalTools = {
+  initialReport: '初期康复综合评定报告',
   course: '疗程与治疗计划',
   outcome: '患者病历与结案',
   compare: '评估对照与关联',
@@ -92,6 +95,7 @@ const clinicalTools = {
 };
 
 const toolSkins: Record<keyof typeof clinicalTools, SurfaceKind> = {
+  initialReport: 'assessment',
   course: 'plan',
   outcome: 'chart',
   close: 'close',
@@ -294,6 +298,7 @@ export default function DoctorWorkstation({
   const [clinicalActivity, setClinicalActivity] = useState<
     'idle' | 'dirty' | 'saving'
   >('idle');
+  const [single, setSingle] = useState(false);
   const [editorOpen, setEditorOpen] = useState(false);
   const [draftLoading, setDraftLoading] = useState(false);
   const [editorDirty, setEditorDirty] = useState(false);
@@ -432,6 +437,7 @@ export default function DoctorWorkstation({
     });
   };
   const resetEditor = () => {
+    setSingle(false);
     setSeed(undefined);
     setStagePreset(undefined);
     setEditingItem(undefined);
@@ -619,9 +625,10 @@ export default function DoctorWorkstation({
       setBusy(false);
     }
   };
-  const saveDraft = async (submitAfter = false) => {
-    if (!context || !pending.length) return false;
-    if (editorDirty) {
+  const saveDraft = async (submitAfter = false, combined?: PendingItem[]) => {
+    const rows = combined || pending;
+    if (!context || !rows.length) return false;
+    if (editorDirty && !combined) {
       message.warning('请先将当前表单加入待开清单，或明确清除表单。');
       return false;
     }
@@ -631,7 +638,7 @@ export default function DoctorWorkstation({
       source_modified: context.context.modified,
       name: draft?.name,
       modified: draft?.modified,
-      items: pending.map((r) => r.item),
+      items: rows.map((r) => r.item),
       request_id: requestId,
     };
     return perform({
@@ -1142,6 +1149,14 @@ export default function DoctorWorkstation({
                     disabled={locked}
                     onClick={() => refreshContext().catch(fail)}
                   />
+                  {orderKind === 'Assessment' && (
+                    <Button
+                      disabled={locked}
+                      onClick={() => setClinicalTool('initialReport')}
+                    >
+                      综合评定报告
+                    </Button>
+                  )}
                   {context.can_open && (
                     <Button
                       icon={
@@ -1211,7 +1226,21 @@ export default function DoctorWorkstation({
           onConfirm={selectVisit}
         />
       )}
-      {context && clinicalTool && (
+      {context && clinicalTool === 'initialReport' && (
+        <Suspense fallback={<Spin fullscreen />}>
+          <InitialReport
+            inspect={openAssessment}
+            context={context}
+            close={closeClinicalTool}
+            onActivity={setClinicalActivity}
+            goals={() => {
+              setClinicalActivity('idle');
+              setClinicalTool('course');
+            }}
+          />
+        </Suspense>
+      )}
+      {context && clinicalTool && clinicalTool !== 'initialReport' && (
         <ClinicalDrawer
           open
           title={
@@ -1440,24 +1469,66 @@ export default function DoctorWorkstation({
           </div>
         )}
       </ClinicalDrawer>
-      {context && editorOpen && (
-        <OrderEditor
-          context={context}
-          kind={orderKind}
-          stagePreset={stagePreset}
-          seed={seed}
-          initial={editingItem?.item}
-          siteNow={options.site_now}
-          pending={pending
-            .filter((row) => row.id !== editingItem?.id)
-            .map((row) => row.item)}
-          timezone={options.timezone}
-          disabled={locked}
-          onAdd={add}
-          onClose={closeEditor}
-          onDirty={setEditorDirty}
-        />
-      )}
+      {context &&
+        editorOpen &&
+        orderKind === 'Assessment' &&
+        !editingItem &&
+        !single && (
+          <Suspense fallback={<Spin />}>
+            <AssessmentOrders
+              onOpen={openOrder}
+              context={context}
+              stage={stagePreset}
+              siteNow={options.site_now}
+              disabled={locked}
+              onDirty={setEditorDirty}
+              onClose={closeEditor}
+              pending={pending.map((r) => r.item)}
+              single={async () => {
+                if (
+                  await confirmLeave(
+                    '放弃本次选择，改为单项开立？',
+                    editorDirty,
+                  )
+                ) {
+                  setEditorDirty(false);
+                  setSingle(true);
+                }
+              }}
+              add={(items, mode) => {
+                const combined = [
+                  ...pending,
+                  ...items.map((item) => ({ id: crypto.randomUUID(), item })),
+                ];
+                setPending(combined);
+                setChanged(true);
+                resetEditor();
+                if (mode !== 'queue')
+                  void saveDraft(mode === 'review', combined);
+              }}
+            />
+          </Suspense>
+        )}
+      {context &&
+        editorOpen &&
+        (orderKind !== 'Assessment' || editingItem || single) && (
+          <OrderEditor
+            context={context}
+            kind={orderKind}
+            stagePreset={stagePreset}
+            seed={seed}
+            initial={editingItem?.item}
+            siteNow={options.site_now}
+            pending={pending
+              .filter((row) => row.id !== editingItem?.id)
+              .map((row) => row.item)}
+            timezone={options.timezone}
+            disabled={locked}
+            onAdd={add}
+            onClose={closeEditor}
+            onDirty={setEditorDirty}
+          />
+        )}
       <ClinicalDrawer
         title={
           record

@@ -132,6 +132,7 @@ export type Trace = Bound & {
   sessions: { name: string; body: string; title: string }[] | null;
 };
 export type Launch =
+  | 'initialReport'
   | 'outcome'
   | 'course'
   | 'compare'

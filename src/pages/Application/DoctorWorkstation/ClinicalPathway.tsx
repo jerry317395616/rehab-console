@@ -135,6 +135,9 @@ function StagePanel({
       <div className={styles.heading}>
         <strong>本次就诊 · {P.stages[step]}</strong>
         <Space wrap>
+          {step === 'Initial' && (
+            <Button onClick={() => jump('initialReport')}>综合评定报告</Button>
+          )}
           <Button onClick={() => jump('compare')}>关联与对照评估</Button>
           {canOpen && (
             <Button type="primary" onClick={() => jump(step)}>
