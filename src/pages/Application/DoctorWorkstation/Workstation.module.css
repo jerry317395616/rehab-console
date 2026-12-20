@@ -184,6 +184,7 @@
 .toolbar > .actions {
   flex: 1;
   justify-content: end;
+  flex-wrap: wrap;
 }
 .toolbar > .actions > [class~="ant-input-affix-wrapper"] {
   max-width: 250px;
@@ -353,6 +354,17 @@
 .pendingRow .actions {
   flex: none;
 }
+@container (max-width: 1050px) {
+  .toolbar {
+    flex-wrap: wrap;
+  }
+  .toolbar > .actions {
+    flex: 1 1 530px;
+  }
+  .toolbar > .actions > [class~="ant-input-affix-wrapper"] {
+    flex: 1 1 100px;
+  }
+}
 @container (max-width: 970px) {
   .metadata {
     display: grid;
@@ -478,6 +490,15 @@
   }
   .toolbar [class~="ant-segmented-item-label"] {
     padding-inline: 3px;
+  }
+  .heading {
+    flex-wrap: wrap;
+  }
+  .toolbar > .actions > [class~="ant-input-affix-wrapper"] {
+    flex: 1 0 calc(100% - 42px);
+  }
+  .toolbar > .actions > button:not([class~="ant-btn-icon-only"]) {
+    padding-inline: 7px;
   }
   .toolbar > .actions {
     gap: 5px;

@@ -89,6 +89,7 @@ function CourseView({
   const [version, setVersion] = useState(0);
   const [busy, setBusy] = useState(false);
   const [dirty, setDirty] = useState(false);
+  const [problemIndex, link] = useState<number>();
   const [sourceReport, source] = useState<Initial.ReportState>();
   const [reports, setReports] = useState<Choice[]>();
   const request = useRef<{ key: string; id: string } | undefined>(undefined);
@@ -133,7 +134,7 @@ function CourseView({
     source(undefined);
     Initial.report({ patient, key: encounterKey })
       .then((s) => {
-        if (current && s.confirmed) source(s);
+        if (current && s.confirmed && !s.checks?.length) source(s);
       })
       .catch(() => {
         if (current) source(undefined);
@@ -152,6 +153,7 @@ function CourseView({
   const episode = data?.episodes.find((e) => e.name === selected);
   function open(action: typeof mode) {
     setMode(action);
+    link(undefined);
     form.resetFields();
     setError('');
     setNotice('');
@@ -169,7 +171,20 @@ function CourseView({
         mode === 'create'
           ? values
           : mode === 'save_goal'
-            ? { episode: selected, goal: values }
+            ? {
+                episode: selected,
+                goal: {
+                  ...values,
+                  ...(problemIndex !== undefined && sourceReport?.number
+                    ? {
+                        initial_problem: {
+                          number: sourceReport.number,
+                          index: problemIndex,
+                        },
+                      }
+                    : {}),
+                },
+              }
             : {
                 episode: selected,
                 order: order?.name,
@@ -486,10 +501,17 @@ function CourseView({
                       >
                         <Select
                           placeholder="选择功能问题"
-                          value={undefined}
+                          value={problemIndex}
                           options={sourceReport.report.problems
                             .map((p, i) => ({
-                              label: p.title + ' · ' + p.source,
+                              label: [
+                                p.priority && p.priority + '优先',
+                                p.title,
+                                p.severity,
+                                p.source,
+                              ]
+                                .filter(Boolean)
+                                .join(' · '),
                               value: i,
                               disabled: !reports.some(
                                 (r) => r.value === p.source,
@@ -505,6 +527,7 @@ function CourseView({
                             )
                               return;
                             const apply = () => {
+                              link(index);
                               form.setFieldsValue({
                                 baseline: item.source,
                                 title: item.title,
@@ -531,6 +554,35 @@ function CourseView({
                         />
                       </Form.Item>
                     )}
+                    {problemIndex !== undefined &&
+                      sourceReport?.report &&
+                      sourceReport.rows
+                        .filter(
+                          (r) =>
+                            r.name ===
+                            sourceReport.report?.problems[problemIndex]?.source,
+                        )
+                        .map((r) => (
+                          <Alert
+                            key={r.name}
+                            style={{ marginBottom: 12 }}
+                            type="info"
+                            title={
+                              r.title +
+                              ' · ' +
+                              (r.total_score ?? '—') +
+                              ' 分 · ' +
+                              r.assessed_at?.slice(0, 10)
+                            }
+                            description={
+                              <>
+                                {sourceReport.number}　量表指纹{' '}
+                                {r.scale_version?.slice(0, 10) || '—'}
+                                　修改基线报告后解除关联。
+                              </>
+                            }
+                          />
+                        ))}
                     {reports?.length === 0 && (
                       <Alert
                         type="info"
@@ -545,6 +597,7 @@ function CourseView({
                     >
                       <Select
                         showSearch={{ optionFilterProp: 'label' }}
+                        onChange={() => link(undefined)}
                         placeholder="选择基线评估报告"
                         loading={!reports}
                         options={reports || []}

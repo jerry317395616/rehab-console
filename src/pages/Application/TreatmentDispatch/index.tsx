@@ -35,6 +35,7 @@ import {
 } from 'antd';
 import { useEffect, useState } from 'react';
 import { AssessmentRouting } from '../AssessmentWorkstation/Assignments';
+import { DepartmentQuality } from '../AssessmentWorkstation/Coordination';
 import { OpsIdentity } from '../OpsWorkspace';
 import Consultations from '../PatientIntake/Consultations';
 import panel from '../QueueWorkspace.module.css';
@@ -555,6 +556,7 @@ export default function TreatmentDispatch({
             {options.can_route_consults && (
               <>
                 <AssessmentRouting />
+                <DepartmentQuality />
                 <Button onClick={() => route(true)}>会诊分派</Button>
               </>
             )}

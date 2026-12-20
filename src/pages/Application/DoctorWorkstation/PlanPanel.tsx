@@ -108,6 +108,15 @@ export function Goals({
             <p>
               基线　{g.baseline_observation}　→　目标　{g.target} · {g.due_on}
             </p>
+            {g.initial_problem && (
+              <div className={styles.meta}>
+                初评依据　{g.initial_problem.title} · {g.initial_problem.scale}{' '}
+                {g.initial_problem.score} 分 ·{' '}
+                {g.initial_problem.date.slice(0, 10)} ·{' '}
+                {g.initial_problem.number} · 量表指纹{' '}
+                {g.initial_problem.version?.slice(0, 10) || '—'}
+              </div>
+            )}
             {g.evaluation && (
               <div className={styles.meta}>
                 最近评价 · {g.evaluation.observed_at}　

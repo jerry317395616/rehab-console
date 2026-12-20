@@ -68,6 +68,7 @@ export type TaskResult = {
   capabilities: { can_edit: boolean; can_submit: boolean };
 };
 export type Workspace = TaskResult & {
+  coordination?: { issue: string; transfer: boolean; consult: boolean };
   related_tasks?: (Pick<Task, 'name' | 'assessment_template' | 'status'> & {
     can_edit?: boolean;
   })[];

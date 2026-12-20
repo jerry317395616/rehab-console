@@ -44,6 +44,7 @@ type Activity = 'idle' | 'dirty' | 'saving';
 type Props = S.Bound & { onActivityChange: (v: Activity) => void };
 const kinds = {
   assessment: '评估结果',
+  initial_report: '综合评定',
   order: '康复医嘱',
   session: '治疗记录',
 };
@@ -1112,7 +1113,9 @@ function Sources({
               ? '未找到可引用的治疗记录。请核对记录是否已提交，且已授权读取该记录及关联医嘱。'
               : kind === 'order'
                 ? '暂无已下达且可读取的康复医嘱。'
-                : '暂无已完成且有效的授权评估结果。'
+                : kind === 'initial_report'
+                  ? '暂无您已确认且来源有效的本次综合评定。'
+                  : '暂无已完成且有效的授权评估结果。'
           }
         />
       ) : (

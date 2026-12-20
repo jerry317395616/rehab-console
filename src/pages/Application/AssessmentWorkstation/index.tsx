@@ -19,6 +19,7 @@ import {
   Tag,
 } from 'antd';
 import { useEffect, useState } from 'react';
+import { TeamInbox } from '../AssessmentWorkstation/Coordination';
 import { errorMessage } from '../ChargeCatalog/feedback';
 import panel from '../QueueWorkspace.module.css';
 import styles from './queue.module.css';
@@ -323,6 +324,7 @@ export default function AssessmentWorkstation() {
         styles={{ body: { padding: 0 } }}
       >
         <div className={styles.switch}>
+          <TeamInbox refresh={refresh} />
           <Segmented
             options={[
               { label: '患者视图', value: 'patient' },

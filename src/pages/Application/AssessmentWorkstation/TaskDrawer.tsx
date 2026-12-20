@@ -17,6 +17,7 @@ import {
   Typography,
 } from 'antd';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { TaskActions } from '../AssessmentWorkstation/Coordination';
 import { errorMessage } from '../ChargeCatalog/feedback';
 import ui from '../Evaluation.module.css';
 import {
@@ -150,6 +151,10 @@ export default function TaskDrawer({
       {data && (
         <AssessmentForm
           key={data.task.name}
+          sync={() => {
+            reload((v) => v + 1);
+            saved();
+          }}
           switchTo={(id) => leave(() => setTarget(id))}
           notice={notice}
           data={data}
@@ -185,6 +190,7 @@ type FormProps = {
   setBusy: (v: boolean) => void;
   dirty: boolean;
   setDirty: (v: boolean) => void;
+  sync: () => void;
   switchTo: (id: string) => void;
   notice: string;
   completed: (result: S.TaskResult, keep: boolean, next?: string) => void;
@@ -199,6 +205,7 @@ function AssessmentForm({
   completed,
   notice,
   switchTo,
+  sync,
 }: FormProps) {
   const { task, capabilities, identity } = data;
   const fieldPrefix = useId();
@@ -215,7 +222,7 @@ function AssessmentForm({
     result: S.RuleResult;
   }>();
   const pending = useRef(false);
-  const editable = capabilities.can_edit;
+  const editable = capabilities.can_edit && !data.coordination?.transfer;
   const advanced = !!task.rule_context;
   const answers = useMemo(
     () => S.answerRows(task.responses, scores),
@@ -300,7 +307,13 @@ function AssessmentForm({
       ['Assigned', 'In Progress'].includes(r.status),
   );
   const save = async (submit: boolean, automatic = false, next?: string) => {
-    if (pending.current || !editable || (advanced && !rule)) return;
+    if (
+      pending.current ||
+      !editable ||
+      (advanced && !rule) ||
+      (submit && data.coordination?.issue)
+    )
+      return;
     if (
       submit &&
       (!capabilities.can_submit || !ready || !assessed || !conclusion.trim())
@@ -397,6 +410,14 @@ function AssessmentForm({
           </Tag>
         }
       >
+        {editable && (
+          <TaskActions
+            name={task.name}
+            title={identity.name + ' · ' + task.assessment_template}
+            refresh={sync}
+            disabled={dirty || busy}
+          />
+        )}
         <Tag>{S.stages[task.stage] || task.stage}</Tag>
         <span>
           {identity.scope_label} {identity.episode?.name}
@@ -409,6 +430,28 @@ function AssessmentForm({
         {task.due_date && <small>要求完成 {task.due_date}</small>}
       </PatientIdentity>
       {error && <Alert showIcon type="error" title={error} />}
+      {data.coordination?.transfer ? (
+        <Alert
+          type="warning"
+          showIcon
+          title="正在改派，暂时只读。接收或撤回后请重新载入。"
+        />
+      ) : data.coordination?.issue ? (
+        <Alert
+          type="warning"
+          showIcon
+          title={
+            data.coordination.issue +
+            ' · 可继续保存草稿，请先在「协作与异常」解除异常再提交。'
+          }
+        />
+      ) : data.coordination?.consult ? (
+        <Alert
+          type="info"
+          showIcon
+          title="有待回复的专业意见，请在「协作与异常」办理。"
+        />
+      ) : null}
       {ruleError && <Alert showIcon type="error" title={ruleError} />}
 
       <div className={ui.grid}>
@@ -755,7 +798,11 @@ function AssessmentForm({
                 cancelText="继续填写"
                 onConfirm={() => save(true, false, nextTask.name)}
               >
-                <Button disabled={busy || (advanced && !rule)}>
+                <Button
+                  disabled={
+                    !!data.coordination?.issue || busy || (advanced && !rule)
+                  }
+                >
                   提交并下一项
                 </Button>
               </Popconfirm>
@@ -787,7 +834,7 @@ function AssessmentForm({
                 <Button
                   type="primary"
                   loading={busy}
-                  disabled={advanced && !rule}
+                  disabled={!!data.coordination?.issue || (advanced && !rule)}
                 >
                   提交评估
                 </Button>

@@ -62,6 +62,14 @@ export type Goal = {
   due_on: string;
   baseline: string;
   method: string;
+  initial_problem?: {
+    title: string;
+    scale: string;
+    date: string;
+    score: number;
+    version?: string;
+    number: string;
+  };
   baseline_observation: string;
   outcome?: string;
   evaluation?: {

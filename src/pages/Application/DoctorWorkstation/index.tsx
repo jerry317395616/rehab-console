@@ -40,6 +40,7 @@ import {
 import dayjs from 'dayjs';
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { MyEvaluations } from '../AssessmentWorkstation/Assignments';
+import { TeamInbox } from '../AssessmentWorkstation/Coordination';
 import { errorMessage } from '../ChargeCatalog/feedback';
 import { inbox } from '../Followup/service';
 import PatientOutcome from '../PatientOutcome';
@@ -74,6 +75,7 @@ import PatientPicker from './PatientPicker';
 import PhysicianChart from './PhysicianChart';
 import type { Seed, Stage } from './pathway';
 import Reception from './Reception';
+import { ReviewInbox } from './ReportHistory';
 import * as reception from './receptionApi';
 import * as S from './service';
 import { stopLabel, stopNotice } from './stopStatus';
@@ -859,6 +861,9 @@ export default function DoctorWorkstation({
     <section className={layout.workspace} aria-label="医生工作站">
       <div className={layout.heading}>
         <h1>医生工作站</h1>
+        {options.can_review && (
+          <ReviewInbox disabled={locked || contextLoading} />
+        )}
         {options.followup && (
           <Button
             type="text"
@@ -1150,6 +1155,12 @@ export default function DoctorWorkstation({
                     disabled={locked}
                     onClick={() => refreshContext().catch(fail)}
                   />
+                  {orderKind === 'Assessment' && (
+                    <TeamInbox
+                      disabled={locked}
+                      refresh={() => refreshContext().catch(fail)}
+                    />
+                  )}
                   {orderKind === 'Assessment' && context.can_open && (
                     <MyEvaluations
                       key={context.context.key}

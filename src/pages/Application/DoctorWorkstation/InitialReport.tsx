@@ -22,12 +22,15 @@ import {
   Tag,
 } from 'antd';
 import { useEffect, useRef, useState } from 'react';
+import { Invite, Opinions } from '../AssessmentWorkstation/Coordination';
 import { errorMessage } from '../ChargeCatalog/feedback';
 import { post } from '../ChargeCatalog/service';
 import ui from '../Evaluation.module.css';
 import { PatientIdentity } from '../PatientIntake/PatientIdentity';
+import { clinicalText } from './ClinicalOverview';
 import * as A from './initial';
 import type { Activity } from './pathway';
+import { Changes, detail, Propose } from './ReportHistory';
 import type { Context } from './service';
 
 const fields = {
@@ -98,21 +101,35 @@ function PrintPreview({ data, close }: { data: Prepared; close: () => void }) {
         </p>
         <hr />
         {data.rows.map((r) => (
-          <p key={r.name} style={{ breakInside: 'avoid' }}>
+          <div key={r.name} style={{ breakInside: 'avoid' }}>
             <b>
               {r.title}　{r.total_score ?? '—'} 分
             </b>
             　{r.assessed_at?.slice(0, 16)}　{r.submitted_by}　{r.name}
             <br />
-            {r.conclusion}
-          </p>
+            {r.purpose && (
+              <>
+                评估要求　{r.purpose}
+                <br />
+              </>
+            )}
+            {r.conclusion}　{r.recommendations}
+            <br />
+            {r.scale_version && '量表指纹 ' + r.scale_version.slice(0, 10)}　
+            {r.rule_result?.grades?.total?.label}
+            <br />
+            {r.rule_result?.dimensions
+              ?.map((d) => d.label + ' ' + d.score)
+              .join('　')}
+            <Opinions team={r.team} />
+          </div>
         ))}
         <h3>功能障碍清单</h3>
         {data.report?.problems.map((p) => (
           <p key={p.source + p.title}>
             {p.selected ? '☑' : '□'} {p.title}　{p.source}
             <br />
-            {p.observation}
+            {p.observation}　{detail(p)}
           </p>
         ))}
         {Object.entries(fields).map(([k, v]) => (
@@ -142,6 +159,8 @@ export default function InitialReport({
   const { patient, key } = context.context;
   const visit = context.visit.row;
   const [data, set] = useState<A.ReportState>();
+  const [amending, amend] = useState(false);
+  const [proposing, propose] = useState(false);
   const [preview, show] = useState<Prepared>();
   const [problemIds, identify] = useState<string[]>([]);
   const [content, edit] = useState<A.Content>(blank);
@@ -153,6 +172,8 @@ export default function InitialReport({
   useEffect(() => {
     let live = true;
     set(undefined);
+    amend(false);
+    propose(false);
     fail('');
     A.report({ patient, key })
       .then((value) => {
@@ -175,6 +196,7 @@ export default function InitialReport({
   const selected = content.problems.filter((p) => p.selected);
   const ready =
     !!data?.rows.length &&
+    !data.checks?.length &&
     done.length === data.rows.length &&
     !!content.conclusion.trim() &&
     selected.length > 0 &&
@@ -264,7 +286,18 @@ export default function InitialReport({
       onActivity('idle');
     }
   };
-  const readonly = !!data?.confirmed || !context.can_open || busy;
+  const readonly =
+    (!!data?.confirmed && !amending) || !context.can_open || busy;
+  const cancelAmend = () => {
+    if (data?.report) {
+      edit(data.report);
+      identify(data.report.problems.map(() => crypto.randomUUID()));
+    }
+    mark(false);
+    fail('');
+    amend(false);
+    onActivity('idle');
+  };
   const refresh = (
     <Button
       disabled={busy}
@@ -322,6 +355,19 @@ export default function InitialReport({
         )}
         {data && (
           <>
+            {proposing && (
+              <Propose
+                state={data}
+                content={content}
+                close={() => propose(false)}
+                done={() => {
+                  propose(false);
+                  cancelAmend();
+                  message.success('更正申请已提交，可在版本记录查看处理情况');
+                  reload((n) => n + 1);
+                }}
+              />
+            )}
             <div className={ui.head}>
               <div className={ui.row}>
                 <div>
@@ -338,15 +384,30 @@ export default function InitialReport({
                     </small>
                   </div>
                 </div>
-                {data.confirmed && (
-                  <Button
-                    icon={<PrinterOutlined />}
-                    onClick={prepare}
-                    loading={busy}
-                  >
-                    打印预览 / 导出 PDF
-                  </Button>
-                )}
+                <Space wrap>
+                  <Changes
+                    state={data}
+                    refresh={() => reload((n) => n + 1)}
+                    disabled={busy || dirty}
+                  />
+                  {data.confirmed && !amending && context.can_open && (
+                    <Button
+                      disabled={busy || !!data.checks?.length}
+                      onClick={() => amend(true)}
+                    >
+                      申请更正
+                    </Button>
+                  )}
+                  {data.confirmed && !amending && (
+                    <Button
+                      icon={<PrinterOutlined />}
+                      onClick={prepare}
+                      loading={busy}
+                    >
+                      打印预览 / 导出 PDF
+                    </Button>
+                  )}
+                </Space>
               </div>
             </div>
             {data.stale && (
@@ -358,6 +419,22 @@ export default function InitialReport({
             )}
             <div className={ui.two}>
               <section className={ui.pane}>
+                {amending && (
+                  <Alert
+                    type="info"
+                    showIcon
+                    title="更正编辑中 · 原评定继续生效"
+                    description="仅更正综合意见与功能问题。原始量表评分保持锁定，提交后须由其他获授权的医师审核。"
+                  />
+                )}
+                {!!data.checks?.length && (
+                  <Alert
+                    showIcon
+                    type="warning"
+                    title="确认前需处理"
+                    description={data.checks.map((t) => <div key={t}>{t}</div>)}
+                  />
+                )}
                 <ProCard
                   title="量表评定结果"
                   extra={
@@ -397,6 +474,23 @@ export default function InitialReport({
                         )}
                       </div>
                       <small>{r.name}</small>
+                      {r.purpose && (
+                        <div className={ui.note}>评估要求　{r.purpose}</div>
+                      )}
+                      {r.status === 'Completed' && r.rule_result && (
+                        <div>
+                          {r.rule_result.grades?.total?.label}　
+                          {r.rule_result.dimensions
+                            ?.map((d) => d.label + ' ' + d.score)
+                            .join('　')}
+                        </div>
+                      )}
+                      <Invite
+                        data={data}
+                        row={r}
+                        disabled={dirty || readonly}
+                        refresh={() => reload((n) => n + 1)}
+                      />
                       {r.status === 'Completed' && (
                         <details>
                           <summary
@@ -493,6 +587,49 @@ export default function InitialReport({
                           value: r.name,
                         }))}
                       />
+                      <div className={ui.problemFields}>
+                        {(
+                          [
+                            [
+                              'domain',
+                              '功能分类',
+                              [
+                                '运动功能',
+                                '平衡功能',
+                                '日常生活',
+                                '认知沟通',
+                                '言语吞咽',
+                                '活动与参与',
+                                '环境因素',
+                                '其他',
+                              ],
+                            ],
+                            [
+                              'severity',
+                              '障碍程度',
+                              ['轻度', '中度', '重度', '完全受限', '待评定'],
+                            ],
+                            ['priority', '优先级', ['高', '中', '低']],
+                          ] as const
+                        ).map(([field, label, options]) => (
+                          <label key={field} htmlFor={field + problemIds[i]}>
+                            <small>{label}</small>
+                            <Select
+                              id={field + problemIds[i]}
+                              aria-label={label + ' ' + (i + 1)}
+                              placeholder="请选择"
+                              disabled={readonly}
+                              value={p[field]}
+                              allowClear
+                              onChange={(v) => problem(i, { [field]: v })}
+                              options={options.map((v) => ({
+                                label: v,
+                                value: v,
+                              }))}
+                            />
+                          </label>
+                        ))}
+                      </div>
                       <Input.TextArea
                         readOnly={readonly}
                         placeholder="记录该问题的具体基线表现"
@@ -504,11 +641,57 @@ export default function InitialReport({
                           problem(i, { observation: e.target.value })
                         }
                       />
+                      <div className={ui.compare}>
+                        {(
+                          [
+                            ['demand', '患者及家属诉求'],
+                            ['followup', '后续改善与跟踪安排'],
+                          ] as const
+                        ).map(([field, label]) => (
+                          <label key={field} htmlFor={field + problemIds[i]}>
+                            <small>{label}</small>
+                            <Input.TextArea
+                              readOnly={readonly}
+                              maxLength={500}
+                              id={field + problemIds[i]}
+                              aria-label={label + ' ' + (i + 1)}
+                              placeholder="选填"
+                              value={p[field]}
+                              autoSize={{ minRows: 1, maxRows: 5 }}
+                              onChange={(e) =>
+                                problem(i, { [field]: e.target.value })
+                              }
+                            />
+                          </label>
+                        ))}
+                      </div>
                     </div>
                   ))}
                 </ProCard>
               </section>
               <aside className={ui.pane}>
+                <ProCard title="本次就诊参考" headerBordered>
+                  <div>
+                    诊断　
+                    {clinicalText(context.visit.values?.diagnosis) ||
+                      '暂无可见诊断'}
+                  </div>
+                  <div>
+                    就诊原因　
+                    {clinicalText(context.visit.values?.rehab_visit_reason) ||
+                      clinicalText(context.visit.values?.symptoms) ||
+                      '—'}
+                  </div>
+                  <div>
+                    过敏信息　
+                    {context.allergy?.state === 'recorded'
+                      ? context.allergy.text || '请核对原记录'
+                      : '暂无可见记录，请另行核对'}
+                  </div>
+                  <small>
+                    供本次评定核对，需写入报告的内容请在下方确认填写。
+                  </small>
+                </ProCard>
                 <ProCard title="综合评定意见" headerBordered>
                   <Form layout="vertical">
                     {(Object.keys(fields) as (keyof typeof fields)[]).map(
@@ -546,11 +729,34 @@ export default function InitialReport({
                   ? '确认前请完成全部初评、综合结论并勾选至少一项已填写基线的功能问题。'
                   : ''}
               </span>
-              {data.confirmed ? (
+              {amending ? (
+                <Space>
+                  <Popconfirm
+                    title="放弃本次更正内容？"
+                    disabled={!dirty}
+                    onConfirm={cancelAmend}
+                  >
+                    <Button
+                      onClick={() => {
+                        if (!dirty) cancelAmend();
+                      }}
+                    >
+                      取消更正
+                    </Button>
+                  </Popconfirm>
+                  <Button
+                    type="primary"
+                    disabled={!ready || !dirty || readonly}
+                    onClick={() => propose(true)}
+                  >
+                    提交更正申请
+                  </Button>
+                </Space>
+              ) : data.confirmed ? (
                 <Button
                   type="primary"
                   onClick={goals}
-                  disabled={!context.can_open || busy}
+                  disabled={!context.can_open || busy || !!data.checks?.length}
                 >
                   制定康复目标
                 </Button>

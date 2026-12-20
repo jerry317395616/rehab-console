@@ -37,6 +37,11 @@ export type Catalog = Personal & {
   scales: Scale[];
 };
 export type Problem = {
+  domain?: string;
+  severity?: string;
+  priority?: string;
+  demand?: string;
+  followup?: string;
   title: string;
   source: string;
   observation: string;
@@ -50,6 +55,12 @@ export type Content = {
   precautions: string;
 };
 export type Result = {
+  due_date?: string;
+  scale_version?: string;
+  purpose?: string;
+  rule_result?: import('../AssessmentWorkstation/service').RuleResult;
+  team?: import('../AssessmentWorkstation/Coordination').Team;
+  worker?: string;
   name: string;
   title: string;
   status: string;
@@ -60,6 +71,7 @@ export type Result = {
   recommendations?: string;
 };
 export type ReportState = Bound & {
+  checks?: string[];
   rows: Result[];
   report?: Content;
   confirmed: boolean;
