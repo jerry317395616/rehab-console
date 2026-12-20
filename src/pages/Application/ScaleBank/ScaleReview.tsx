@@ -201,6 +201,13 @@ export default function ScaleReview({
           items={[
             { key: 'title', label: '量表', children: profile.title },
             {
+              key: 'self',
+              label: '患者本人自评',
+              children: detail.content.self_report
+                ? '允许 · 请核对适用范围及患者可见文字'
+                : '未启用',
+            },
+            {
               key: 'version',
               label: '修订版本',
               children: `V${profile.version}`,

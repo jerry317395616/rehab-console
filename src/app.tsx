@@ -20,6 +20,11 @@ import { errorConfig } from './requestErrorConfig';
 
 dayjs.extend(relativeTime);
 
+const isPortal = (path: string) =>
+  ['/reception', '/self-assessment'].includes(
+    localRoute(path).replace(/\/$/, ''),
+  );
+
 export type AuthFailure = { status: '403' | '500'; message: string };
 
 export async function getInitialState(): Promise<{
@@ -31,7 +36,7 @@ export async function getInitialState(): Promise<{
   const settings = defaultSettings as Partial<LayoutSettings>;
   const fetchUserInfo = getSession;
   const { pathname, search, hash } = history.location;
-  if (localRoute(pathname) === '/reception') return { settings, fetchUserInfo };
+  if (isPortal(pathname)) return { settings, fetchUserInfo };
   try {
     const currentUser = await fetchUserInfo();
     if (localRoute(pathname) === LOGIN_ROUTE) {
@@ -81,7 +86,7 @@ export const layout: RunTimeLayoutConfig = ({ initialState }) => ({
     if (
       !initialState?.currentUser &&
       !initialState?.authFailure &&
-      localRoute(pathname) !== '/reception' &&
+      !isPortal(pathname) &&
       localRoute(pathname) !== LOGIN_ROUTE
     ) {
       history.replace(loginRoute(pathname + search + hash));

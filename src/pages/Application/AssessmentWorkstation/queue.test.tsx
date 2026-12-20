@@ -18,6 +18,7 @@ function task(i: number): Task {
     assigned_to: 'therapist-with-a-long-name@example.invalid',
     stage: 'Initial',
     status: 'Assigned',
+    self_status: i === 3 ? 'submitted' : undefined,
     due_date: '2026-12-12',
   };
 }
@@ -53,6 +54,9 @@ it.each([1366, 820, 390, 320])(
     await mount(width);
     const first = page.getByText('示例患者0', { exact: true });
     await expect.element(first).toBeVisible();
+    await expect
+      .element(page.getByText('自评待核对', { exact: true }).first())
+      .toBeVisible();
     expect(query).toHaveBeenCalledWith(
       expect.objectContaining({
         scope: 'mine',

@@ -28,6 +28,7 @@ export type Item = {
 };
 
 export type Values = {
+  self_report?: boolean;
   title: string;
   description: string;
   source_reference: string;
@@ -143,7 +144,7 @@ export type Header = {
 };
 type Content = Pick<
   Values,
-  'title' | 'source_reference' | 'items' | 'rules'
+  'title' | 'source_reference' | 'items' | 'rules' | 'self_report'
 > & {
   base_snapshot?: { description: string };
   description?: string;

@@ -1,4 +1,10 @@
-import { AuditOutlined, FormOutlined, ReadOutlined } from '@ant-design/icons';
+import {
+  AuditOutlined,
+  DesktopOutlined,
+  FormOutlined,
+  ReadOutlined,
+  TabletOutlined,
+} from '@ant-design/icons';
 import { ProCard } from '@ant-design/pro-components';
 import {
   Alert,
@@ -25,7 +31,9 @@ import {
   ClinicalTitle,
 } from '../PatientIntake/ClinicalSection';
 import { PatientIdentity } from '../PatientIntake/PatientIdentity';
+import { activeSelf, SelfReview } from './SelfReview';
 import * as S from './service';
+import touch from './touch.module.css';
 
 function matchesTask(result: S.TaskResult, name: string, patient: string) {
   return (
@@ -51,6 +59,11 @@ export default function TaskDrawer({
   saved: () => void;
 }) {
   const [target, setTarget] = useState(name);
+  const [tablet, mode] = useState(
+    () =>
+      window.matchMedia?.('(pointer: coarse) and (max-width: 1400px)')
+        .matches || false,
+  );
   const [data, setData] = useState<S.Workspace>();
   const [dirty, setDirty] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -136,12 +149,27 @@ export default function TaskDrawer({
       onClose={() => leave(close)}
       keyboard={!busy}
       extra={
-        <Button
-          disabled={busy}
-          onClick={() => leave(() => reload((v) => v + 1))}
-        >
-          重新载入
-        </Button>
+        <Space wrap>
+          <Button
+            icon={
+              tablet ? (
+                <DesktopOutlined aria-hidden />
+              ) : (
+                <TabletOutlined aria-hidden />
+              )
+            }
+            aria-pressed={tablet}
+            onClick={() => mode(!tablet)}
+          >
+            {tablet ? '标准模式' : '平板模式'}
+          </Button>
+          <Button
+            disabled={busy}
+            onClick={() => leave(() => reload((v) => v + 1))}
+          >
+            重新载入
+          </Button>
+        </Space>
       }
     >
       {holder}
@@ -151,6 +179,7 @@ export default function TaskDrawer({
       {data && (
         <AssessmentForm
           key={data.task.name}
+          tablet={tablet}
           sync={() => {
             reload((v) => v + 1);
             saved();
@@ -185,6 +214,7 @@ export default function TaskDrawer({
 }
 
 type FormProps = {
+  tablet: boolean;
   data: S.Workspace;
   busy: boolean;
   setBusy: (v: boolean) => void;
@@ -197,6 +227,7 @@ type FormProps = {
 };
 
 function AssessmentForm({
+  tablet,
   data,
   busy,
   setBusy,
@@ -222,7 +253,11 @@ function AssessmentForm({
     result: S.RuleResult;
   }>();
   const pending = useRef(false);
-  const editable = capabilities.can_edit && !data.coordination?.transfer;
+  const [review, stage] = useState(false);
+  const reviewing = tablet && review;
+  const waiting = activeSelf(data.self_report);
+  const editable =
+    capabilities.can_edit && !data.coordination?.transfer && !waiting;
   const advanced = !!task.rule_context;
   const answers = useMemo(
     () => S.answerRows(task.responses, scores),
@@ -319,8 +354,11 @@ function AssessmentForm({
       (!capabilities.can_submit || !ready || !assessed || !conclusion.trim())
     ) {
       setError('请完成量表要求的作答，并填写实际评估时间和评估结论。');
-      if (missing != null) focusField(String(missing));
-      else if (!assessed) focusField('time');
+      if (missing != null) {
+        stage(false);
+        setCursor(missing);
+        focusField(String(missing));
+      } else if (!assessed) focusField('time');
       else if (!conclusion.trim()) focusField('conclusion');
       return;
     }
@@ -397,10 +435,34 @@ function AssessmentForm({
   const pos = task.responses.findIndex((q) => q.idx === cursor);
   const jump = (idx: number) => {
     setCursor(idx);
-    focusField(String(idx));
+    stage(false);
+    if (!tablet) focusField(String(idx));
   };
+  const navigationRule = rule ?? preview?.result ?? task.rule_result;
+  const visibleQuestions = task.responses.filter(
+    (q) =>
+      navigationRule?.trace.find((t) => t.idx === q.idx)?.state !== 'Skipped',
+  );
+  const activeQuestion =
+    visibleQuestions.find((q) => q.idx === cursor) || visibleQuestions[0];
+  const sequence = tablet ? visibleQuestions : task.responses;
+  const step = tablet ? visibleQuestions.indexOf(activeQuestion) : pos;
+  const selecting = tablet && !review;
+  const stepsRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (!selecting || !activeQuestion) return;
+    const steps = stepsRef.current;
+    steps
+      ?.querySelector('[aria-current="true"]')
+      ?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    steps?.parentElement?.querySelector('form')?.scrollTo(0, 0);
+  }, [selecting, activeQuestion]);
+  const showSelf =
+    !!data.self_report &&
+    ((capabilities.can_edit && task.status === 'Assigned') ||
+      data.self_report.status === 'adopt');
   return (
-    <div className={ui.screen}>
+    <div className={ui.screen + ' ' + (tablet ? touch.screen : '')}>
       <PatientIdentity
         name={identity.patient_name}
         patient={identity.name}
@@ -410,7 +472,14 @@ function AssessmentForm({
           </Tag>
         }
       >
-        {editable && (
+        {showSelf && (
+          <SelfReview
+            data={data}
+            disabled={busy || dirty || !!data.coordination?.transfer}
+            sync={sync}
+          />
+        )}
+        {capabilities.can_edit && (
           <TaskActions
             name={task.name}
             title={identity.name + ' · ' + task.assessment_template}
@@ -429,6 +498,17 @@ function AssessmentForm({
         <small>评估任务 {task.name}</small>
         {task.due_date && <small>要求完成 {task.due_date}</small>}
       </PatientIdentity>
+      {waiting && (
+        <Alert
+          type="info"
+          showIcon
+          title={
+            data.self_report?.status === 'submitted'
+              ? '患者已提交，请打开「自评待核对」办理。'
+              : '已发起患者自评，专业评分暂时只读。可刷新状态或撤回邀请。'
+          }
+        />
+      )}
       {error && <Alert showIcon type="error" title={error} />}
       {data.coordination?.transfer ? (
         <Alert
@@ -454,7 +534,51 @@ function AssessmentForm({
       ) : null}
       {ruleError && <Alert showIcon type="error" title={ruleError} />}
 
-      <div className={ui.grid}>
+      {tablet && (
+        <div className={touch.bar}>
+          <Button
+            size="large"
+            type={selecting ? 'primary' : 'default'}
+            onClick={() => stage(false)}
+          >
+            逐题填写
+          </Button>
+          <Button
+            size="large"
+            type={reviewing ? 'primary' : 'default'}
+            onClick={() => stage(true)}
+          >
+            核对与提交
+          </Button>
+          <span>
+            已答 {answeredCount} / {activeCount} 题 ·{' '}
+            {displayScore === '—' ? '待评分' : displayScore + ' 分'}
+          </span>
+          {tasks.length > 1 && (
+            <Select
+              size="large"
+              aria-label="切换量表"
+              style={{ maxWidth: 240 }}
+              value={task.name}
+              options={tasks.map((t) => ({
+                value: t.name,
+                label: t.assessment_template,
+              }))}
+              disabled={busy}
+              onChange={switchTo}
+            />
+          )}
+          {missing != null && editable && (
+            <Button size="large" onClick={() => jump(missing)}>
+              定位未答
+            </Button>
+          )}
+        </div>
+      )}
+      <div
+        className={ui.grid + ' ' + (tablet ? touch.board : '')}
+        data-review={reviewing}
+      >
         <aside className={ui.pane}>
           <ProCard
             title={'本次' + (S.stages[task.stage] || task.stage)}
@@ -513,6 +637,27 @@ function AssessmentForm({
           </ProCard>
         </aside>
         <section className={ui.main}>
+          {selecting && (
+            <nav
+              ref={stepsRef}
+              className={touch.steps}
+              aria-label="平板题目导航"
+            >
+              {sequence.map((q) => (
+                <button
+                  key={q.idx}
+                  type="button"
+                  aria-label={'跳转到第' + q.idx + '题'}
+                  aria-current={q.idx === activeQuestion?.idx}
+                  data-done={scores[q.idx] != null}
+                  onClick={() => jump(q.idx)}
+                >
+                  {q.idx}
+                  {scores[q.idx] != null ? ' ✓' : ''}
+                </button>
+              ))}
+            </nav>
+          )}
           <div className={ui.head}>
             <div className={ui.row}>
               <h2>
@@ -539,9 +684,28 @@ function AssessmentForm({
                     量表说明
                   </Button>
                 )}
-                <span>
-                  已作答 {answeredCount} / {activeCount}
-                </span>
+                {selecting ? (
+                  editable &&
+                  activeQuestion && (
+                    <Button
+                      type="text"
+                      disabled={locked || scores[activeQuestion.idx] == null}
+                      onClick={() => {
+                        setScores((previous) => ({
+                          ...previous,
+                          [activeQuestion.idx]: null,
+                        }));
+                        mark();
+                      }}
+                    >
+                      清除本题作答
+                    </Button>
+                  )
+                ) : (
+                  <span>
+                    已作答 {answeredCount} / {activeCount}
+                  </span>
+                )}
               </Space>
             </div>
             <Progress
@@ -551,13 +715,25 @@ function AssessmentForm({
               strokeColor="#107c72"
             />
           </div>
-          <Form layout="vertical" disabled={locked} className={ui.questions}>
+          {selecting && task.remarks && (
+            <details className={touch.remarks}>
+              <summary>医嘱说明</summary>
+              {task.remarks}
+            </details>
+          )}
+          <Form
+            layout="vertical"
+            disabled={locked}
+            className={ui.questions + ' ' + (tablet ? touch.questions : '')}
+          >
             {task.responses.map((question) => {
+              if (tablet && question.idx !== activeQuestion?.idx) return null;
               const trace = rule?.trace.find((row) => row.idx === question.idx);
               const skipped = trace?.state === 'Skipped';
               const options = S.scoreOptions(question);
               const label = `${question.idx}. ${question.parameter}`;
               const update = (value: number | null | undefined) => {
+                if (locked) return;
                 setScores((previous) => ({
                   ...previous,
                   [question.idx]: value ?? null,
@@ -567,7 +743,8 @@ function AssessmentForm({
 
               const tiles = options.length
                 ? options
-                : question.maximum_score - question.minimum_score <= 5 &&
+                : question.maximum_score - question.minimum_score <=
+                      (tablet ? 10 : 5) &&
                     question.maximum_score >= question.minimum_score
                   ? Array.from(
                       {
@@ -600,19 +777,23 @@ function AssessmentForm({
                       </Typography.Text>
                     ) : (
                       <>
-                        {tiles.length > 0 && tiles.length <= 6 && (
+                        {tiles.length > 0 && (tablet || tiles.length <= 6) && (
                           <div className={ui.tiles}>
                             {tiles.map((o, i) => (
                               <button
                                 type="button"
-                                id={options.length && i === 0 ? id : undefined}
+                                id={
+                                  (tablet || options.length) && i === 0
+                                    ? id
+                                    : undefined
+                                }
                                 key={o.value}
                                 disabled={locked}
                                 aria-label={o.label}
                                 aria-pressed={scores[question.idx] === o.value}
                                 onClick={() =>
                                   update(
-                                    scores[question.idx] === o.value
+                                    !tablet && scores[question.idx] === o.value
                                       ? null
                                       : o.value,
                                   )
@@ -623,7 +804,7 @@ function AssessmentForm({
                             ))}
                           </div>
                         )}
-                        {options.length > 6 ? (
+                        {options.length > 6 && !tablet ? (
                           <Select
                             id={id}
                             aria-label={label}
@@ -634,8 +815,10 @@ function AssessmentForm({
                             onChange={update}
                           />
                         ) : (
-                          !options.length && (
+                          !options.length &&
+                          (!tablet || !tiles.length) && (
                             <InputNumber
+                              size={tablet ? 'large' : undefined}
                               id={`${fieldPrefix}-${question.idx}`}
                               aria-label={label}
                               placeholder={`${question.minimum_score}～${question.maximum_score} 分`}
@@ -657,23 +840,52 @@ function AssessmentForm({
           </Form>
           <div className={ui.foot}>
             <Button
-              disabled={pos <= 0}
-              onClick={() => jump(task.responses[pos - 1].idx)}
+              disabled={step <= 0 || !!(advanced && !rule && editable)}
+              onClick={() => jump(sequence[step - 1].idx)}
             >
               上一题
             </Button>
             <span>
-              第 {pos + 1} / {task.responses.length} 题
+              {tablet ? '进度 ' : '第 '}
+              {step + 1} / {sequence.length} 题
             </span>
             <Button
-              disabled={pos + 1 >= task.responses.length}
-              onClick={() => jump(task.responses[pos + 1].idx)}
+              type={tablet ? 'primary' : 'default'}
+              disabled={
+                (!tablet && step + 1 >= sequence.length) ||
+                !!(advanced && !rule && editable)
+              }
+              onClick={() =>
+                step + 1 >= sequence.length
+                  ? stage(true)
+                  : jump(sequence[step + 1].idx)
+              }
             >
-              下一题
+              {tablet && step + 1 >= sequence.length ? '核对结果' : '下一题'}
             </Button>
           </div>
         </section>
         <aside className={ui.pane}>
+          {reviewing && (
+            <ProCard title="核对本次作答" headerBordered>
+              <div className={touch.checks}>
+                {sequence.map((q) => (
+                  <button type="button" key={q.idx} onClick={() => jump(q.idx)}>
+                    <span>
+                      {q.idx}. {q.parameter}
+                    </span>
+                    <b>
+                      {S.scoreOptions(q).find((o) => o.value === scores[q.idx])
+                        ?.label ??
+                        (scores[q.idx] != null
+                          ? scores[q.idx] + ' 分'
+                          : '未作答')}
+                    </b>
+                  </button>
+                ))}
+              </div>
+            </ProCard>
+          )}
           <ProCard title={editable ? '实时评分' : '量表结果'} headerBordered>
             <div className={ui.total}>
               <Progress
@@ -784,7 +996,7 @@ function AssessmentForm({
             >
               保存草稿
             </Button>
-            {capabilities.can_submit && nextTask && (
+            {!selecting && capabilities.can_submit && nextTask && (
               <Popconfirm
                 title="提交本项并打开下一张量表？"
                 description={
@@ -807,7 +1019,7 @@ function AssessmentForm({
                 </Button>
               </Popconfirm>
             )}
-            {capabilities.can_submit && (
+            {!selecting && capabilities.can_submit && (
               <Popconfirm
                 title="提交并归档本次评估？"
                 description={

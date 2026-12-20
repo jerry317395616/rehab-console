@@ -19,6 +19,7 @@ export type Task = {
   group_total?: number;
   group_completed?: number;
   group_size?: number;
+  self_status?: 'invite' | 'draft' | 'return' | 'submitted';
   titles?: string[];
   assessment_template: string;
   template_name_snapshot?: string;
@@ -68,6 +69,7 @@ export type TaskResult = {
   capabilities: { can_edit: boolean; can_submit: boolean };
 };
 export type Workspace = TaskResult & {
+  self_report?: import('./SelfReview').SelfState;
   coordination?: { issue: string; transfer: boolean; consult: boolean };
   related_tasks?: (Pick<Task, 'name' | 'assessment_template' | 'status'> & {
     can_edit?: boolean;

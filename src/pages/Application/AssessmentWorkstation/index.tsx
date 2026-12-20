@@ -24,6 +24,7 @@ import { TeamInbox } from '../AssessmentWorkstation/Coordination';
 import { errorMessage } from '../ChargeCatalog/feedback';
 import panel from '../QueueWorkspace.module.css';
 import styles from './queue.module.css';
+import { selfLabels } from './SelfReview';
 import * as S from './service';
 import TaskDrawer from './TaskDrawer';
 
@@ -47,6 +48,16 @@ const initial: S.QueueFilters = {
   view: 'pending',
   page: 1,
 };
+
+function selfIndicator(row: S.Task) {
+  if (!row.self_status || !Object.hasOwn(selfLabels, row.self_status))
+    return null;
+  return (
+    <Tag color={row.self_status === 'submitted' ? 'orange' : 'cyan'}>
+      {selfLabels[row.self_status]}
+    </Tag>
+  );
+}
 
 function status(row: S.Task) {
   return (
@@ -145,13 +156,17 @@ export default function AssessmentWorkstation() {
         </Button>
       ) : (
         <Button type="link" size="small" onClick={() => open(row)}>
-          {!row.group_size
-            ? '打开评估'
-            : row.status === 'In Progress'
-              ? '继续评估'
-              : row.status === 'Assigned'
-                ? '开始评估'
-                : '查看结果'}
+          {row.self_status === 'submitted'
+            ? '核对自评'
+            : row.self_status
+              ? '查看自评'
+              : !row.group_size
+                ? '打开评估'
+                : row.status === 'In Progress'
+                  ? '继续评估'
+                  : row.status === 'Assigned'
+                    ? '开始评估'
+                    : '查看结果'}
         </Button>
       )}
       {row.status !== 'Cancelled' && (
@@ -217,6 +232,7 @@ export default function AssessmentWorkstation() {
                   .join(' · ')}
               </small>
               <span>
+                {selfIndicator(row)}
                 {title(row)} ·{' '}
                 {group(row) ? row.group_size + ' 项' : stage(row)}
               </span>
@@ -262,7 +278,10 @@ export default function AssessmentWorkstation() {
           width: '28%',
           render: (_, row) => (
             <div className={styles.stack}>
-              <span>{title(row)}</span>
+              <span>
+                {selfIndicator(row)}
+                {title(row)}
+              </span>
               {group(row) ? (
                 <small>{row.group_size} 项匹配</small>
               ) : (

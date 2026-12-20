@@ -3,6 +3,7 @@ import {
   Alert,
   App,
   Button,
+  Checkbox,
   Drawer,
   Flex,
   Form,
@@ -69,6 +70,17 @@ function firstIssue(
       message: `第 ${index + 1} 题：${message}`,
     });
     if (!item.parameter.trim()) return issue('name', '请输入题目。');
+    if (
+      values.self_report &&
+      (item.kind !== 'Choices' ||
+        item.options.length < 2 ||
+        new Set(item.options.map((o) => o.label.trim())).size !==
+          item.options.length)
+    )
+      return issue(
+        'name',
+        '患者自评需要至少两个说明不同的选项，不支持区间评分。',
+      );
     if (item.kind === 'Range') {
       if (item.minimum == null) return issue('min', '请填写最低分。');
       if (item.maximum == null || item.maximum < item.minimum)
@@ -559,6 +571,16 @@ export default function ScaleEditor({
                     </Form.Item>
                   </DataSection>
                   <DataSection title="编制与审核" icon={<AuditOutlined />}>
+                    <Form.Item extra="仅在院方确认患者可独立作答后启用。每题至少两个不同的选项，患者可见题目和选项文字，请勿在其中写入内部说明或分值。">
+                      <Checkbox
+                        checked={values.self_report === true}
+                        onChange={(e) =>
+                          change({ self_report: e.target.checked })
+                        }
+                      >
+                        允许患者本人自评
+                      </Checkbox>
+                    </Form.Item>
                     <Typography.Paragraph type="secondary">
                       评分依据与审核人可在草稿阶段补充，提交审核时须填写。
                     </Typography.Paragraph>
