@@ -685,3 +685,105 @@ it('does not truncate a template at the course boundary', async () => {
   await expect.element(button('套用到方案')).toBeDisabled();
   await expect.element(page.getByText(/安排超出当前疗程/)).toBeVisible();
 });
+
+const ledger = {
+  ...bound,
+  name: plan.name,
+  episode: 'ep',
+  modified: 'm1',
+  now: snapshot.now,
+  rows: [
+    {
+      line: 1,
+      project: 'test',
+      order: 'RHB-1',
+      status: 'Authorized',
+      stage: 'Scheduled',
+      state: 'tracked',
+      sessions: 6,
+      ends_on: '2026-12-31',
+      progress: {
+        booked: 2,
+        reserved: 2,
+        completed: 3,
+        planned: 6,
+        remaining: 1,
+      },
+    },
+  ],
+};
+it('separates booked and outstanding sessions and opens only the selected order', async () => {
+  change.mockResolvedValueOnce(ledger);
+  trace.mockReturnValueOnce({
+    ...bound,
+    name: 'RHB-1',
+    assignments: [],
+    sessions: [],
+    tasks: [],
+  });
+  await start();
+  await step('治疗方案').click();
+  await button('查看执行进度').click();
+  await expect.element(page.getByText('50%', { exact: true })).toBeVisible();
+  await expect.element(page.getByText(/^已预约未完成\s*2$/)).toBeVisible();
+  await expect.element(page.getByText(/^剩余未执行\s*3$/)).toBeVisible();
+  await button('明细').click();
+  await expect.element(page.getByText('预约与治疗任务')).toBeVisible();
+});
+it('prevents hidden sessions from becoming false zeros or percentages', async () => {
+  change.mockResolvedValueOnce({
+    ...ledger,
+    rows: [{ ...ledger.rows[0], progress: undefined, state: 'incomplete' }],
+  });
+  await start();
+  await step('治疗方案').click();
+  await button('查看执行进度').click();
+  await expect.element(page.getByText('部分次数待核对')).toBeVisible();
+  expect(page.getByText('0%', { exact: true }).query()).toBeNull();
+});
+it('discards plan tracking data for another patient', async () => {
+  change.mockResolvedValueOnce({ ...ledger, patient: 'wrong' });
+  await start();
+  await step('治疗方案').click();
+  await button('查看执行进度').click();
+  await expect.element(page.getByText(/请刷新治疗方案/)).toBeVisible();
+  expect(page.getByText('RHB-1', { exact: true }).query()).toBeNull();
+});
+
+it('keeps confirmed appointment counts visible when execution is unavailable', async () => {
+  change.mockResolvedValueOnce({
+    ...ledger,
+    rows: [
+      {
+        ...ledger.rows[0],
+        progress: undefined,
+        booked: 2,
+        state: 'incomplete',
+      },
+    ],
+  });
+  await start();
+  await step('治疗方案').click();
+  await button('查看执行进度').click();
+  await expect
+    .element(page.getByText(/预约可见，治疗记录待核对/))
+    .toBeVisible();
+  await expect.element(page.getByText(/^已预约未完成\s*2$/)).toBeVisible();
+  await expect.element(page.getByText(/^剩余未执行\s*—$/)).toBeVisible();
+});
+it('does not double count an order reused on two project lines', async () => {
+  change.mockResolvedValueOnce({
+    ...ledger,
+    rows: [1, 2].map((n) => ({
+      ...ledger.rows[0],
+      line: n,
+      progress: undefined,
+      state: 'shared',
+    })),
+  });
+  await start();
+  await step('治疗方案').click();
+  await button('查看执行进度').click();
+  await expect.element(page.getByText(/^可见已下达医嘱\s*1 条$/)).toBeVisible();
+  await expect.element(page.getByText(/^已执行\s*—$/)).toBeVisible();
+});

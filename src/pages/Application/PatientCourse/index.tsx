@@ -29,6 +29,7 @@ import { PatientIdentity } from '../PatientIntake/PatientIdentity';
 type Activity = 'idle' | 'dirty' | 'saving';
 
 import CoursePlans, { type CourseProps } from './CoursePlans';
+import GoalBoard, { type Goal, MetricFields } from './GoalBoard';
 
 type Props = CourseProps & {
   initialEpisode?: string;
@@ -56,19 +57,8 @@ type Order = StopInfo & {
   plans: string[];
   episode?: string;
 };
-type Goal = {
-  goal_type?: string;
-  parent?: string;
-  baseline_observation?: string;
-  method?: string;
-  initial_problem?: { score: number; scale: string };
-  name: string;
-  title: string;
-  episode: string;
-  target: string;
-  due_on: string;
-};
 type Workspace = {
+  today?: string;
   episodes: Episode[];
   orders: Order[];
   teams: Choice[];
@@ -101,6 +91,8 @@ function CourseView({
   const [version, setVersion] = useState(0);
   const [busy, setBusy] = useState(false);
   const [dirty, setDirty] = useState(false);
+  const [splitFrom, setParent] = useState<Goal>();
+  const [reviewName, review] = useState<string>();
   const [planning, showPlans] = useState(false);
   const [problemIndex, link] = useState<number>();
   const [sourceReport, source] = useState<Initial.ReportState>();
@@ -188,7 +180,8 @@ function CourseView({
     }
   }, [mode, dirty, form, problemIndex, reports, sourceReport]);
   const episode = data?.episodes.find((e) => e.name === selected);
-  function open(action: typeof mode) {
+  function open(action: typeof mode, parent?: Goal) {
+    setParent(parent);
     if (action === 'save_goal') {
       source(undefined);
       setReports(undefined);
@@ -201,7 +194,8 @@ function CourseView({
     setDirty(false);
     request.current = undefined;
   }
-  async function save(values: Record<string, string>) {
+  async function save(input: Record<string, unknown>) {
+    const { measure, metric, ...values } = input;
     if (!mode || !data || writing.current) return;
     writing.current = true;
     setBusy(true);
@@ -216,6 +210,7 @@ function CourseView({
                 episode: selected,
                 goal: {
                   ...values,
+                  ...(measure ? { metric } : {}),
                   ...(problemIndex !== undefined && sourceReport?.number
                     ? {
                         initial_problem: {
@@ -256,15 +251,17 @@ function CourseView({
       setBusy(false);
     }
   }
-  if (planning && episode && context)
+  if ((planning || reviewName) && episode && context)
     return (
       <CoursePlans
         context={context}
         episode={episode.name}
+        reviewName={reviewName}
         onIssue={onIssue}
         onAssess={onAssess}
         onActivityChange={onActivityChange}
         back={() => {
+          review(undefined);
           showPlans(false);
           setVersion((v) => v + 1);
         }}
@@ -413,59 +410,25 @@ function CourseView({
                   )
                 }
               >
-                <ClinicalRows
-                  rowKey={(g) => g.name}
-                  pageSize={10}
-                  rows={data.goals.filter((g) => g.episode === selected)}
-                  fields={[
-                    {
-                      title: '康复目标',
-                      value: (g) => (
-                        <div>
-                          <Tag
-                            color={
-                              g.goal_type === 'Long Term' ? 'blue' : 'cyan'
-                            }
-                          >
-                            {g.goal_type === 'Long Term' ? '长期' : '短期'}
-                          </Tag>
-                          {g.title}
-                          {g.parent && (
-                            <div>
-                              上级 ·{' '}
-                              {data.goals.find((o) => o.name === g.parent)
-                                ?.title || g.parent}
-                            </div>
-                          )}
-                        </div>
-                      ),
-                    },
-                    {
-                      title: '基线表现',
-                      value: (g) => (
-                        <div>
-                          {g.baseline_observation || '—'}
-                          {g.initial_problem && (
-                            <div>
-                              {g.initial_problem.scale} ·{' '}
-                              {g.initial_problem.score} 分
-                            </div>
-                          )}
-                        </div>
-                      ),
-                    },
-                    {
-                      title: '预期表现',
-                      value: (g) => (
-                        <div>
-                          {g.target}
-                          {g.method && <div>评价 · {g.method}</div>}
-                        </div>
-                      ),
-                    },
-                    { title: '目标日期', value: (g) => g.due_on },
-                  ]}
-                  emptyText="本疗程暂无康复目标"
+                <GoalBoard
+                  key={selected}
+                  bound={{ patient, key: encounterKey }}
+                  episode={selected}
+                  today={data.today}
+                  goals={data.goals.filter((g) => g.episode === selected)}
+                  split={
+                    episode.status === 'Active' && data.editable
+                      ? (g) => open('save_goal', g)
+                      : undefined
+                  }
+                  review={
+                    context && episode.status === 'Active' && data.editable
+                      ? (g) => {
+                          onSelect?.(selected);
+                          review(g.name);
+                        }
+                      : undefined
+                  }
                 />
               </ClinicalSection>
               <ClinicalSection
@@ -530,6 +493,11 @@ function CourseView({
                 scrollToFirstError={{ focus: true, block: 'center' }}
                 className={styles.formGrid}
                 key={mode}
+                initialValues={
+                  splitFrom
+                    ? { goal_type: 'Short Term', parent: splitFrom.name }
+                    : undefined
+                }
                 layout="vertical"
                 form={form}
                 disabled={busy}
@@ -785,6 +753,7 @@ function CourseView({
                     >
                       <Input.TextArea maxLength={4000} />
                     </Form.Item>
+                    <MetricFields />
                     <Form.Item name="method" label="评价方式" rules={required}>
                       <Input maxLength={4000} />
                     </Form.Item>

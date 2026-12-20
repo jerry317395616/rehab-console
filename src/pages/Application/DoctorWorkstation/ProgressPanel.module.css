@@ -1,0 +1,144 @@
+.header,
+.stats {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.muted,
+.history small,
+.metric small,
+.project small {
+  font-size: 13px;
+  line-height: 1.7;
+  color: #526779;
+}
+.warn {
+  font-size: 13px;
+  color: #9a510b;
+}
+.metric,
+.stats,
+.fields {
+  background: #f2f8f8;
+  border: 1px solid #deebec;
+  border-radius: 9px;
+  padding: 10px 14px;
+  color: #205a5d;
+  overflow-wrap: anywhere;
+}
+.metric {
+  min-width: min(238px, 100%);
+  line-height: 1.9;
+  font-size: 13px;
+}
+.metric b {
+  font-size: 14px;
+}
+.metric [class~="ant-progress"] {
+  display: block;
+  margin: 2px 0 0;
+}
+.history {
+  padding: 14px 8px;
+  overflow-wrap: anywhere;
+}
+.group {
+  margin: 12px 0;
+  border: 1px solid #dce7ed;
+  border-radius: 10px;
+  overflow: hidden;
+}
+.goal,
+.child {
+  padding: 12px 14px;
+  overflow-wrap: anywhere;
+}
+.child {
+  margin-left: 20px;
+  border-left: 3px solid #9edbd2;
+  border-top: 1px solid #e1ecee;
+  background: #fcfefe;
+}
+.columns {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 9px 16px;
+  margin: 8px 0 0;
+  line-height: 1.8;
+}
+.columns > div:first-child {
+  flex: 1 1 250px;
+  min-width: 0;
+}
+.parent {
+  display: block;
+  padding: 10px 14px;
+}
+.fields {
+  grid-column: 1 / -1;
+  margin-bottom: 16px;
+  container-type: inline-size;
+}
+.fields [class~="ant-form-item"] {
+  margin-bottom: 6px;
+}
+.fields [class~="ant-input-number"] {
+  width: 100%;
+}
+.numbers {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: 1.4fr 1fr 1fr 1fr;
+}
+.track {
+  margin-top: 10px;
+}
+.track [class~="ant-pro-card-body"] {
+  padding: 12px;
+}
+.stats {
+  font-size: 13px;
+  gap: 14px;
+  margin-bottom: 8px;
+}
+.stats b {
+  display: block;
+  margin-top: 3px;
+  font-variant-numeric: tabular-nums;
+  font-size: 19px;
+  color: #103e49;
+}
+.project {
+  display: grid;
+  gap: 4px;
+  overflow-wrap: anywhere;
+}
+.trace {
+  display: grid;
+  gap: 8px;
+  margin-top: 12px;
+}
+@container (max-width: 530px) {
+  .numbers {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+@media (max-width: 650px) {
+  .stats {
+    justify-content: flex-start;
+  }
+  .metric {
+    flex: 1 1 100%;
+  }
+  .child {
+    margin-left: 8px;
+  }
+  .goal,
+  .child {
+    padding: 10px;
+  }
+}

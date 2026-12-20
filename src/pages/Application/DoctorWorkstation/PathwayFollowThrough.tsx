@@ -54,7 +54,13 @@ function section<T>(
     </ProCard>
   );
 }
-function Details({ actions, row }: { actions: P.Actions; row: ListedOrder }) {
+export function Details({
+  actions,
+  row,
+}: {
+  actions: Pick<P.Actions, 'bound'>;
+  row: Pick<ListedOrder, 'name'>;
+}) {
   const { patient, key } = actions.bound;
   const [detail, setDetail] = useState<P.Trace>();
   const [error, setError] = useState('');

@@ -46,12 +46,28 @@ const problem = {
 };
 const button = (name: string) =>
   page.getByRole('button', { name, exact: true });
-async function load(problems = [problem]) {
+async function load(problems = [problem], extra: Record<string, unknown> = {}) {
   await page.viewport(1366, 820);
   const select = vi.fn(),
     save = vi.fn();
   api.mockImplementation(async (url, config) => {
-    if (url.endsWith('.workspace')) return { message: fixture };
+    if (url.endsWith('.workspace'))
+      return { message: { ...fixture, ...extra } };
+    if (url.endsWith('.history'))
+      return {
+        message: {
+          ...bound,
+          name: 'short',
+          episode: 'ep',
+          entries: [
+            { ...reading, id: 'one', actor: '医师甲', assessment: 'review-1' },
+          ],
+        },
+      };
+    if (url.endsWith('.change')) {
+      save(config.data.data);
+      return { message: { name: 'short' } };
+    }
     if (url.endsWith('.picker'))
       return { message: { projects: [{ value: 't', label: '测试项目' }] } };
     if (url.endsWith('.report'))
@@ -141,4 +157,101 @@ it('keeps the selected episode on both sides of the course and plan views', asyn
   expect(select).toHaveBeenCalledWith('ep');
   await button('疗程与目标').click();
   await expect.element(button('填写康复目标')).toBeVisible();
+});
+
+const reading = {
+  observed_at: '2026-12-10 08:00:00',
+  outcome: 'Partially Achieved',
+  observation: '已完成阶段性测量',
+  actual: 5,
+  percent: 50,
+  reason: '仍需跟进',
+  recommendations: '下次复评核对',
+};
+const short = {
+  ...fixture.goals[0],
+  name: 'short',
+  title: '日常功能训练阶段目标',
+  parent: 'long',
+  goal_type: 'Short Term',
+  due_on: '2026-12-09',
+  baseline_observation: '初次测量记录',
+  target: '达到本阶段目标',
+  method: '同一方法复测',
+  metric: { label: '用时', unit: '秒', baseline: 10, target: 0 },
+  outcome: reading.outcome,
+  evaluation: reading,
+  modified: 'm',
+};
+it('decomposes a long goal with a numerical baseline of zero', async () => {
+  const { save } = await load();
+  await button('分解短期目标').click();
+  await expect
+    .element(page.getByLabelText('目标名称'))
+    .toHaveValue(problem.title);
+  await page.getByLabelText('目标描述').fill('短期目标样例');
+  await page.getByLabelText('预期达到的表现').fill('目标样例');
+  await page.getByLabelText('评价方式').fill('复评样例');
+  await page.getByLabelText('目标日期').fill('2026-12-15');
+  await page.getByRole('switch', { name: '记录量化指标' }).click();
+  await page.getByLabelText('指标名称').fill('样例数值');
+  await page.getByLabelText('计量单位').fill('米');
+  await page.getByLabelText('基线值', { exact: true }).fill('0');
+  await page.getByLabelText('目标值', { exact: true }).fill('8');
+  await button('保存目标').click();
+  await expect
+    .poll(() => save.mock.calls[0]?.[0].goal)
+    .toMatchObject({
+      parent: 'long',
+      goal_type: 'Short Term',
+      metric: { label: '样例数值', unit: '米', baseline: 0, target: 8 },
+    });
+  expect(save.mock.calls[0]?.[0].goal).not.toHaveProperty('measure');
+});
+it('shows grouped goals, due dates and approved evaluation history separately from measured progress', async () => {
+  await load([problem], {
+    goals: [
+      {
+        ...fixture.goals[0],
+        target: '改善日常活动能力',
+        baseline_observation: '已有初评记录',
+      },
+      short,
+    ],
+    today: '2026-12-10',
+  });
+  await expect.element(page.getByText('量化进度 50%')).toBeVisible();
+  await expect.element(page.getByText(/短期目标达成/)).toBeVisible();
+  await page.getByText('已到期', { exact: true }).click();
+  await expect.element(page.getByText(/上级目标 · 疗程总目标/)).toBeVisible();
+  await button('评价记录').click();
+  await expect
+    .element(page.getByText(/医师甲 · 评估依据 review-1/))
+    .toBeVisible();
+});
+it('records zero from the course with a separate clinician decision', async () => {
+  const { save } = await load([problem], {
+    goals: [short],
+    reports: [{ name: 'assessment-2', status: 'Completed', stage: 'Interim' }],
+  });
+  await button('评价目标').click();
+  await page.getByLabelText(/本次实测值/).fill('0');
+  await page.getByLabelText('达成情况').click();
+  await page.getByTitle('已达成', { exact: true }).click();
+  await page.getByLabelText('实际评价发现').fill('本次评价记录');
+  await page.getByLabelText('后续建议').fill('按期核对');
+  await button('保存目标评价').click();
+  await expect
+    .poll(() => save.mock.calls[0]?.[0])
+    .toMatchObject({
+      episode: 'ep',
+      action: 'goal_evaluate',
+      name: 'short',
+      modified: 'm',
+      evaluation: {
+        actual: 0,
+        outcome: 'Achieved',
+        assessment: 'assessment-2',
+      },
+    });
 });

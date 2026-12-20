@@ -12,10 +12,12 @@ import { Alert, App, Button, Empty, Form, Space, Tag } from 'antd';
 import { useEffect, useRef, useState } from 'react';
 import { errorMessage } from '../ChargeCatalog/feedback';
 import { confirmProps } from './ClinicalSurface';
+import { HistoryButton, Indicator } from './GoalProgress';
 import styles from './Pathway.module.css';
 import PlanControl, { History, planState } from './PlanControl';
 import PlanLibrary from './PlanLibrary';
 import timing from './PlanLibrary.module.css';
+import PlanProgress from './PlanProgress';
 import PlanSchedule from './PlanSchedule';
 import * as P from './pathway';
 import {
@@ -80,15 +82,19 @@ function useWrite({ bound, data, onActivity, reload }: P.Actions) {
 export function Goals({
   actions,
   stage,
+  focusGoal,
 }: {
   actions: P.Actions;
   stage: P.Stage;
+  focusGoal?: string;
 }) {
   const { data, activity, onActivity } = actions;
   const reports =
     P.status(data).submitted?.filter((r) => r.stage === stage) ?? [];
   const { submit, warning } = useWrite(actions);
-  const [selected, select] = useState<P.Goal>();
+  const [selected, select] = useState<P.Goal | undefined>(() =>
+    data.goals.find((g) => g.name === focusGoal),
+  );
   const goalOptions = data.goals.map((g) => ({
     label: g.title,
     value: g.name,
@@ -107,39 +113,60 @@ export function Goals({
   return (
     <ProCard variant="outlined" title="目标达成情况">
       <div className={styles.body}>
-        {data.goals.map((g) => (
-          <div key={g.name}>
-            <div className={styles.heading}>
-              <strong>{g.title}</strong>
-              <Space>
-                <Tag>{g.outcome ? P.decisions[g.outcome] : '待评价'}</Tag>
-                {data.editable && reports.length > 0 && !selected && (
-                  <Button onClick={() => select(g)}>评价目标</Button>
-                )}
-              </Space>
+        {data.goals
+          .filter((g) => !focusGoal || g.name === focusGoal)
+          .map((g) => (
+            <div key={g.name}>
+              <div className={styles.heading}>
+                <strong>{g.title}</strong>
+                <Space>
+                  <Tag>
+                    {g.evaluation_restricted
+                      ? '评价待核对'
+                      : g.outcome
+                        ? P.decisions[g.outcome]
+                        : '待评价'}
+                  </Tag>
+                  <HistoryButton
+                    goal={g}
+                    episode={data.focus}
+                    bound={actions.bound}
+                  />
+                  {data.editable && reports.length > 0 && !selected && (
+                    <Button onClick={() => select(g)}>评价目标</Button>
+                  )}
+                </Space>
+              </div>
+              <p>
+                基线　{g.baseline_observation}　→　目标　{g.target} · {g.due_on}
+              </p>
+              <Indicator goal={g} />
+              {g.initial_problem && (
+                <div className={styles.meta}>
+                  初评依据　{g.initial_problem.title} ·{' '}
+                  {g.initial_problem.scale} {g.initial_problem.score} 分 ·{' '}
+                  {g.initial_problem.date.slice(0, 10)} ·{' '}
+                  {g.initial_problem.number} · 量表指纹{' '}
+                  {g.initial_problem.version?.slice(0, 10) || '—'}
+                </div>
+              )}
+              {g.evaluation && (
+                <div className={styles.meta}>
+                  最近评价 · {g.evaluation.observed_at}　
+                  {g.evaluation.observation}　{g.evaluation.reason}　
+                  {g.evaluation.recommendations}
+                </div>
+              )}
             </div>
-            <p>
-              基线　{g.baseline_observation}　→　目标　{g.target} · {g.due_on}
-            </p>
-            {g.initial_problem && (
-              <div className={styles.meta}>
-                初评依据　{g.initial_problem.title} · {g.initial_problem.scale}{' '}
-                {g.initial_problem.score} 分 ·{' '}
-                {g.initial_problem.date.slice(0, 10)} ·{' '}
-                {g.initial_problem.number} · 量表指纹{' '}
-                {g.initial_problem.version?.slice(0, 10) || '—'}
-              </div>
-            )}
-            {g.evaluation && (
-              <div className={styles.meta}>
-                最近评价 · {g.evaluation.observed_at}　
-                {g.evaluation.observation}　{g.evaluation.reason}　
-                {g.evaluation.recommendations}
-              </div>
-            )}
-          </div>
-        ))}
-        {selected && (
+          ))}
+        {focusGoal && !reports.length && (
+          <Alert
+            type="info"
+            showIcon
+            title={`暂无可用于评价的已完成${P.stages[stage]}，请先完成评估。`}
+          />
+        )}
+        {selected && reports.length > 0 && data.editable && (
           <ProForm
             key={selected.name}
             submitter={false}
@@ -190,6 +217,17 @@ export function Goals({
                 rules={required}
               />
             </div>
+            {selected.metric && (
+              <ProFormDigit
+                label={`本次实测值（${selected.metric.label} · ${selected.metric.unit}）`}
+                name="actual"
+                rules={required}
+                min={-1e9}
+                max={1e9}
+                fieldProps={{ precision: 6 }}
+                extra="请根据本次评估填写。量化进度仅供参考，达成情况须独立判断。"
+              />
+            )}
             <ProFormTextArea
               label="实际评价发现"
               name="observation"
@@ -1087,6 +1125,14 @@ export default function PlanPanel({
                         来源模板　{c.preset_origin.title} · V
                         {c.preset_origin.version}
                       </div>
+                    )}
+                    {!mode && (
+                      <PlanProgress
+                        key={p.modified}
+                        actions={actions}
+                        plan={p}
+                        projects={projects}
+                      />
                     )}
                     {c.clinical_note && <div>{c.clinical_note}</div>}
                     {c.reason && <div>调整原因　{c.reason}</div>}

@@ -1,8 +1,8 @@
-import { Alert, Button, Space, Spin, Tag } from 'antd';
+import { Alert, App, Button, Segmented, Space, Spin, Tag } from 'antd';
 import { useEffect, useState } from 'react';
 import { errorMessage } from '../ChargeCatalog/feedback';
 import styles from '../DoctorWorkstation/Pathway.module.css';
-import PlanPanel from '../DoctorWorkstation/PlanPanel';
+import PlanPanel, { Goals } from '../DoctorWorkstation/PlanPanel';
 import * as P from '../DoctorWorkstation/pathway';
 import type * as S from '../DoctorWorkstation/service';
 
@@ -14,6 +14,7 @@ export type CourseProps = {
 };
 export default function CoursePlans({
   context,
+  reviewName,
   episode,
   onIssue,
   onAssess,
@@ -21,10 +22,13 @@ export default function CoursePlans({
   back,
 }: CourseProps & {
   context: S.Context;
+  reviewName?: string;
   episode: string;
   onActivityChange?: (activity: P.Activity) => void;
   back: () => void;
 }) {
+  const { modal } = App.useApp();
+  const [stage, switchStage] = useState<'Interim' | 'Final'>();
   const [data, setData] = useState<P.Pathway>();
   const [error, fail] = useState('');
   const [revision, refresh] = useState(0);
@@ -72,33 +76,91 @@ export default function CoursePlans({
     );
   if (!data) return <Spin />;
   const { course, signed } = P.status(data);
+  const leave = () => {
+    if (activity === 'saving') return;
+    const close = () => {
+      onActivity('idle');
+      back();
+    };
+    if (activity === 'dirty')
+      modal.confirm({
+        title: '放弃本次未保存的目标评价？',
+        okText: '放弃',
+        cancelText: '继续填写',
+        onOk: close,
+      });
+    else close();
+  };
+  const actions: P.Actions = {
+    bound: { patient, key },
+    data,
+    activity,
+    onActivity,
+    reload: reviewName
+      ? () => {
+          onActivity('idle');
+          back();
+        }
+      : reload,
+    jump: (target, seed) => {
+      if (target === 'course') leave();
+      else if (target === 'Treatment' && seed) onIssue?.(seed);
+    },
+    panel: leave,
+    assess: (id) => onAssess?.(id),
+  };
+  const active =
+    stage ??
+    (data.reports?.some((r) => r.status === 'Completed' && r.stage === 'Final')
+      ? 'Final'
+      : 'Interim');
   return (
     <div className={styles.body}>
-      <Space wrap>
-        <b>{course?.title}</b>
-        <Tag>{data.goals.length} 项目标</Tag>
-        <Tag color="cyan">{signed.length} 份生效方案</Tag>
-        <span>
-          {course?.starts_on} 至 {course?.ends_on}
-        </span>
-      </Space>
-      <PlanPanel
-        key={revision}
-        context={context}
-        actions={{
-          bound: { patient, key },
-          data,
-          activity,
-          onActivity,
-          reload,
-          jump: (target, seed) => {
-            if (target === 'course') back();
-            else if (target === 'Treatment' && seed) onIssue?.(seed);
-          },
-          panel: () => {},
-          assess: (id) => onAssess?.(id),
-        }}
-      />
+      <div className={styles.heading}>
+        <Space wrap>
+          <b>{course?.title}</b>
+          <Tag>{data.goals.length} 项目标</Tag>
+          <Tag color="cyan">{signed.length} 份生效方案</Tag>
+          <span>
+            {course?.starts_on} 至 {course?.ends_on}
+          </span>
+        </Space>
+        {reviewName && (
+          <Button disabled={activity === 'saving'} onClick={leave}>
+            返回疗程与目标
+          </Button>
+        )}
+      </div>
+      {reviewName ? (
+        <>
+          <Segmented<'Interim' | 'Final'>
+            value={active}
+            disabled={activity !== 'idle'}
+            onChange={switchStage}
+            options={[
+              { label: '中期评估', value: 'Interim' },
+              { label: '终期评估', value: 'Final' },
+            ]}
+          />
+          {!data.goals.some((g) => g.name === reviewName) || !data.editable ? (
+            <Alert
+              type="warning"
+              title="目标或疗程状态已变化，请返回疗程核对。"
+            />
+          ) : !data.reports ? (
+            <Alert type="warning" title="无法读取评价依据，请核对评估权限。" />
+          ) : (
+            <Goals
+              key={active}
+              stage={active}
+              actions={actions}
+              focusGoal={reviewName}
+            />
+          )}
+        </>
+      ) : (
+        <PlanPanel key={revision} context={context} actions={actions} />
+      )}
     </div>
   );
 }

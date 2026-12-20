@@ -76,7 +76,31 @@ export type Plan = {
   decision_note?: string;
   history?: { actor: string; action: string; at: string; note?: string }[];
 };
-export type Goal = {
+export type Metric = {
+  label: string;
+  unit: string;
+  baseline: number;
+  target: number;
+};
+export type GoalReading = {
+  id?: string;
+  outcome: string;
+  actor?: string;
+  assessment?: string;
+  actual?: number | null;
+  percent?: number | null;
+  observation: string;
+  recommendations: string;
+  reason?: string;
+  observed_at: string;
+};
+export type GoalStatus = {
+  outcome?: string;
+  metric?: Metric | null;
+  evaluation?: GoalReading;
+  evaluation_restricted?: boolean;
+};
+export type Goal = GoalStatus & {
   goal_type?: string;
   parent?: string;
   name: string;
@@ -95,14 +119,6 @@ export type Goal = {
     number: string;
   };
   baseline_observation: string;
-  outcome?: string;
-  evaluation?: {
-    outcome: string;
-    observation: string;
-    recommendations: string;
-    reason: string;
-    observed_at: string;
-  };
 };
 export type Pathway = Bound & {
   now: string;
