@@ -14,7 +14,19 @@ import { errorMessage } from '../ChargeCatalog/feedback';
 import { confirmProps } from './ClinicalSurface';
 import styles from './Pathway.module.css';
 import PlanControl, { History, planState } from './PlanControl';
+import PlanLibrary from './PlanLibrary';
+import timing from './PlanLibrary.module.css';
+import PlanSchedule from './PlanSchedule';
 import * as P from './pathway';
+import {
+  capacity,
+  display,
+  expand,
+  formatDay,
+  offset,
+  type Preset,
+  pattern,
+} from './planTiming';
 import * as S from './service';
 
 const required = [{ required: true, message: '请填写此项' }];
@@ -223,6 +235,7 @@ export function Goals({
 type Mode = {
   kind: 'new' | 'edit' | 'revise' | 'send' | 'review';
   plan?: P.Plan;
+  chosen?: { template: Preset; date: string };
 };
 function EditPlan({
   actions,
@@ -244,12 +257,22 @@ function EditPlan({
   const { message: modalMessage } = App.useApp();
   const [form] = Form.useForm<P.PlanForm>();
   const goalIds = Form.useWatch('goals', form) as string[] | undefined;
+  const [source, selectSource] = useState<Preset | undefined>(
+    mode.chosen?.template,
+  );
+  const start = formatDay(Form.useWatch('starts_on', form));
+  const end = formatDay(Form.useWatch('ends_on', form));
+  const lines = Form.useWatch('items', form) as P.PlanLine[] | undefined;
+  const span = offset(end, start);
+  const total = (lines || []).reduce((n, r) => n + (r?.sessions || 0), 0);
+  const origin = source || plan?.content.preset_origin;
   const empty = {
     goal_ids: data.goals.length === 1 ? [data.goals[0].name] : [],
     team:
       course?.responsible_team ||
       (data.teams.length === 1 ? data.teams[0].value : undefined),
     responsible_role: 'Rehab Therapist',
+    schedule: { period_kind: 'Calendar' as const, period_days: 1 },
   };
   const initialValues = plan
     ? {
@@ -276,6 +299,15 @@ function EditPlan({
         starts_on: course?.starts_on || data.now.slice(0, 10),
         ends_on: course?.ends_on,
         items: [empty],
+        ...(mode.chosen?.template.body
+          ? expand(
+              mode.chosen.template.body,
+              mode.chosen.date,
+              projects,
+              empty.team,
+              empty.goal_ids,
+            )
+          : {}),
       };
   return (
     <ProForm<P.PlanForm>
@@ -286,12 +318,56 @@ function EditPlan({
       scrollToFirstError
       onValuesChange={() => onActivity('dirty')}
       onFinish={async (fields) => {
-        const items = fields.items.map(({ linked: _linked, ...item }) => ({
-          ...item,
-          goal_ids: item.goal_ids?.length ? item.goal_ids : fields.goals,
-          starts_on: item.starts_on || fields.starts_on,
-          ends_on: item.ends_on || fields.ends_on,
-        }));
+        const { preset_origin: _origin, ...input } = fields;
+        const items = fields.items.map(
+          ({ linked: _linked, schedule, ...item }) => ({
+            ...item,
+            ...(schedule ? { schedule, frequency: display(schedule) } : {}),
+            goal_ids: item.goal_ids?.length ? item.goal_ids : fields.goals,
+            starts_on: item.starts_on || fields.starts_on,
+            ends_on: item.ends_on || fields.ends_on,
+          }),
+        );
+        if (
+          fields.starts_on > fields.ends_on ||
+          fields.review_on < fields.starts_on ||
+          fields.review_on > fields.ends_on ||
+          (course?.starts_on && fields.starts_on < course.starts_on) ||
+          (course?.ends_on && fields.ends_on > course.ends_on)
+        ) {
+          modalMessage.warning('方案日期须在疗程内，复评日期须在方案周期内。');
+          return false;
+        }
+        for (const [i, line] of items.entries()) {
+          if (
+            line.starts_on < fields.starts_on ||
+            line.ends_on > fields.ends_on ||
+            line.ends_on < line.starts_on ||
+            (line.review_on &&
+              (line.review_on < line.starts_on ||
+                line.review_on > line.ends_on))
+          ) {
+            modalMessage.warning(`请核对第 ${i + 1} 项的起止日期和复评节点。`);
+            return false;
+          }
+          const s = line.schedule;
+          if (s) {
+            const limits = projects.find(
+              (p) => p.value === line.therapy_type,
+            )?.duration_defaults;
+            if (
+              !limits ||
+              s.planned_duration < limits.duration_min ||
+              s.planned_duration > limits.duration_max ||
+              line.sessions > capacity(offset(line.ends_on, line.starts_on), s)
+            ) {
+              modalMessage.warning(
+                `请核对第 ${i + 1} 项的时长、频次和计划次数。`,
+              );
+              return false;
+            }
+          }
+        }
         if (
           fields.goals.some(
             (g) => !items.some((item) => item.goal_ids.includes(g)),
@@ -308,7 +384,10 @@ function EditPlan({
         return submit(
           {
             action: 'plan_save',
-            plan: { ...fields, items },
+            plan: { ...input, items },
+            ...(source
+              ? { preset: { id: source.id, version: source.version } }
+              : {}),
             ...(plan
               ? {
                   modified: plan.modified,
@@ -323,7 +402,63 @@ function EditPlan({
       <ProCard
         title={revision ? '调整治疗方案' : '制定治疗方案'}
         variant="outlined"
+        extra={
+          <PlanLibrary
+            visit={actions.bound.key}
+            projects={projects}
+            busy={saving}
+            start={start || course?.starts_on || data.now.slice(0, 10)}
+            earliest={course?.starts_on}
+            until={course?.ends_on}
+            collect={() => pattern(form.getFieldsValue(true), projects)}
+            dirty={activity === 'dirty' || !!plan}
+            apply={
+              plan
+                ? undefined
+                : (preset, anchor) => {
+                    if (!preset.body) return;
+                    const values = expand(
+                      preset.body,
+                      anchor,
+                      projects,
+                      empty.team,
+                      goalIds,
+                    );
+                    form.setFieldValue('items', values.items);
+                    form.setFieldsValue({
+                      starts_on: values.starts_on,
+                      ends_on: values.ends_on,
+                      review_on: values.review_on,
+                    });
+                    selectSource(preset);
+                    onActivity('dirty');
+                  }
+            }
+          />
+        }
       >
+        <div className={timing.summary}>
+          <span>
+            周期 <b>{span > 0 ? span : '—'}</b> 天
+          </span>
+          <span>
+            项目 <b>{lines?.length || 0}</b> 项
+          </span>
+          <span>
+            计划 <b>{total}</b> 次
+          </span>
+          <span>
+            关联目标 <b>{goalIds?.length || 0}</b> 项
+          </span>
+        </div>
+        {origin && (
+          <Alert
+            type="info"
+            showIcon
+            title={`来源模板 · ${origin.title} V${origin.version}`}
+            description="请核对本次目标、治疗周期、执行团队及临床目的。"
+          />
+        )}
         <div className={styles.grid}>
           <ProFormText
             label="方案名称"
@@ -442,6 +577,24 @@ function EditPlan({
                     rules={required}
                     showSearch
                     options={projects}
+                    fieldProps={{
+                      onChange: (v) => {
+                        const current = projects.find((p) => p.value === v);
+                        form.setFieldValue(
+                          ['items', i, 'responsible_role'],
+                          current?.execution_role || 'Rehab Therapist',
+                        );
+                        if (
+                          form.getFieldValue(['items', i, 'schedule']) ||
+                          !form.getFieldValue(['items', i, 'frequency'])
+                        ) {
+                          form.setFieldValue(
+                            ['items', i, 'schedule', 'planned_duration'],
+                            current?.duration_defaults?.planned_duration,
+                          );
+                        }
+                      },
+                    }}
                   />
                   <ProFormText
                     name={[i, 'purpose']}
@@ -456,12 +609,6 @@ function EditPlan({
                     rules={required}
                     fieldProps={{ precision: 0 }}
                   />
-                  <ProFormText
-                    name={[i, 'frequency']}
-                    label="计划频次"
-                    placeholder="如每天一次，其他频次开嘱时单独核对"
-                    rules={required}
-                  />
                   <ProFormSelect
                     name={[i, 'team']}
                     label="责任团队"
@@ -472,14 +619,24 @@ function EditPlan({
                   <ProFormSelect
                     name={[i, 'responsible_role']}
                     label="执行岗位"
+                    disabled={
+                      !!projects.find(
+                        (p) => p.value === lines?.[i]?.therapy_type,
+                      )?.execution_role && !!lines?.[i]?.schedule
+                    }
                     rules={required}
                     options={choices(roles)}
                   />
+                  <ProFormText
+                    name={[i, 'resource']}
+                    label="资源与资质要求"
+                    rules={required}
+                  />
                 </div>
-                <ProFormText
-                  name={[i, 'resource']}
-                  label="资源与资质要求"
-                  rules={required}
+                <PlanSchedule
+                  index={i}
+                  projects={projects}
+                  dirty={() => onActivity('dirty')}
                 />
                 <div className={styles.dates}>
                   <ProFormDatePicker
@@ -717,6 +874,7 @@ export default function PlanPanel({
     else close();
   }
   const canWrite = data.editable && !!data.goals.length;
+  const { course } = P.status(data);
   const open = async (plan: P.Plan, lines: P.PlanLine[], care: string) => {
     if (activity === 'saving') return;
     onActivity('saving');
@@ -807,6 +965,27 @@ export default function PlanPanel({
             <div className={styles.heading}>
               <strong>方案版本 · {data.plans.length}</strong>
               <Space wrap>
+                {data.editable && (
+                  <PlanLibrary
+                    visit={bound.key}
+                    projects={projects}
+                    start={course?.starts_on || data.now.slice(0, 10)}
+                    earliest={course?.starts_on}
+                    until={course?.ends_on}
+                    apply={
+                      canWrite && projects.length && data.teams.length
+                        ? (template, date) => {
+                            setMode({
+                              kind: 'new',
+                              chosen: { template, date },
+                            });
+                            onActivity('dirty');
+                          }
+                        : undefined
+                    }
+                    busy={activity === 'saving'}
+                  />
+                )}
                 <Button onClick={() => jump('course')}>疗程与目标</Button>
                 {canWrite && (
                   <Button
@@ -903,6 +1082,12 @@ export default function PlanPanel({
                         查看评估依据 · {c.assessment}
                       </Button>
                     )}
+                    {c.preset_origin && (
+                      <div className={styles.meta}>
+                        来源模板　{c.preset_origin.title} · V
+                        {c.preset_origin.version}
+                      </div>
+                    )}
                     {c.clinical_note && <div>{c.clinical_note}</div>}
                     {c.reason && <div>调整原因　{c.reason}</div>}
                     {p.decision_note && <div>复核意见　{p.decision_note}</div>}
@@ -953,6 +1138,8 @@ export default function PlanPanel({
                               </strong>
                               <span>
                                 {line.frequency} · {line.sessions} 次
+                                {line.schedule &&
+                                  ` · ${line.schedule.planned_duration} 分钟/次`}
                               </span>
                             </div>
                             <p>

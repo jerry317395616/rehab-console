@@ -124,6 +124,7 @@ export default function OrderEditor({
   const { message, modal } = App.useApp();
   const origin = seed?.ref || initial?.plan_ref;
   const following = seed?.rest?.length;
+  const schedule = seed?.line.schedule;
   const dailyPlan =
     seed &&
     /^(每天|每日)(最多)?(1|一)次$/.test(seed.line.frequency.replace(/\s/g, ''));
@@ -142,7 +143,12 @@ export default function OrderEditor({
   const [durationDefaults, setDurationDefaults] = useState<
     S.OrderDuration | undefined
   >(() => {
-    if (seed) return seed.choice.duration_defaults;
+    if (seed) {
+      const limits = seed.choice.duration_defaults;
+      return schedule && limits
+        ? { ...limits, planned_duration: schedule.planned_duration }
+        : limits;
+    }
     const value = initial?.prescription;
     return (
       value && {
@@ -557,6 +563,7 @@ export default function OrderEditor({
                   : 'Long Term',
               notes: seed.line.purpose,
               ...(dailyPlan ? { period_limit: 1 } : {}),
+              ...schedule,
             }
           : {}),
       };
@@ -943,7 +950,9 @@ export default function OrderEditor({
                           {seed.line.purpose} ｜ {seed.line.frequency}，共{' '}
                           {seed.line.sessions} 次 ｜ {seed.line.starts_on} 至{' '}
                           {seed.line.ends_on}
-                          。请核对本项频次、资源要求及临床风险。
+                          {schedule
+                            ? ` · 单次 ${schedule.planned_duration} 分钟。频次和时长来自已复核的治疗方案，如需更改请先调整方案。`
+                            : '。请核对本项频次、资源要求及临床风险。'}
                           <div>
                             第 {seed.ref.line} 项 · {seed.line.resource} ·{' '}
                             {roles[seed.line.responsible_role]}
@@ -1079,7 +1088,7 @@ export default function OrderEditor({
                           </Typography.Text>
                           <Checkbox
                             checked={adjustDuration}
-                            disabled={disabled}
+                            disabled={disabled || !!schedule}
                             onChange={(event) => {
                               const checked = event.target.checked;
                               setAdjustDuration(checked);
@@ -1232,7 +1241,7 @@ export default function OrderEditor({
                               ? 'primary'
                               : 'default'
                           }
-                          disabled={disabled}
+                          disabled={disabled || !!schedule}
                           onClick={() =>
                             preset({
                               period_kind: 'Calendar',
@@ -1326,6 +1335,7 @@ export default function OrderEditor({
                           <Row gutter={16}>
                             <ProFormSelect
                               name="period_kind"
+                              disabled={!!schedule}
                               label="频次计算方式"
                               valueEnum={{
                                 Calendar: '固定日历周期',
@@ -1335,6 +1345,7 @@ export default function OrderEditor({
                             />
                             <ProFormDigit
                               name="period_days"
+                              disabled={!!schedule}
                               label="每周期天数"
                               min={1}
                               max={366}
@@ -1343,6 +1354,7 @@ export default function OrderEditor({
                             />
                             <ProFormDigit
                               name="period_limit"
+                              disabled={!!schedule}
                               label="每周期次数上限"
                               min={1}
                               max={10000}

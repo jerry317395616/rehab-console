@@ -16,6 +16,7 @@ export type Choice = {
   order_term?: string;
   duration?: number;
   duration_defaults?: OrderDuration;
+  execution_role?: string;
   duration_error?: string;
 };
 export type OrderDuration = {

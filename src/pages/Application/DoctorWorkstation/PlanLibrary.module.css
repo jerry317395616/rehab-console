@@ -1,0 +1,134 @@
+.toolbar,
+.bar,
+.metrics,
+.quick,
+.summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.toolbar,
+.bar {
+  margin-block: 14px;
+  justify-content: space-between;
+}
+.toolbar > span,
+.toolbar > input {
+  min-width: 160px;
+  flex: 1;
+}
+.layout {
+  display: grid;
+  grid-template-columns: 232px minmax(0, 1fr);
+  gap: 14px;
+  overflow-wrap: anywhere;
+}
+.layout [class~="ant-pro-card-title"] {
+  white-space: normal;
+}
+.list,
+.preview {
+  overflow: auto;
+  max-height: 45dvh;
+}
+.list button {
+  display: grid;
+  text-align: left;
+  width: 100%;
+  border: 1px solid #dae6ea;
+  padding: 13px 14px;
+  border-radius: 9px;
+  background: #fff;
+  cursor: pointer;
+  gap: 6px;
+  color: #173447;
+  margin-bottom: 8px;
+  font: inherit;
+}
+.list button:hover,
+.list button[aria-pressed="true"] {
+  background: #eef9f7;
+  border-color: #178479;
+  color: #0a665e;
+}
+.star {
+  color: #da8a13;
+}
+.layout small,
+.bar small,
+.preview small,
+.sub,
+.summary {
+  font-size: 13px;
+  color: #546b7e;
+}
+.metrics,
+.summary {
+  background: #eef7f7;
+  color: #1b5960;
+  border-radius: 8px;
+  padding: 10px 12px;
+  margin-block: 10px;
+  gap: 8px 18px;
+}
+.metrics b,
+.summary b {
+  font-size: 16px;
+  font-variant-numeric: tabular-nums;
+}
+.item {
+  padding: 10px 4px;
+  line-height: 1.8;
+  border-block-end: 1px solid #e3eaef;
+}
+.preview {
+  max-height: 37dvh;
+  margin-bottom: 14px;
+}
+.timing {
+  background: #f5f9fb;
+  border: 1px solid #e0ebee;
+  border-radius: 10px;
+  padding: 12px 14px;
+  margin-bottom: 16px;
+  container-type: inline-size;
+}
+.quick {
+  margin-bottom: 12px;
+  gap: 6px;
+}
+.quick strong {
+  color: #24475b;
+  margin-right: auto;
+}
+.fields {
+  display: grid;
+  grid-template-columns: 1.15fr repeat(3, 1fr);
+  gap: 8px 12px;
+}
+.fields [class~="ant-form-item"] {
+  margin-bottom: 6px;
+}
+.fields [class~="ant-input-number"] {
+  width: 100%;
+}
+.sub {
+  line-height: 1.7;
+}
+.summary {
+  justify-content: space-between;
+}
+@container (max-width: 600px) {
+  .fields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 700px) {
+  .layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .list {
+    max-height: 160px;
+  }
+}

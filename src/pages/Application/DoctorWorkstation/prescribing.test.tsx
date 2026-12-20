@@ -364,3 +364,50 @@ it('preserves a reviewed plan over catalogue defaults, including the source thro
       prescription: { period_limit: 1 },
     });
 });
+
+it('carries reviewed rolling limits and non-default duration through clinical verification', async () => {
+  const schedule = {
+    period_kind: 'Rolling' as const,
+    period_days: 7,
+    period_limit: 3,
+    planned_duration: 25,
+  };
+  const added = await open(1366, [], {
+    ref: { plan: 'PV2', episode: 'E1', modified: 'v2', line: 1 },
+    choice: {
+      ...projects[0],
+      duration_defaults: {
+        duration_min: 20,
+        duration_max: 40,
+        planned_duration: 30,
+      },
+    },
+    care: 'Outpatient',
+    title: '已复核周期',
+    line: {
+      therapy_type: '握力训练',
+      team: 'team',
+      purpose: '临床目的',
+      resource: '资源',
+      responsible_role: 'Rehab Therapist',
+      sessions: 3,
+      starts_on: '2026-12-15',
+      ends_on: '2026-12-21',
+      frequency: '滚动每 7 天最多 3 次',
+      schedule,
+    },
+  });
+  await expect.element(page.getByText(/单次预约时长 25/)).toBeVisible();
+  await page.getByText(/频次与临床风险核对/).click();
+  await expect.element(input('每周期天数')).toBeDisabled();
+  await input('设备要求').click();
+  await page.getByTitle('按需使用', { exact: true }).click();
+  await input('核对结果').click();
+  await page.getByTitle('已核对，可按要求治疗', { exact: true }).click();
+  await page.getByText('已核对，无需额外处置', { exact: true }).click();
+  await btn('使用当前医院时间').click();
+  await btn('加入待开清单').click();
+  await expect
+    .poll(() => added.mock.calls[0]?.[0])
+    .toMatchObject({ prescription: schedule });
+});

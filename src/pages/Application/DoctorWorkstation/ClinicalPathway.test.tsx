@@ -111,7 +111,22 @@ async function start(overrides: Record<string, unknown> = {}, edit = true) {
       return { message: { ...snapshot, ...overrides } };
     if (method === 'tracking') return { message: trace() };
     if (method === 'picker')
-      return { message: { projects: [{ value: 'test', label: '测试项目' }] } };
+      return {
+        message: {
+          projects: [
+            {
+              value: 'test',
+              label: '测试项目',
+              duration_defaults: {
+                planned_duration: 30,
+                duration_min: 20,
+                duration_max: 40,
+              },
+              execution_role: 'Rehab Therapist',
+            },
+          ],
+        },
+      };
     return {
       message: await change(method, config.data?.data || config.params),
     };
@@ -482,4 +497,191 @@ it('explains why an expired row cannot open the treatment editor', async () => {
   await step('治疗方案').click();
   await expect.element(page.getByText(/项目已到期/)).toBeVisible();
   expect(button('按项目开医嘱').query()).toBeNull();
+});
+
+const scheduled = {
+  period_kind: 'Rolling',
+  period_days: 7,
+  period_limit: 3,
+  planned_duration: 25,
+};
+const samplePreset = {
+  id: 'tid',
+  title: '功能训练安排',
+  version: 2,
+  scope: 'department',
+  author: '医师乙',
+  own: false,
+  status: 'active',
+  body: {
+    span: 14,
+    review_day: 7,
+    items: [
+      {
+        therapy_type: 'test',
+        first: 1,
+        last: 14,
+        review_day: 10,
+        sessions: 6,
+        schedule: scheduled,
+      },
+    ],
+  },
+};
+it('applies a relative schedule, collects no patient fields and persists an individualized plan', async () => {
+  change.mockImplementation(async (method) =>
+    method === 'listing'
+      ? { department: '康复科', rows: [samplePreset] }
+      : { id: 'new', name: 'new' },
+  );
+  await start({ plans: [] });
+  await step('治疗方案').click();
+  await button('制定方案').click();
+  await button('方案模板库').click();
+  await button('套用到方案').click();
+  await expect
+    .element(page.getByText(/来源模板 · 功能训练安排 V2/))
+    .toBeVisible();
+  await expect
+    .element(page.getByLabelText('结束日期', { exact: true }))
+    .toHaveValue('2026-12-28');
+  await expect
+    .element(page.getByLabelText('项目复评'))
+    .toHaveValue('2026-12-24');
+  await expect
+    .element(page.getByLabelText('单次时长（分钟）'))
+    .toHaveValue('25');
+  await page.getByLabelText('临床目的').fill('本次评定目标对应训练');
+  await page.getByLabelText('资源与资质要求').fill('按本次评定的资源要求执行');
+  await button('另存为模板').click();
+  await page.getByLabelText('模板名称').fill('个人训练安排');
+  await button('保存个人模板').click();
+  await expect
+    .poll(() => change.mock.calls.find(([, v]) => v?.action === 'save')?.[1])
+    .toMatchObject({
+      key: bound.key,
+      title: '个人训练安排',
+      scope: 'personal',
+      body: samplePreset.body,
+    });
+  const saved = change.mock.calls.find(([, v]) => v?.action === 'save')?.[1];
+  expect(saved.body).toEqual(samplePreset.body);
+  await button('保存方案草稿').click();
+  await expect
+    .poll(
+      () => change.mock.calls.find(([, v]) => v?.action === 'plan_save')?.[1],
+    )
+    .toMatchObject({
+      preset: { id: 'tid', version: 2 },
+      plan: {
+        goals: ['g'],
+        review_on: '2026-12-21',
+        items: [
+          {
+            schedule: scheduled,
+            goal_ids: ['g'],
+            purpose: '本次评定目标对应训练',
+            ends_on: '2026-12-28',
+            frequency: '滚动每 7 天最多 3 次',
+          },
+        ],
+      },
+    });
+});
+it('sends a department decision only with a review note and the selected version', async () => {
+  change.mockImplementation(async (method) =>
+    method === 'listing'
+      ? {
+          department: '康复科',
+          rows: [{ ...samplePreset, reviewable: true, status: 'pending' }],
+        }
+      : { id: 'tid' },
+  );
+  await start();
+  await step('治疗方案').click();
+  await button('方案模板库').click();
+  await expect.element(button('复核并发布')).toBeDisabled();
+  expect(button('套用到方案').query()).toBeNull();
+  await page.getByLabelText('模板复核意见').fill('已核对');
+  await button('复核并发布').click();
+  await expect
+    .poll(() => change.mock.calls.find(([, v]) => v?.action === 'approve')?.[1])
+    .toMatchObject({
+      ref: { id: 'tid', version: 2 },
+      note: '已核对',
+    });
+});
+it('loads project duration, supports a frequency shortcut and warns about capacity', async () => {
+  await start({
+    plans: [],
+    episodes: [
+      {
+        ...snapshot.episodes[0],
+        starts_on: draft.starts_on,
+        ends_on: '2026-12-07',
+      },
+    ],
+  });
+  await step('治疗方案').click();
+  await button('制定方案').click();
+  await page.getByLabelText('治疗项目', { exact: true }).click();
+  await page.getByTitle('测试项目', { exact: true }).click();
+  await expect
+    .element(page.getByLabelText('单次时长（分钟）'))
+    .toHaveValue('30');
+  await page.getByLabelText('计划次数').fill('5');
+  await button('每7天最多3次').click();
+  await expect.element(page.getByText(/计划次数超过周期上限/)).toBeVisible();
+  await button('每7天最多5次').click();
+  await expect.element(page.getByLabelText('每周期次数上限')).toHaveValue('5');
+  await expect
+    .element(page.getByText(/计划次数超过周期上限/))
+    .not.toBeInTheDocument();
+});
+
+it('launches a favorite template directly from the course, keeping previews inside course dates', async () => {
+  change.mockImplementation(async () => ({
+    department: '康复科',
+    rows: [{ ...samplePreset, favorite: true }],
+  }));
+  await start({
+    plans: [],
+    episodes: [
+      {
+        ...snapshot.episodes[0],
+        starts_on: '2026-12-02',
+        ends_on: '2026-12-20',
+      },
+    ],
+  });
+  await step('治疗方案').click();
+  await button('方案模板库').click();
+  await page.getByText('常用', { exact: true }).click();
+  await expect.element(button('取消常用')).toBeVisible();
+  await button('套用到方案').click();
+  await expect
+    .element(page.getByLabelText('开始日期', { exact: true }))
+    .toHaveValue('2026-12-02');
+  await expect
+    .element(page.getByLabelText('结束日期', { exact: true }))
+    .toHaveValue('2026-12-15');
+  await expect.element(page.getByLabelText('临床目的')).toHaveValue('');
+  await expect.element(page.getByLabelText('每周期天数')).toHaveValue('7');
+});
+it('does not truncate a template at the course boundary', async () => {
+  change.mockImplementation(async () => ({ rows: [samplePreset] }));
+  await start({
+    plans: [],
+    episodes: [
+      {
+        ...snapshot.episodes[0],
+        starts_on: '2026-12-02',
+        ends_on: '2026-12-10',
+      },
+    ],
+  });
+  await step('治疗方案').click();
+  await button('方案模板库').click();
+  await expect.element(button('套用到方案')).toBeDisabled();
+  await expect.element(page.getByText(/安排超出当前疗程/)).toBeVisible();
 });

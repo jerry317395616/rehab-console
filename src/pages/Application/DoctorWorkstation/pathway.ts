@@ -20,7 +20,14 @@ export type PlanReference = {
   line: number;
   modified: string;
 };
+export type Schedule = {
+  period_kind: 'Calendar' | 'Rolling';
+  period_days: number;
+  period_limit: number;
+  planned_duration: number;
+};
 export type PlanLine = {
+  schedule?: Schedule;
   goal_ids?: string[];
   linked?: {
     name?: string;
@@ -41,6 +48,7 @@ export type PlanLine = {
   reuse_order?: string;
 };
 export type PlanForm = {
+  preset_origin?: { id: string; version: number; title: string; scope: string };
   title: string;
   starts_on: string;
   ends_on: string;
