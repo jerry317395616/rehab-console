@@ -19,6 +19,7 @@ import {
   Tag,
 } from 'antd';
 import { useEffect, useState } from 'react';
+import { ProgressButton } from '../AssessmentProgress';
 import { TeamInbox } from '../AssessmentWorkstation/Coordination';
 import { errorMessage } from '../ChargeCatalog/feedback';
 import panel from '../QueueWorkspace.module.css';
@@ -125,26 +126,43 @@ export default function AssessmentWorkstation() {
     filter({ patient: '', search: '', stage: '', view: 'pending' });
   const grouped = filters.layout === 'patient';
   const group = (row: S.Task) => grouped && row.group_size != null;
-  const action = (row: S.Task) =>
-    group(row) && (row.group_size || 0) > 1 ? (
-      <Button
-        size="small"
-        type="link"
-        onClick={() => filter({ layout: 'task', patient: row.patient })}
-      >
-        查看 {row.group_size} 项
-      </Button>
-    ) : (
-      <Button type="link" size="small" onClick={() => open(row)}>
-        {!row.group_size
-          ? '打开评估'
-          : row.status === 'In Progress'
-            ? '继续评估'
-            : row.status === 'Assigned'
-              ? '开始评估'
-              : '查看结果'}
-      </Button>
-    );
+  const action = (row: S.Task) => (
+    <div
+      style={{
+        display: 'flex',
+        flexWrap: 'wrap',
+        alignItems: 'center',
+        gap: 4,
+      }}
+    >
+      {group(row) && (row.group_size || 0) > 1 ? (
+        <Button
+          size="small"
+          type="link"
+          onClick={() => filter({ layout: 'task', patient: row.patient })}
+        >
+          查看 {row.group_size} 项
+        </Button>
+      ) : (
+        <Button type="link" size="small" onClick={() => open(row)}>
+          {!row.group_size
+            ? '打开评估'
+            : row.status === 'In Progress'
+              ? '继续评估'
+              : row.status === 'Assigned'
+                ? '开始评估'
+                : '查看结果'}
+        </Button>
+      )}
+      {row.status !== 'Cancelled' && (
+        <ProgressButton
+          bound={{ patient: row.patient, anchor: row.name }}
+          tab="items"
+          label="历次评估"
+        />
+      )}
+    </div>
+  );
   const progress = (r: S.Task) =>
     group(r) &&
     !!r.group_total && (
@@ -293,7 +311,7 @@ export default function AssessmentWorkstation() {
         {
           title: '操作',
           valueType: 'option',
-          width: 96,
+          width: 166,
           render: (_, row) => action(row),
         },
       ];

@@ -171,6 +171,7 @@ export type Context = {
     scale_min?: number;
     scale_max?: number;
     series_key?: string;
+    direction?: 'HigherBetter' | 'HigherWorse' | 'Descriptive';
     patient_encounter?: string;
     inpatient_record?: string;
   }[];

@@ -45,6 +45,7 @@ type Props = S.Bound & { onActivityChange: (v: Activity) => void };
 const kinds = {
   assessment: '评估结果',
   initial_report: '综合评定',
+  progress: '疗效分析',
   order: '康复医嘱',
   session: '治疗记录',
 };

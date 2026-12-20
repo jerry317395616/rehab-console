@@ -46,6 +46,7 @@ export type Assessment = {
   template_name_snapshot?: string;
   assessment_template?: string;
   template_digest?: string;
+  series_key?: string | null;
   validity: 'Current' | 'Superseded' | 'Voided';
   score_algorithm?: string;
   assessed_at?: string;

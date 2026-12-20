@@ -22,6 +22,7 @@ import {
   Tag,
 } from 'antd';
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { ProgressButton } from '../AssessmentProgress';
 import { errorMessage } from '../ChargeCatalog/feedback';
 import { confirmProps, popProps } from '../DoctorWorkstation/ClinicalSurface';
 import ui from '../DoctorWorkstation/ClinicalSurface.module.css';
@@ -694,6 +695,11 @@ function Work({
           )}
           {tab === 'compare' && (
             <>
+              <ProgressButton
+                bound={{ patient, key: encounter, episode }}
+                disabled={disabled}
+                label="查看本疗程分析"
+              />
               <ClinicalRows
                 title="同版本初评与末评"
                 rowKey={(p) => p.final.name}
@@ -792,6 +798,30 @@ function Work({
               )}
               {note || noteEdit ? (
                 <>
+                  {noteEdit && (
+                    <ProgressButton
+                      label="引用疗效分析"
+                      bound={{ patient, key: encounter, episode }}
+                      disabled={disabled}
+                      summary={(text) => {
+                        if (draft.outcome?.includes(text)) {
+                          message.info('当前小结已有这份分析');
+                          return;
+                        }
+                        const updated = [draft.outcome, text]
+                          .filter(Boolean)
+                          .join('\n');
+                        if (updated.length > 8000) {
+                          message.error(
+                            '追加后超过 8000 字，请先精简疗效与当前功能。',
+                          );
+                          return;
+                        }
+                        setDraft({ ...draft, outcome: updated });
+                        dirty();
+                      }}
+                    />
+                  )}
                   <Form.Item label="小结标题" required={noteEdit}>
                     <Input
                       aria-label="小结标题"

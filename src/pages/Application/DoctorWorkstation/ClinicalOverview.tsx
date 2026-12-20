@@ -11,6 +11,7 @@ import { ProCard } from '@ant-design/pro-components';
 import { Alert, Button, Empty, Select, Spin, Tooltip } from 'antd';
 import dayjs from 'dayjs';
 import { useState } from 'react';
+import { ProgressButton } from '../AssessmentProgress';
 import { ExecutionProgress, execution, type ListedOrder } from './OrderTables';
 import styles from './Overview.module.css';
 import type { Goal } from './pathway';
@@ -40,11 +41,21 @@ export function groupScores(history: S.AssessmentPoint[]) {
       continue;
     const value = JSON.stringify([
       task.assessment_template,
+      task.patient_encounter,
+      task.inpatient_record,
       task.series_key || null,
       task.series_key ? null : task.name,
     ]);
-    const group = groups.get(value) || {
-      value,
+    const id = history.some(
+      (r) =>
+        r.name !== task.name &&
+        r.assessed_at === task.assessed_at &&
+        r.series_key === task.series_key,
+    )
+      ? value + task.name
+      : value;
+    const group = groups.get(id) || {
+      value: id,
       label: task.template_name_snapshot || task.assessment_template,
       points: [] as Point[],
     };
@@ -53,7 +64,7 @@ export function groupScores(history: S.AssessmentPoint[]) {
       total_score: task.total_score,
       assessed_at: task.assessed_at,
     });
-    groups.set(value, group);
+    groups.set(id, group);
   }
   const series = Array.from(groups.values());
   for (const s of series)
@@ -164,7 +175,13 @@ function Trend({
   onOpen: (name: string) => void;
   now: string;
 }) {
-  const series = groupScores(context.assessment_history || []);
+  const series = groupScores(
+    (context.assessment_history || []).filter((r) =>
+      context.context.key.startsWith('ip:')
+        ? r.inpatient_record === context.context.key.slice(3)
+        : r.patient_encounter === context.context.key.slice(3),
+    ),
+  );
   const [selected, select] = useState<string>();
   const [days, setDays] = useState(0);
   const current = series.find((s) => s.value === selected) || series[0];
@@ -179,6 +196,14 @@ function Trend({
   );
   const last = points.at(-1);
   const diff = last ? last.total_score - points[0].total_score : 0;
+  const previous = points.at(-2);
+  const falling =
+    last &&
+    previous &&
+    ((last.direction === 'HigherBetter' &&
+      last.total_score < previous.total_score) ||
+      (last.direction === 'HigherWorse' &&
+        last.total_score > previous.total_score));
   return (
     <ProCard className={styles.card}>
       <header>
@@ -186,19 +211,28 @@ function Trend({
           <FundOutlined />
           康复进展
         </h3>
-        {lastDate && current && (
-          <Select
-            size="small"
-            aria-label="评估时间范围"
-            value={days}
-            onChange={setDays}
-            options={[
-              { value: 0, label: '可见记录' },
-              { value: 30, label: '近30天' },
-              { value: 90, label: '近90天' },
-            ]}
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+          {lastDate && current && (
+            <Select
+              size="small"
+              aria-label="评估时间范围"
+              value={days}
+              onChange={setDays}
+              options={[
+                { value: 0, label: '可见记录' },
+                { value: 30, label: '近30天' },
+                { value: 90, label: '近90天' },
+              ]}
+            />
+          )}
+          <ProgressButton
+            bound={{
+              patient: context.context.patient,
+              key: context.context.key,
+            }}
+            selected={last?.name}
           />
-        )}
+        </div>
       </header>
       {current && (
         <div className={styles.metrics}>
@@ -223,6 +257,9 @@ function Trend({
                   较图中首次 {diff > 0 ? '+' : ''}
                   {diff} 分
                 </span>
+              )}
+              {falling && (
+                <span style={{ color: '#ae4b1c' }}>较上次下降，请复核</span>
               )}
               <Button
                 type="link"

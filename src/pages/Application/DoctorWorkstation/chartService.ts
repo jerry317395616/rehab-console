@@ -20,7 +20,12 @@ export type Tag = {
   title: string;
   episode: string;
 };
-export type SourceKind = 'initial_report' | 'order' | 'session' | 'assessment';
+export type SourceKind =
+  | 'progress'
+  | 'initial_report'
+  | 'order'
+  | 'session'
+  | 'assessment';
 export type Ref = {
   name: string;
   kind: SourceKind;

@@ -6,6 +6,7 @@ export function compareAssessments(rows: Assessment[]) {
   const comparisons: { initial: Assessment; final: Assessment }[] = [];
   const eligible = rows.filter(
     (r) =>
+      r.series_key !== null &&
       r.linked &&
       r.validity === 'Current' &&
       r.assessed_at &&
@@ -22,6 +23,7 @@ export function compareAssessments(rows: Assessment[]) {
       a.name.localeCompare(b.name),
   )) {
     const key = JSON.stringify([
+      item.series_key,
       item.assessment_template,
       item.template_digest,
       item.score_algorithm,
