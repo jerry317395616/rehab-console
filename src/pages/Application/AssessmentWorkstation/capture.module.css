@@ -1,0 +1,100 @@
+.panel {
+  display: grid;
+  gap: 14px;
+  margin-top: 14px;
+  color: #17394b;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+.panel > * {
+  min-width: 0;
+}
+.panel [class~="ant-pro-card-body"] {
+  padding: 16px;
+}
+.panel p {
+  margin: 12px 0;
+}
+.band {
+  padding: 12px 16px;
+  background: #ebf7f5;
+  border-radius: 10px;
+  border-left: 3px solid #138273;
+}
+.band div,
+.meta {
+  font-size: 13px;
+  color: #496576;
+}
+.grid {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(auto-fit, minmax(min(188px, 100%), 1fr));
+}
+.grid > div {
+  border: 1px solid #dce7ee;
+  padding: 14px;
+  border-radius: 10px;
+  background: #f6f9fb;
+}
+.grid strong {
+  display: block;
+  color: #096f65;
+  font-size: 23px;
+  line-height: 1.8;
+  font-variant-numeric: tabular-nums;
+}
+.grid small {
+  font-size: 14px;
+}
+.grid span {
+  color: #516d7d;
+}
+.pair,
+.foot,
+.tags {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.pair {
+  gap: 20px;
+  justify-content: center;
+}
+.pair > div:last-child {
+  flex: 1 1 235px;
+  min-width: 0;
+}
+.foot {
+  justify-content: flex-end;
+  padding-top: 6px;
+}
+.foot button {
+  min-height: 40px;
+}
+.foot button:first-child {
+  margin-right: auto;
+}
+.tags [class~="ant-tag"] {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  padding: 3px 8px;
+}
+@media (pointer: coarse) {
+  .foot button {
+    min-height: 46px;
+  }
+}
+@media (max-width: 540px) {
+  .foot {
+    gap: 6px;
+  }
+  .foot button {
+    padding-inline: 10px;
+  }
+  .panel [class~="ant-pro-card-body"] {
+    padding: 12px;
+  }
+}

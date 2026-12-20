@@ -31,6 +31,7 @@ import {
   ClinicalTitle,
 } from '../PatientIntake/ClinicalSection';
 import { PatientIdentity } from '../PatientIntake/PatientIdentity';
+import DeviceCapture, { pendingCapture } from './DeviceCapture';
 import { activeSelf, SelfReview } from './SelfReview';
 import * as S from './service';
 import touch from './touch.module.css';
@@ -256,8 +257,12 @@ function AssessmentForm({
   const [review, stage] = useState(false);
   const reviewing = tablet && review;
   const waiting = activeSelf(data.self_report);
+  const capturing = pendingCapture(data.capture_status);
   const editable =
-    capabilities.can_edit && !data.coordination?.transfer && !waiting;
+    capabilities.can_edit &&
+    !data.coordination?.transfer &&
+    !waiting &&
+    !capturing;
   const advanced = !!task.rule_context;
   const answers = useMemo(
     () => S.answerRows(task.responses, scores),
@@ -472,10 +477,17 @@ function AssessmentForm({
           </Tag>
         }
       >
+        <DeviceCapture
+          data={data}
+          disabled={busy || dirty || waiting || !!data.coordination?.transfer}
+          sync={sync}
+        />
         {showSelf && (
           <SelfReview
             data={data}
-            disabled={busy || dirty || !!data.coordination?.transfer}
+            disabled={
+              busy || dirty || capturing || !!data.coordination?.transfer
+            }
             sync={sync}
           />
         )}
@@ -498,6 +510,13 @@ function AssessmentForm({
         <small>评估任务 {task.name}</small>
         {task.due_date && <small>要求完成 {task.due_date}</small>}
       </PatientIdentity>
+      {capturing && (
+        <Alert
+          type={data.capture_status === 'isolated' ? 'warning' : 'info'}
+          showIcon
+          title="设备采集尚未办结。请打开上方设备入口核对结果，或结束接收后继续手工评估。"
+        />
+      )}
       {waiting && (
         <Alert
           type="info"
