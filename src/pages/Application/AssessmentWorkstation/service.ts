@@ -16,6 +16,10 @@ export type Task = {
   name: string;
   patient: string;
   patient_name: string;
+  group_total?: number;
+  group_completed?: number;
+  group_size?: number;
+  titles?: string[];
   assessment_template: string;
   template_name_snapshot?: string;
   template_description?: string;
@@ -64,7 +68,9 @@ export type TaskResult = {
   capabilities: { can_edit: boolean; can_submit: boolean };
 };
 export type Workspace = TaskResult & {
-  related_tasks?: Pick<Task, 'name' | 'assessment_template' | 'status'>[];
+  related_tasks?: (Pick<Task, 'name' | 'assessment_template' | 'status'> & {
+    can_edit?: boolean;
+  })[];
   now?: string;
   identity: {
     name: string;
@@ -72,19 +78,27 @@ export type Workspace = TaskResult & {
     scope_label: string;
     sex?: string;
     age?: string | number;
-    episode?: { name: string };
+    episode?: { name: string; kind?: string; starts_at?: string };
   };
   timezone: string;
 };
 export type Answer = { idx: number; answered: 0 | 1; score: number | null };
 export type QueueFilters = {
+  layout?: 'patient' | 'task';
+  patient?: string;
   search: string;
   scope: string;
   view: string;
   stage?: string;
   page: number;
 };
-export type QueuePage = { tasks: Task[]; has_more: boolean; page?: number };
+export type QueuePage = {
+  date?: string;
+  counts?: Record<string, number>;
+  tasks: Task[];
+  has_more: boolean;
+  page?: number;
+};
 
 export function validPage(value: QueuePage, page: number) {
   return (
@@ -115,7 +129,7 @@ const workbench = 'assessment_workbench_api';
 export const listTasks = (filters: QueueFilters) =>
   get<QueuePage>(workbench, 'get_tasks', {
     ...filters,
-    patient: '',
+    patient: filters.patient || '',
   });
 export const workspace = (name: string) =>
   get<Workspace>(workbench, 'get_workspace', { name });

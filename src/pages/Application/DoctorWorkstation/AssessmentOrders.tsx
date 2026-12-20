@@ -40,7 +40,7 @@ const roles: Record<string, string> = {
   'Rehab Nurse': '康复护士',
 };
 type Person = { user?: string; role?: string };
-type Row = Person & { scale: A.Scale; reuse?: boolean };
+type Row = Person & { pkg?: A.ScaleSet; scale: A.Scale; reuse?: boolean };
 type Mode = 'queue' | 'save' | 'review';
 // Quick name filters only. These never determine clinical suitability or scoring.
 const domains: Record<string, RegExp> = {
@@ -140,6 +140,10 @@ export default function AssessmentOrders({
   const [ruleErrors, setErrors] = useState<Record<string, string>>({});
   const requests = useRef(new Set<string>());
   const [reviewer, setReviewer] = useState<string>();
+  const [route, setRoute] = useState<'person' | 'self' | 'dept'>('person');
+  const [department, setDepartment] = useState<string>();
+  const [choose, setChoose] = useState<A.ScaleSet>();
+  const [chosen, setChosen] = useState<string[]>([]);
   const [batch, setBatch] = useState<Person>({});
   const [due, setDue] = useState(siteNow?.slice(0, 10) || visit.date);
   const [notes, setNotes] = useState('');
@@ -205,7 +209,28 @@ export default function AssessmentOrders({
     pending.some(
       (r) => r.kind === 'Assessment' && r.template === id && r.stage === at,
     );
-  const pick = (ids: string[]) => {
+  const assignPerson = (row: Row, choice: Person) => {
+    const preference = row.pkg?.items.find(
+      (item) => item.template === row.scale.value,
+    )?.role;
+    const available = people.options.find(
+      (p) => p.value === choice.user,
+    )?.roles;
+    return {
+      ...row,
+      ...choice,
+      role:
+        choice.role ||
+        (preference && available?.includes(preference)
+          ? preference
+          : undefined),
+    };
+  };
+  const pick = (ids: string[], pkg?: A.ScaleSet) => {
+    if (pkg && selected.some((r) => ids.includes(r.scale.value))) {
+      message.warning('套餐包含已选量表，请先移除重复项或取消勾选可选项');
+      return;
+    }
     const fresh = ids.filter(
       (id) => !selected.some((r) => r.scale.value === id),
     );
@@ -224,11 +249,21 @@ export default function AssessmentOrders({
     fresh.forEach(check);
     setRows([
       ...selected,
-      ...fresh.map((id) => ({ scale: scales.get(id) as A.Scale, ...batch })),
+      ...fresh.map((id) =>
+        assignPerson({ scale: scales.get(id) as A.Scale, pkg }, batch),
+      ),
     ]);
+    setChoose(undefined);
     dirty();
   };
   const remove = (id: string) => {
+    const pkg = selected.find((r) => r.scale.value === id)?.pkg;
+    if (pkg?.items.some((i) => i.template === id && i.required)) {
+      setRows(selected.filter((r) => r.pkg?.id !== pkg.id));
+      message.info('已移除整套量表，可重新选用套餐');
+      dirty();
+      return;
+    }
     setRows(selected.filter((r) => r.scale.value !== id));
     dirty();
   };
@@ -298,23 +333,35 @@ export default function AssessmentOrders({
     !!notes.trim() &&
     !!date &&
     !expired &&
+    (route === 'dept'
+      ? !!department
+      : route === 'self'
+        ? !!catalog?.user
+        : true) &&
     selected.every(
       (r) =>
-        r.user && r.role && rules[r.scale.value] && !duplicate(r.scale.value),
+        (route !== 'person' || (r.user && r.role)) &&
+        rules[r.scale.value] &&
+        !duplicate(r.scale.value) &&
+        (!r.pkg || r.pkg.stages.includes(stage)),
     ) &&
     (!needReview || !!reviewer);
   const finish = (mode: Mode) => {
     if (!ready || disabled || saving) return;
     add(
-      selected.map(({ scale, user, role, reuse }) => ({
+      selected.map(({ scale, user, role, reuse, pkg }) => ({
         kind: 'Assessment',
         template: scale.value,
         stage,
-        role,
-        assignee: user,
+        ...(pkg ? { package_id: pkg.id, package_version: pkg.version } : {}),
+        ...(route === 'dept'
+          ? { route_department: department }
+          : route === 'self'
+            ? { assignee: catalog?.user, role: 'Rehab Physician' }
+            : { role, assignee: user }),
         notes: notes.trim(),
         due_date: date,
-        reuse_assessment: !!reuse,
+        reuse_assessment: route !== 'dept' && !!reuse,
         clinical_reviewer: rules[scale.value]?.required ? reviewer : undefined,
       })),
       mode,
@@ -469,9 +516,42 @@ export default function AssessmentOrders({
                 </Empty>
               ) : filter === '评估套餐' ? (
                 <>
-                  {!catalog?.bundles.length && (
-                    <Empty description="选中量表后可以保存为个人套餐" />
-                  )}
+                  {catalog?.packages
+                    ?.filter(
+                      (p) =>
+                        p.stages.includes(stage) &&
+                        [p.title, p.indication, p.department].some((v) =>
+                          v?.includes(search.trim()),
+                        ),
+                    )
+                    .map((p) => (
+                      <div key={p.id} className={ui.entry}>
+                        <div>
+                          <b>{p.title}</b>{' '}
+                          <Tag color="cyan">
+                            {p.department || '机构共享'} · V{p.version}
+                          </Tag>
+                          <small>
+                            {p.indication}　
+                            {p.items
+                              .map((i) => scales.get(i.template)?.label)
+                              .join('、')}
+                          </small>
+                        </div>
+                        <Button
+                          onClick={() => {
+                            setChoose(p);
+                            setChosen(p.items.map((i) => i.template));
+                          }}
+                        >
+                          选用套餐
+                        </Button>
+                      </div>
+                    ))}
+                  {!catalog?.bundles.length &&
+                    !catalog?.packages?.some((p) =>
+                      p.stages.includes(stage),
+                    ) && <Empty description="选中量表后可以保存为个人套餐" />}
                   {catalog?.bundles
                     .filter((b) => b.title.includes(search.trim()))
                     .map((b) => (
@@ -604,18 +684,61 @@ export default function AssessmentOrders({
               }
               headerBordered
             >
-              <div className={ui.row}>
-                <b>批量指定执行人</b>
-                {person(
-                  batch,
-                  (v) => {
-                    setBatch(v);
-                    setRows(selected.map((r) => ({ ...r, ...v })));
-                  },
-                  '批量指定执行人',
-                )}
-              </div>
-              {people.error && (
+              <Segmented
+                block
+                value={route}
+                options={[
+                  { label: '指定执行人', value: 'person' },
+                  { label: '本人评估', value: 'self' },
+                  { label: '科室分派', value: 'dept' },
+                ]}
+                onChange={(v) => {
+                  setRoute(v as typeof route);
+                  dirty();
+                }}
+              />
+              {route === 'self' && (
+                <p className={ui.note}>
+                  下达后请在「评估医嘱 →
+                  本人评估」填写并提交。执行资格由系统核验。
+                </p>
+              )}
+              {route === 'dept' && (
+                <Form.Item label="接收科室" required style={{ marginTop: 12 }}>
+                  <Select
+                    aria-label="接收科室"
+                    value={department}
+                    placeholder="选择本科室或院内其他科室"
+                    options={catalog?.departments?.map((value) => ({
+                      value,
+                      label: value,
+                    }))}
+                    onChange={(v) => {
+                      setDepartment(v);
+                      dirty();
+                    }}
+                    notFoundContent="暂无已配置有效负责人的科室"
+                  />
+                  <small>
+                    医嘱生效后，由接收科室负责人在「治疗分派 →
+                    评估分派」指定治疗师。
+                  </small>
+                </Form.Item>
+              )}
+              {route === 'person' && (
+                <div className={ui.row} style={{ marginTop: 12 }}>
+                  <b>批量指定执行人</b>
+                  {person(
+                    batch,
+                    (v) => {
+                      setBatch(v);
+                      setRows(selected.map((r) => assignPerson(r, v)));
+                    },
+                    '批量指定执行人',
+                  )}
+                </div>
+              )}
+              {route === 'person' && people.error && (
                 <Alert
                   title={people.error}
                   action={<Button onClick={people.retry}>重试</Button>}
@@ -643,24 +766,53 @@ export default function AssessmentOrders({
                     <div className={ui.row}>
                       <b>{r.scale.label}</b>
                       <Space wrap>
-                        {person(
-                          r,
-                          (v) =>
-                            setRows(
-                              selected.map((row, j) =>
-                                i === j ? { ...row, ...v } : row,
+                        {route === 'person' &&
+                          person(
+                            r,
+                            (v) =>
+                              setRows(
+                                selected.map((row, j) =>
+                                  i === j ? assignPerson(row, v) : row,
+                                ),
                               ),
-                            ),
-                          r.scale.label + '执行人',
-                        )}
+                            r.scale.label + '执行人',
+                          )}
                         <Button
                           type="text"
+                          title={
+                            r.pkg?.items.some(
+                              (it) => it.template === id && it.required,
+                            )
+                              ? '移除整个套餐'
+                              : '移除量表'
+                          }
                           aria-label={'移除' + r.scale.label}
                           icon={<DeleteOutlined />}
                           onClick={() => remove(id)}
                         />
                       </Space>
                     </div>
+                    {r.pkg && (
+                      <small>
+                        {r.pkg.title} ·{' '}
+                        {r.pkg.items.find((it) => it.template === id)?.required
+                          ? '必选，移除将取消整套'
+                          : '可选'}
+                        　
+                        {
+                          roles[
+                            r.pkg.items.find((it) => it.template === id)
+                              ?.role || ''
+                          ]
+                        }
+                      </small>
+                    )}
+                    {r.pkg && !r.pkg.stages.includes(stage) && (
+                      <Alert
+                        type="warning"
+                        title="套餐不适用于此阶段，请切换阶段或移除套餐"
+                      />
+                    )}
                     {duplicate(id) && (
                       <Alert type="error" title="待开清单中已存在同阶段量表" />
                     )}
@@ -729,18 +881,25 @@ export default function AssessmentOrders({
                     }}
                   />
                 </Form.Item>
-                <Checkbox
-                  checked={!!selected.length && selected.every((r) => r.reuse)}
-                  disabled={!selected.length}
-                  onChange={(e) => {
-                    setRows(
-                      selected.map((r) => ({ ...r, reuse: e.target.checked })),
-                    );
-                    dirty();
-                  }}
-                >
-                  同次就诊、同阶段、同量表存在有效待办时引用已有任务
-                </Checkbox>
+                {route !== 'dept' && (
+                  <Checkbox
+                    checked={
+                      !!selected.length && selected.every((r) => r.reuse)
+                    }
+                    disabled={!selected.length}
+                    onChange={(e) => {
+                      setRows(
+                        selected.map((r) => ({
+                          ...r,
+                          reuse: e.target.checked,
+                        })),
+                      );
+                      dirty();
+                    }}
+                  >
+                    同次就诊、同阶段、同量表存在有效待办时引用已有任务
+                  </Checkbox>
+                )}
               </Form>
             </ProCard>
           </aside>
@@ -782,6 +941,38 @@ export default function AssessmentOrders({
           </Space>
         </div>
       </div>
+      <Modal
+        open={!!choose}
+        title={choose?.title}
+        onCancel={() => setChoose(undefined)}
+        okText="加入所选量表"
+        cancelText="取消"
+        okButtonProps={{ disabled: !chosen.length }}
+        onOk={() => pick(chosen, choose)}
+      >
+        <p>
+          {choose?.indication}　{choose?.department || '机构共享'} · V
+          {choose?.version}
+        </p>
+        {choose?.items.map((i) => (
+          <div className={ui.line} key={i.template}>
+            <Checkbox
+              disabled={i.required}
+              checked={chosen.includes(i.template)}
+              onChange={(e) =>
+                setChosen(
+                  e.target.checked
+                    ? [...chosen, i.template]
+                    : chosen.filter((t) => t !== i.template),
+                )
+              }
+            >
+              {scales.get(i.template)?.label}
+            </Checkbox>
+            <Tag>{i.required ? '必选' : '可选'}</Tag> {roles[i.role || '']}
+          </div>
+        ))}
+      </Modal>
       <Modal
         open={title !== undefined}
         title="保存个人评估套餐"

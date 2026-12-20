@@ -16,6 +16,7 @@ import { useEffect, useRef, useState } from 'react';
 import { errorMessage } from '../ChargeCatalog/feedback';
 import { DataTitle, dataStyles, RecordLabel } from '../DataWorkspace';
 import { OpsDetailTable } from '../OpsWorkspace';
+import AssessmentPackages from './AssessmentPackages';
 import ScaleEditor from './ScaleEditor';
 import ScaleReview from './ScaleReview';
 import * as S from './service';
@@ -23,10 +24,15 @@ import * as S from './service';
 export default function ScaleBank() {
   const { message } = App.useApp();
   const location = useLocation();
+  const [packageMode, setPackageMode] = useState(false);
   const [statusFilter, setStatusFilter] = useState('');
   const table = useRef<ActionType>(null);
   const target = new URLSearchParams(location.search).get('scaleVersion') || '';
-  const [rights, setRights] = useState({ can_author: false, can_new: false });
+  const [rights, setRights] = useState({
+    can_author: false,
+    can_new: false,
+    can_packages: false,
+  });
   const [editor, setEditor] = useState<S.EditorData>();
   const [editorLoading, setEditorLoading] = useState(false);
   const [detail, setDetail] = useState<S.Version>();
@@ -232,60 +238,71 @@ export default function ScaleBank() {
       )}
       <Tabs
         aria-label="按量表状态筛选"
-        activeKey={statusFilter || 'all'}
-        onChange={(key) => setStatusFilter(key === 'all' ? '' : key)}
+        activeKey={packageMode ? 'packages' : statusFilter || 'all'}
+        onChange={(key) => {
+          setPackageMode(key === 'packages');
+          if (key !== 'packages') setStatusFilter(key === 'all' ? '' : key);
+        }}
         items={[
           { key: 'all', label: '全部量表' },
+          ...(rights.can_packages
+            ? [{ key: 'packages', label: '评估套餐' }]
+            : []),
           ...Object.entries(S.labels).map(([key, label]) => ({ key, label })),
         ]}
       />
-      <OpsDetailTable<S.CatalogRow>
-        locale={{ emptyText: '当前状态下未找到匹配的量表。' }}
-        className={dataStyles.directory}
-        headerTitle={<DataTitle icon={<ReadOutlined />}>量表目录</DataTitle>}
-        params={{ status: statusFilter || undefined }}
-        onReset={() => setStatusFilter('')}
-        actionRef={table}
-        rowKey="key"
-        columns={columns}
-        scroll={{ x: 900 }}
-        search={{ labelWidth: 'auto' }}
-        pagination={{ defaultPageSize: 20, showSizeChanger: false }}
-        request={async ({ keyword, status, current, pageSize }) => {
-          try {
-            const result = await S.catalog({
-              keyword,
-              status,
-              current,
-              page_size: pageSize,
-            });
-            setRights({
-              can_author: result.can_author,
-              can_new: result.can_new,
-            });
-            setCatalogFailure('');
-            return { ...result, success: true };
-          } catch (error) {
-            setCatalogFailure(errorMessage(error));
-            return { data: [], total: 0, success: false };
+      {packageMode && rights.can_packages ? (
+        <AssessmentPackages />
+      ) : (
+        <OpsDetailTable<S.CatalogRow>
+          locale={{ emptyText: '当前状态下未找到匹配的量表。' }}
+          className={dataStyles.directory}
+          headerTitle={<DataTitle icon={<ReadOutlined />}>量表目录</DataTitle>}
+          params={{ status: statusFilter || undefined }}
+          onReset={() => setStatusFilter('')}
+          actionRef={table}
+          rowKey="key"
+          columns={columns}
+          scroll={{ x: 900 }}
+          search={{ labelWidth: 'auto' }}
+          pagination={{ defaultPageSize: 20, showSizeChanger: false }}
+          request={async ({ keyword, status, current, pageSize }) => {
+            try {
+              const result = await S.catalog({
+                keyword,
+                status,
+                current,
+                page_size: pageSize,
+              });
+              setRights({
+                can_author: result.can_author,
+                can_new: result.can_new,
+                can_packages: !!result.can_packages,
+              });
+              setCatalogFailure('');
+              return { ...result, success: true };
+            } catch (error) {
+              setCatalogFailure(errorMessage(error));
+              return { data: [], total: 0, success: false };
+            }
+          }}
+          toolBarRender={() =>
+            rights.can_new
+              ? [
+                  <Button
+                    key="new"
+                    icon={<PlusOutlined aria-hidden />}
+                    type="primary"
+                    loading={editorLoading}
+                    onClick={() => openEditor({})}
+                  >
+                    新增量表
+                  </Button>,
+                ]
+              : []
           }
-        }}
-        toolBarRender={() =>
-          rights.can_new
-            ? [
-                <Button
-                  key="new"
-                  icon={<PlusOutlined aria-hidden />}
-                  type="primary"
-                  loading={editorLoading}
-                  onClick={() => openEditor({})}
-                >
-                  新增量表
-                </Button>,
-              ]
-            : []
-        }
-      />
+        />
+      )}
       {editor && (
         <ScaleEditor
           data={editor}

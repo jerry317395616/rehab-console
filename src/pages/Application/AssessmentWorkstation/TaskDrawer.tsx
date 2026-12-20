@@ -157,7 +157,13 @@ export default function TaskDrawer({
           setBusy={setBusy}
           dirty={dirty && !leaving}
           setDirty={setDirty}
-          completed={(result, keep) => {
+          completed={(result, keep, next) => {
+            if (next && !keep && result.task.status === 'Completed') {
+              setDirty(false);
+              saved();
+              setTarget(next);
+              return;
+            }
             setData({ ...data, ...result });
             setDirty(keep);
             setNotice(
@@ -181,7 +187,7 @@ type FormProps = {
   setDirty: (v: boolean) => void;
   switchTo: (id: string) => void;
   notice: string;
-  completed: (result: S.TaskResult, keep: boolean) => void;
+  completed: (result: S.TaskResult, keep: boolean, next?: string) => void;
 };
 
 function AssessmentForm({
@@ -283,7 +289,17 @@ function AssessmentForm({
     setDirty(true);
     setError('');
   };
-  const save = async (submit: boolean, automatic = false) => {
+  const outpatientDate =
+    task.stage === 'Initial' && identity.episode?.kind === 'Patient Encounter'
+      ? identity.episode.starts_at?.slice(0, 10)
+      : undefined;
+  const nextTask = data.related_tasks?.find(
+    (r) =>
+      r.name !== task.name &&
+      r.can_edit &&
+      ['Assigned', 'In Progress'].includes(r.status),
+  );
+  const save = async (submit: boolean, automatic = false, next?: string) => {
     if (pending.current || !editable || (advanced && !rule)) return;
     if (
       submit &&
@@ -315,7 +331,7 @@ function AssessmentForm({
         );
         return;
       }
-      completed(result, changes.current !== version);
+      completed(result, changes.current !== version, next);
     } catch (reason) {
       setError(errorMessage(reason));
     } finally {
@@ -653,12 +669,23 @@ function AssessmentForm({
             <ClinicalSection title="评估记录" icon={<FormOutlined />}>
               <Form.Item
                 label={`实际评估时间（${data.timezone}）`}
+                extra={
+                  outpatientDate
+                    ? '本次门诊初评日期 ' + outpatientDate
+                    : undefined
+                }
                 required={editable}
               >
                 <Input
                   id={`${fieldPrefix}-time`}
                   aria-label="实际评估时间"
                   type="datetime-local"
+                  min={
+                    outpatientDate ? outpatientDate + 'T00:00:00' : undefined
+                  }
+                  max={
+                    outpatientDate ? outpatientDate + 'T23:59:59' : undefined
+                  }
                   step={1}
                   value={assessed.slice(0, 19).replace(' ', 'T')}
                   onChange={(e) => {
@@ -714,6 +741,25 @@ function AssessmentForm({
             >
               保存草稿
             </Button>
+            {capabilities.can_submit && nextTask && (
+              <Popconfirm
+                title="提交本项并打开下一张量表？"
+                description={
+                  identity.patient_name +
+                  ' · ' +
+                  identity.name +
+                  ' · 下一项 ' +
+                  nextTask.assessment_template
+                }
+                okText="确认并继续"
+                cancelText="继续填写"
+                onConfirm={() => save(true, false, nextTask.name)}
+              >
+                <Button disabled={busy || (advanced && !rule)}>
+                  提交并下一项
+                </Button>
+              </Popconfirm>
+            )}
             {capabilities.can_submit && (
               <Popconfirm
                 title="提交并归档本次评估？"

@@ -211,6 +211,7 @@ export const catalog = (params: Record<string, unknown>) =>
     total: number;
     can_author: boolean;
     can_new: boolean;
+    can_packages?: boolean;
   }>(api, 'get_catalog', params);
 export const editor = (params: {
   template?: string;

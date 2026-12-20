@@ -148,3 +148,42 @@
     padding: 4px 8px;
   }
 }
+
+.switch {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px 0;
+  flex: none;
+  color: #53697a;
+}
+.count {
+  display: inline-block;
+  background: #eaf4f2;
+  color: #16685f;
+  border-radius: 10px;
+  min-width: 20px;
+  text-align: center;
+  padding: 0 5px;
+  font-size: 12px;
+}
+.completion {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.completion small {
+  white-space: nowrap;
+}
+@container assessment (max-width: 600px) {
+  .switch small {
+    display: none;
+  }
+  .switch {
+    padding-top: 4px;
+  }
+  .switch [class~="ant-tag"] {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}

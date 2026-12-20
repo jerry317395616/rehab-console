@@ -39,6 +39,7 @@ import {
 } from 'antd';
 import dayjs from 'dayjs';
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { MyEvaluations } from '../AssessmentWorkstation/Assignments';
 import { errorMessage } from '../ChargeCatalog/feedback';
 import { inbox } from '../Followup/service';
 import PatientOutcome from '../PatientOutcome';
@@ -1149,6 +1150,14 @@ export default function DoctorWorkstation({
                     disabled={locked}
                     onClick={() => refreshContext().catch(fail)}
                   />
+                  {orderKind === 'Assessment' && context.can_open && (
+                    <MyEvaluations
+                      key={context.context.key}
+                      context={context}
+                      disabled={locked}
+                      refresh={() => refreshContext().catch(fail)}
+                    />
+                  )}
                   {orderKind === 'Assessment' && (
                     <Button
                       disabled={locked}
@@ -2002,6 +2011,19 @@ function PlanDetails({ value }: { value: Record<string, unknown> }) {
           />
         </>
       )}
+      {!!value.awaiting_department && (
+        <Alert
+          type="warning"
+          showIcon
+          title="停止后将撤回待分派申请，科室将不能继续派工。"
+        />
+      )}
+      {!!value.route_department && (
+        <Alert
+          type="info"
+          title={'复核通过后由 ' + String(value.route_department) + ' 分派评估'}
+        />
+      )}
       {value.kind === 'Assessment' && (
         <Typography.Text type="secondary">
           保留已完成或关闭的评估 {Number(value.retained_count || 0)}{' '}
@@ -2081,7 +2103,16 @@ function ItemDetails({ item }: { item: S.OrderItem }) {
             ? [{ title: '下达或复核医师账号', dataIndex: 'clinical_reviewer' }]
             : []),
           ...(item.kind === 'Assessment'
-            ? [{ title: '评估执行人', dataIndex: 'assignee' }]
+            ? [
+                {
+                  title: '评估执行人',
+                  dataIndex: 'assignee',
+                  render: () =>
+                    item.route_department
+                      ? '科室分派 · ' + item.route_department
+                      : text(item.assignee),
+                },
+              ]
             : []),
           ...(item.team ? [{ title: '接收治疗组', dataIndex: 'team' }] : []),
           ...(item.assigned_therapist

@@ -257,3 +257,79 @@ it('distinguishes an empty authorized catalog from a failed search and can reloa
   await button('查看全部量表').click();
   await expect.element(button('选择活动评估')).toBeVisible();
 });
+
+it.each(['本人评估', '科室分派'])(
+  'orders an eligible versioned shared set for %s',
+  async (route) => {
+    await page.viewport(1440, 900);
+    const add = vi.fn();
+    request.mockReset().mockImplementation(async (url: string) => {
+      if (url.endsWith('.picker'))
+        return {
+          message: {
+            user: 'doc',
+            scales,
+            recent: [],
+            favorites: [],
+            bundles: [],
+            departments: ['评定科'],
+            packages: [
+              {
+                id: 'P',
+                version: 3,
+                title: '共享套餐',
+                stages: ['Initial'],
+                items: [
+                  { template: 'A', required: true },
+                  { template: 'B', required: false },
+                ],
+              },
+            ],
+          },
+        };
+      if (url.endsWith('.check_scale')) return { message: { required: false } };
+      return { message: [] };
+    });
+    await render(
+      <App>
+        <AssessmentOrders
+          pending={[]}
+          context={context}
+          disabled={false}
+          onDirty={vi.fn()}
+          onClose={vi.fn()}
+          single={vi.fn()}
+          add={add}
+        />
+      </App>,
+    );
+    await button('评估套餐').click();
+    await button('选用套餐').click();
+    await expect
+      .element(page.getByRole('checkbox', { name: '活动评估' }))
+      .toBeDisabled();
+    await page.getByRole('checkbox', { name: '能力评估' }).click();
+    await button('加入所选量表').click();
+    await page.getByText(route, { exact: true }).click();
+    if (route === '科室分派') {
+      await page.getByLabelText('接收科室', { exact: true }).click();
+      await page.getByText('评定科', { exact: true }).last().click();
+    }
+    await page
+      .getByPlaceholder('填写评估目的、重点及注意事项')
+      .fill('评估说明');
+    await button('加入待开清单').click();
+    const [order] = add.mock.calls[0];
+    expect(order).toHaveLength(1);
+    expect(order[0]).toMatchObject({
+      template: 'A',
+      package_id: 'P',
+      package_version: 3,
+      due_date: '2026-12-19',
+      ...(route === '本人评估'
+        ? { assignee: 'doc', role: 'Rehab Physician' }
+        : { route_department: '评定科' }),
+    });
+    if (route === '科室分派') expect(order[0].assignee).toBeUndefined();
+  },
+);

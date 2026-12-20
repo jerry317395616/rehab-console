@@ -13,7 +13,29 @@ export type Personal = {
   }[];
   version: string;
 };
-export type Catalog = Personal & { recent: string[]; scales: Scale[] };
+export type SetItem = { template: string; required: boolean; role?: string };
+export type ScaleSet = {
+  id: string;
+  version: number;
+  title: string;
+  company: string;
+  department?: string;
+  enabled: boolean;
+  stages: string[];
+  min_age?: number;
+  max_age?: number;
+  indication?: string;
+  items: SetItem[];
+  saved_at?: string;
+  actor?: string;
+};
+export type Catalog = Personal & {
+  user?: string;
+  departments?: string[];
+  packages?: ScaleSet[];
+  recent: string[];
+  scales: Scale[];
+};
 export type Problem = {
   title: string;
   source: string;

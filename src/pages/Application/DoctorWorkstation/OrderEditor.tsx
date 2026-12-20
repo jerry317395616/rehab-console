@@ -325,6 +325,18 @@ export default function OrderEditor({
         (r) => r.assessment_template === template && r.status === 'Completed',
       )
     : undefined;
+  const fixedInitial =
+    !treatment &&
+    (stage || initial?.stage || stagePreset || 'Initial') === 'Initial' &&
+    context.visit.row.kind === 'outpatient' &&
+    !!context.visit.row.date;
+  const expiredInitial =
+    fixedInitial && siteNow && context.visit.row.date < siteNow.slice(0, 10);
+  const routeDept = initial?.route_department;
+  useEffect(() => {
+    if (fixedInitial)
+      form.setFieldValue('due_date', dayjs(context.visit.row.date));
+  }, [fixedInitial, form, context.visit.row.date]);
   const hospitalDate = siteNow ? dayjs(siteNow.slice(0, 10)) : undefined;
   function preset(fields: Record<string, unknown>) {
     edited.current = true;
@@ -577,6 +589,7 @@ export default function OrderEditor({
               form={formId}
               disabled={
                 disabled ||
+                !!expiredInitial ||
                 !!blocker ||
                 !currentRule?.rule ||
                 (!treatment &&
@@ -707,6 +720,7 @@ export default function OrderEditor({
               }
               if (
                 !treatment &&
+                !routeDept &&
                 (selectedAssessor?.value !== v.assignee ||
                   !roleOptions.some((option) => option.value === v.role))
               ) {
@@ -827,10 +841,12 @@ export default function OrderEditor({
                 : {
                     ...common,
                     template: String(v.template),
-                    assignee: String(v.assignee),
-                    role: String(v.role),
+                    assignee: routeDept ? undefined : String(v.assignee),
+                    role: routeDept ? undefined : String(v.role),
                     stage: String(v.stage),
-                    due_date: String(v.due_date),
+                    due_date: fixedInitial
+                      ? context.visit.row.date
+                      : String(v.due_date),
                     reuse_assessment: Boolean(v.reuse_assessment),
                   };
               if (again) {
@@ -1483,29 +1499,44 @@ export default function OrderEditor({
                   <ProFormDatePicker
                     name="due_date"
                     label="要求完成日期"
-                    fieldProps={{ style: { width: '100%' } }}
+                    fieldProps={{
+                      disabled: fixedInitial,
+                      style: { width: '100%' },
+                    }}
                     rules={[{ required: true }]}
                   />
                   <Col xs={24} md={12}>
                     <div className={browser.dateButtons}>
-                      {[0, 1, 3, 7].map((n, i) => {
-                        const date = hospitalDate?.add(n, 'day');
-                        return (
-                          <Button
-                            key={n}
-                            size="small"
-                            disabled={disabled || !date?.isValid()}
-                            type={
-                              dueDate && date?.isSame(dueDate, 'day')
-                                ? 'primary'
-                                : 'default'
-                            }
-                            onClick={() => preset({ due_date: date })}
-                          >
-                            {['今天', '明天', '3 天后', '7 天后'][i]}
-                          </Button>
-                        );
-                      })}
+                      {fixedInitial ? (
+                        <Alert
+                          showIcon
+                          type={expiredInitial ? 'warning' : 'info'}
+                          title={
+                            expiredInitial
+                              ? '初评日期已过，请核对接诊记录'
+                              : '门诊初评须在接诊日完成'
+                          }
+                        />
+                      ) : (
+                        [0, 1, 3, 7].map((n, i) => {
+                          const date = hospitalDate?.add(n, 'day');
+                          return (
+                            <Button
+                              key={n}
+                              size="small"
+                              disabled={disabled || !date?.isValid()}
+                              type={
+                                dueDate && date?.isSame(dueDate, 'day')
+                                  ? 'primary'
+                                  : 'default'
+                              }
+                              onClick={() => preset({ due_date: date })}
+                            >
+                              {['今天', '明天', '3 天后', '7 天后'][i]}
+                            </Button>
+                          );
+                        })
+                      )}
                     </div>
                   </Col>
                 </ClinicalFormGroup>
@@ -1513,70 +1544,82 @@ export default function OrderEditor({
                   anchorId={`${formId}-period`}
                   title="评估执行安排"
                 >
-                  <ProFormSelect<string, S.Choice>
-                    name="assignee"
-                    label="评估执行人"
-                    placeholder="搜索姓名或账号"
-                    showSearch
-                    request={({ keyWords }) => loadAssessors(keyWords)}
-                    fieldProps={{
-                      filterOption: false,
-                      notFoundContent:
-                        '未找到可选执行人。请核对姓名、账号、评估岗位及患者和机构的授权范围。',
-                      onChange: (value, option) => {
-                        const person =
-                          value && !Array.isArray(option) ? option : undefined;
-                        const choices = assessorRoles(person);
-                        setAssessor(person);
-                        form.setFieldValue(
-                          'role',
-                          choices.length === 1 ? choices[0].value : undefined,
-                        );
-                      },
-                    }}
-                    rules={[{ required: true, message: '请选择评估执行人。' }]}
-                  />
-                  <ProFormSelect
-                    name="role"
-                    label="评估执行岗位"
-                    placeholder={
-                      assignee ? '请选择本次评估岗位' : '请先选择评估执行人'
-                    }
-                    disabled={
-                      disabled ||
-                      !roleOptions.length ||
-                      (roleOptions.length === 1 &&
-                        role === roleOptions[0].value)
-                    }
-                    options={
-                      role && obsoleteRole
-                        ? [
-                            {
-                              value: role,
-                              label: roles[role] || role,
-                              disabled: true,
-                            },
-                            ...roleOptions,
-                          ]
-                        : roleOptions
-                    }
-                    extra={
-                      roleNotice && (
-                        <Typography.Text type="warning">
-                          {roleNotice}
-                        </Typography.Text>
-                      )
-                    }
-                    rules={[
-                      { required: true, message: '请选择本次评估岗位。' },
-                    ]}
-                  />
-                  <ProFormCheckbox
-                    name="reuse_assessment"
-                    colProps={{ span: 24 }}
-                  >
-                    同次就诊、同阶段、同量表已有有效待办时，明确引用已有任务
-                  </ProFormCheckbox>
+                  {routeDept ? (
+                    <Alert type="info" title={'科室分派 · ' + routeDept} />
+                  ) : (
+                    <>
+                      <ProFormSelect<string, S.Choice>
+                        name="assignee"
+                        label="评估执行人"
+                        placeholder="搜索姓名或账号"
+                        showSearch
+                        request={({ keyWords }) => loadAssessors(keyWords)}
+                        fieldProps={{
+                          filterOption: false,
+                          notFoundContent:
+                            '未找到可选执行人。请核对姓名、账号、评估岗位及患者和机构的授权范围。',
+                          onChange: (value, option) => {
+                            const person =
+                              value && !Array.isArray(option)
+                                ? option
+                                : undefined;
+                            const choices = assessorRoles(person);
+                            setAssessor(person);
+                            form.setFieldValue(
+                              'role',
+                              choices.length === 1
+                                ? choices[0].value
+                                : undefined,
+                            );
+                          },
+                        }}
+                        rules={[
+                          { required: true, message: '请选择评估执行人。' },
+                        ]}
+                      />
+                      <ProFormSelect
+                        name="role"
+                        label="评估执行岗位"
+                        placeholder={
+                          assignee ? '请选择本次评估岗位' : '请先选择评估执行人'
+                        }
+                        disabled={
+                          disabled ||
+                          !roleOptions.length ||
+                          (roleOptions.length === 1 &&
+                            role === roleOptions[0].value)
+                        }
+                        options={
+                          role && obsoleteRole
+                            ? [
+                                {
+                                  value: role,
+                                  label: roles[role] || role,
+                                  disabled: true,
+                                },
+                                ...roleOptions,
+                              ]
+                            : roleOptions
+                        }
+                        extra={
+                          roleNotice && (
+                            <Typography.Text type="warning">
+                              {roleNotice}
+                            </Typography.Text>
+                          )
+                        }
+                        rules={[
+                          { required: true, message: '请选择本次评估岗位。' },
+                        ]}
+                      />
+                      <ProFormCheckbox
+                        name="reuse_assessment"
+                        colProps={{ span: 24 }}
+                      >
+                        同次就诊、同阶段、同量表已有有效待办时，明确引用已有任务
+                      </ProFormCheckbox>
+                    </>
+                  )}
                   <Col span={24}>
                     <Alert
                       type="info"

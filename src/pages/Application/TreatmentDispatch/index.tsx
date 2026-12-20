@@ -34,6 +34,7 @@ import {
   Typography,
 } from 'antd';
 import { useEffect, useState } from 'react';
+import { AssessmentRouting } from '../AssessmentWorkstation/Assignments';
 import { OpsIdentity } from '../OpsWorkspace';
 import Consultations from '../PatientIntake/Consultations';
 import panel from '../QueueWorkspace.module.css';
@@ -552,7 +553,10 @@ export default function TreatmentDispatch({
           />
           <div className={styles.headerActions}>
             {options.can_route_consults && (
-              <Button onClick={() => route(true)}>会诊分派</Button>
+              <>
+                <AssessmentRouting />
+                <Button onClick={() => route(true)}>会诊分派</Button>
+              </>
             )}
             <Typography.Text type="secondary" role="status">
               {result

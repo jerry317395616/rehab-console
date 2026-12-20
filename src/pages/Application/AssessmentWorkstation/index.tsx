@@ -5,7 +5,19 @@ import {
   SearchOutlined,
 } from '@ant-design/icons';
 import { ProCard, type ProColumns, ProTable } from '@ant-design/pro-components';
-import { Alert, Badge, Button, Empty, Grid, Input, Select, Tabs } from 'antd';
+import {
+  Alert,
+  Badge,
+  Button,
+  Empty,
+  Grid,
+  Input,
+  Progress,
+  Segmented,
+  Select,
+  Tabs,
+  Tag,
+} from 'antd';
 import { useEffect, useState } from 'react';
 import { errorMessage } from '../ChargeCatalog/feedback';
 import panel from '../QueueWorkspace.module.css';
@@ -18,6 +30,7 @@ const views = [
   { key: 'today', label: '今日到期' },
   { key: 'overdue', label: '已逾期' },
   { key: 'progress', label: '填写中' },
+  { key: 'completed', label: '今日完成' },
   { key: 'results', label: '已完成' },
   { key: 'all', label: '全部状态' },
 ];
@@ -27,6 +40,7 @@ const stages = [
 ];
 const initial: S.QueueFilters = {
   search: '',
+  layout: 'patient',
   scope: 'mine',
   view: 'pending',
   page: 1,
@@ -101,16 +115,66 @@ export default function AssessmentWorkstation() {
     setFilters({ ...filters, ...change, search: keyword, page: 1 });
   };
   const filtered = Boolean(
-    filters.search || filters.stage || filters.view !== 'pending',
+    filters.patient ||
+      filters.search ||
+      filters.stage ||
+      filters.view !== 'pending',
   );
-  const clear = () => filter({ search: '', stage: '', view: 'pending' });
-  const action = (row: S.Task) => (
-    <Button type="link" size="small" onClick={() => open(row)}>
-      打开评估
-    </Button>
-  );
+  const clear = () =>
+    filter({ patient: '', search: '', stage: '', view: 'pending' });
+  const grouped = filters.layout === 'patient';
+  const group = (row: S.Task) => grouped && row.group_size != null;
+  const action = (row: S.Task) =>
+    group(row) && (row.group_size || 0) > 1 ? (
+      <Button
+        size="small"
+        type="link"
+        onClick={() => filter({ layout: 'task', patient: row.patient })}
+      >
+        查看 {row.group_size} 项
+      </Button>
+    ) : (
+      <Button type="link" size="small" onClick={() => open(row)}>
+        {!row.group_size
+          ? '打开评估'
+          : row.status === 'In Progress'
+            ? '继续评估'
+            : row.status === 'Assigned'
+              ? '开始评估'
+              : '查看结果'}
+      </Button>
+    );
+  const progress = (r: S.Task) =>
+    group(r) &&
+    !!r.group_total && (
+      <span className={styles.completion}>
+        <Progress
+          size="small"
+          showInfo={false}
+          strokeColor="#107c72"
+          percent={Math.round((100 * (r.group_completed || 0)) / r.group_total)}
+        />
+        <small>
+          {r.group_completed} / {r.group_total}
+        </small>
+      </span>
+    );
+  const title = (r: S.Task) =>
+    group(r)
+      ? r.titles?.join('、') + (Number(r.group_size) > 3 ? ' 等' : '')
+      : r.assessment_template;
   const due = (row: S.Task) => (
-    <span className={filters.view === 'overdue' ? styles.overdue : undefined}>
+    <span
+      className={
+        filters.view === 'overdue' ||
+        (page?.date &&
+          row.due_date &&
+          row.due_date < page.date &&
+          ['Assigned', 'In Progress'].includes(row.status))
+          ? styles.overdue
+          : undefined
+      }
+    >
       {row.due_date || '未指定'}
     </span>
   );
@@ -134,13 +198,17 @@ export default function AssessmentWorkstation() {
                   .join(' · ')}
               </small>
               <span>
-                {row.assessment_template} · {stage(row)}
+                {title(row)} ·{' '}
+                {group(row) ? row.group_size + ' 项' : stage(row)}
               </span>
               <span>
-                截止 {due(row)} · {row.assigned_to || '未分配'}
+                {group(row) ? '最早截止' : '截止'} {due(row)}{' '}
+                {(!group(row) || row.group_size === 1) &&
+                  ' · ' + (row.assigned_to || '未分配')}
               </span>
+              {progress(row)}
               <div className={styles.line}>
-                <small>{row.name}</small>
+                <small>{group(row) ? '当前筛选结果' : row.name}</small>
                 {action(row)}
               </div>
             </div>
@@ -157,7 +225,11 @@ export default function AssessmentWorkstation() {
                 className={styles.patient}
                 type="link"
                 size="small"
-                onClick={() => open(row)}
+                onClick={() =>
+                  group(row) && Number(row.group_size) > 1
+                    ? filter({ layout: 'task', patient: row.patient })
+                    : open(row)
+                }
               >
                 {row.patient_name || row.patient}
               </Button>
@@ -166,27 +238,31 @@ export default function AssessmentWorkstation() {
           ),
         },
         {
-          title: '评估量表 / 任务编号',
+          title: grouped ? '匹配的量表' : '评估量表 / 任务编号',
           dataIndex: 'assessment_template',
           width: '28%',
           render: (_, row) => (
             <div className={styles.stack}>
-              <span>{row.assessment_template}</span>
-              <small>
-                {compact && <>{stage(row)} · </>}
-                {row.name}
-              </small>
+              <span>{title(row)}</span>
+              {group(row) ? (
+                <small>{row.group_size} 项匹配</small>
+              ) : (
+                <small>
+                  {compact && <>{stage(row)} · </>}
+                  {row.name}
+                </small>
+              )}
             </div>
           ),
         },
         {
           title: '阶段',
-          hideInTable: compact,
+          hideInTable: compact || grouped,
           width: 84,
           render: (_, row) => stage(row),
         },
         {
-          title: '截止日期',
+          title: grouped ? '最早截止' : '截止日期',
           width: 114,
           hideInTable: compact,
           render: (_, row) => due(row),
@@ -196,17 +272,22 @@ export default function AssessmentWorkstation() {
           dataIndex: 'assigned_to',
           render: (_, row) => (
             <div className={styles.stack}>
-              <span>{row.assigned_to || '未分配'}</span>
+              <span>
+                {group(row) && Number(row.group_size) > 1
+                  ? '共 ' + row.group_size + ' 项'
+                  : row.assigned_to || '未分配'}
+              </span>
               {row.department && <small>{row.department}</small>}
               {compact && <small>{due(row)}</small>}
             </div>
           ),
         },
         {
-          title: '状态',
+          title: grouped ? '范围内已完成 / 总数' : '状态',
           dataIndex: 'status',
-          width: 92,
-          render: (_, row) => status(row),
+          width: grouped ? 154 : 92,
+          render: (_, row) =>
+            group(row) && row.group_total ? progress(row) : status(row),
         },
         {
           title: '操作',
@@ -224,13 +305,46 @@ export default function AssessmentWorkstation() {
         tabBarGutter={mobile ? 16 : 24}
         activeKey={filters.view}
         onChange={(view) => filter({ view })}
-        items={views}
+        items={views.map((v) => ({
+          ...v,
+          label:
+            page?.counts?.[v.key] != null ? (
+              <span>
+                {v.label} <b className={styles.count}>{page.counts[v.key]}</b>
+              </span>
+            ) : (
+              v.label
+            ),
+        }))}
       />
       <ProCard
         className={panel.workspacePanel}
         variant="outlined"
         styles={{ body: { padding: 0 } }}
       >
+        <div className={styles.switch}>
+          <Segmented
+            options={[
+              { label: '患者视图', value: 'patient' },
+              { label: '任务视图', value: 'task' },
+            ]}
+            value={filters.layout}
+            onChange={(v) =>
+              filter({ layout: v as S.QueueFilters['layout'], patient: '' })
+            }
+          />
+          {filters.patient ? (
+            <Tag closable onClose={() => filter({ patient: '' })}>
+              患者编号 {filters.patient}
+            </Tag>
+          ) : (
+            <small>
+              {grouped
+                ? '同一患者合并展示，任务按就诊分别办理'
+                : '每张量表显示一条任务'}
+            </small>
+          )}
+        </div>
         <form
           className={styles.toolbar}
           onSubmit={(event) => {

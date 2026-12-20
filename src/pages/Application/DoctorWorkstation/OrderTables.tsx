@@ -56,6 +56,7 @@ export function execution(row: S.OrderRow) {
         </Tag>
       </Tooltip>
     );
+  if (row.awaiting_department) return <Tag color="orange">待科室分派</Tag>;
   const phase =
     row.kind === 'Treatment' && row.status === 'Authorized' && row.progress
       ? row.execution_stage

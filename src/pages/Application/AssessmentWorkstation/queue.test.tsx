@@ -196,3 +196,38 @@ it('steps back after refreshing a depleted last page without widening the active
     .element(page.getByRole('button', { name: '上一页' }))
     .toBeDisabled();
 });
+
+it('switches from a patient group to only that patient’s matching tasks', async () => {
+  api.mockReset().mockImplementation(async (_, config) => ({
+    message:
+      config.params.layout === 'patient'
+        ? {
+            tasks: [
+              {
+                ...task(1),
+                group_size: 2,
+                group_total: 3,
+                group_completed: 1,
+                titles: ['量表甲', '量表乙'],
+              },
+            ],
+            counts: { pending: 2, completed: 1 },
+            has_more: false,
+            date: '2026-12-12',
+          }
+        : { tasks: [task(1)], has_more: false },
+  }));
+  await mount();
+  await expect.element(page.getByText('1 / 3')).toBeVisible();
+  await page.getByRole('button', { name: '查看 2 项' }).click();
+  await expect
+    .poll(() => api.mock.calls.at(-1)?.[1].params)
+    .toMatchObject({
+      layout: 'task',
+      patient: task(1).patient,
+      scope: 'mine',
+      page: 1,
+    });
+  await page.getByText('患者视图', { exact: true }).click();
+  await expect.poll(() => api.mock.calls.at(-1)?.[1].params.patient).toBe('');
+});

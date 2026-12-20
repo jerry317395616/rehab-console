@@ -68,6 +68,9 @@ export type OrderItem = {
   role?: string;
   stage?: string;
   due_date?: string;
+  route_department?: string;
+  package_id?: string;
+  package_version?: number;
   reuse_assessment?: boolean;
 };
 export type Frequency = Partial<
@@ -124,6 +127,7 @@ export type OrderRow = import('./stopStatus').StopInfo & {
     remaining: number;
   } | null;
   can_edit: boolean;
+  awaiting_department?: boolean;
   can_review: boolean;
   can_cancel: boolean;
   can_stop: boolean;
