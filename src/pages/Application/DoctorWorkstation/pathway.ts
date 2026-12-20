@@ -14,7 +14,20 @@ export type Report = {
   total_score?: number | null;
   conclusion?: string;
 };
+export type PlanReference = {
+  plan: string;
+  episode: string;
+  line: number;
+  modified: string;
+};
 export type PlanLine = {
+  goal_ids?: string[];
+  linked?: {
+    name?: string;
+    status?: string;
+    stop_state?: string;
+    restricted?: boolean;
+  };
   therapy_type: string;
   team: string;
   purpose: string;
@@ -53,8 +66,11 @@ export type Plan = {
   editable: boolean;
   can_revise: boolean;
   decision_note?: string;
+  history?: { actor: string; action: string; at: string; note?: string }[];
 };
 export type Goal = {
+  goal_type?: string;
+  parent?: string;
   name: string;
   modified: string;
   title: string;
@@ -151,6 +167,8 @@ export type Launch =
   | 'Assessment'
   | Stage;
 export type Seed = {
+  ref: PlanReference;
+  rest?: Seed[];
   choice: Choice;
   line: PlanLine;
   title: string;

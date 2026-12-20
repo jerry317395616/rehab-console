@@ -13,6 +13,7 @@ import { useEffect, useRef, useState } from 'react';
 import { errorMessage } from '../ChargeCatalog/feedback';
 import { confirmProps } from './ClinicalSurface';
 import styles from './Pathway.module.css';
+import PlanControl, { History, planState } from './PlanControl';
 import * as P from './pathway';
 import * as S from './service';
 
@@ -240,7 +241,11 @@ function EditPlan({
   const revision = kind === 'revise' || !!plan?.previous;
   const { submit, warning } = useWrite(actions);
   const saving = activity === 'saving';
+  const { message: modalMessage } = App.useApp();
+  const [form] = Form.useForm<P.PlanForm>();
+  const goalIds = Form.useWatch('goals', form) as string[] | undefined;
   const empty = {
+    goal_ids: data.goals.length === 1 ? [data.goals[0].name] : [],
     team:
       course?.responsible_team ||
       (data.teams.length === 1 ? data.teams[0].value : undefined),
@@ -252,6 +257,7 @@ function EditPlan({
         reason: kind === 'revise' ? '' : plan.content.reason,
         items: plan.content.items.map((item) => ({
           ...item,
+          goal_ids: item.goal_ids || plan.content.goals,
           starts_on:
             item.starts_on === plan.content.starts_on
               ? undefined
@@ -262,6 +268,10 @@ function EditPlan({
       }
     : {
         title: course?.title,
+        assessment:
+          submitted?.filter((r) => r.stage === 'Initial').length === 1
+            ? submitted.find((r) => r.stage === 'Initial')?.name
+            : undefined,
         goals: data.goals.length === 1 ? [data.goals[0].name] : [],
         starts_on: course?.starts_on || data.now.slice(0, 10),
         ends_on: course?.ends_on,
@@ -269,17 +279,32 @@ function EditPlan({
       };
   return (
     <ProForm<P.PlanForm>
+      form={form}
       submitter={false}
       disabled={saving}
       initialValues={initialValues}
       scrollToFirstError
       onValuesChange={() => onActivity('dirty')}
-      onFinish={(fields) => {
-        const items = fields.items.map((item) => ({
+      onFinish={async (fields) => {
+        const items = fields.items.map(({ linked: _linked, ...item }) => ({
           ...item,
+          goal_ids: item.goal_ids?.length ? item.goal_ids : fields.goals,
           starts_on: item.starts_on || fields.starts_on,
           ends_on: item.ends_on || fields.ends_on,
         }));
+        if (
+          fields.goals.some(
+            (g) => !items.some((item) => item.goal_ids.includes(g)),
+          ) ||
+          items.some((item) =>
+            item.goal_ids.some((g) => !fields.goals.includes(g)),
+          )
+        ) {
+          modalMessage.warning(
+            '请检查各治疗项目对应的目标，每个已选目标都应至少关联一个项目。',
+          );
+          return false;
+        }
         return submit(
           {
             action: 'plan_save',
@@ -343,6 +368,17 @@ function EditPlan({
             rules={required}
           />
         </div>
+        {revision &&
+          plan?.content.items.some(
+            (line) => line.linked || line.reuse_order,
+          ) && (
+            <Alert
+              showIcon
+              type="warning"
+              title="原方案已有医嘱，修订不会停嘱或改约。"
+              description="请先核对原医嘱和预约。新版本生效后，仅对需要补开的项目开立医嘱。"
+            />
+          )}
         {revision && (
           <ProFormTextArea
             label="方案调整原因"
@@ -381,6 +417,24 @@ function EditPlan({
                   ) : null
                 }
               >
+                <ProFormSelect
+                  name={[i, 'goal_ids']}
+                  label="本项对应目标"
+                  mode="multiple"
+                  placeholder="请先在方案中关联康复目标"
+                  rules={(goalIds?.length || 0) > 1 ? required : []}
+                  options={data.goals
+                    .filter((g) => goalIds?.includes(g.name))
+                    .map((g) => ({
+                      value: g.name,
+                      label: g.title + ' · ' + g.target,
+                    }))}
+                  extra={
+                    goalIds?.length === 1
+                      ? '未单独指定时，关联方案中唯一的目标。'
+                      : undefined
+                  }
+                />
                 <div className={styles.grid}>
                   <ProFormSelect
                     name={[i, 'therapy_type']}
@@ -405,6 +459,7 @@ function EditPlan({
                   <ProFormText
                     name={[i, 'frequency']}
                     label="计划频次"
+                    placeholder="如每天一次，其他频次开嘱时单独核对"
                     rules={required}
                   />
                   <ProFormSelect
@@ -457,7 +512,10 @@ function EditPlan({
               block
               disabled={saving || fields.length >= 50}
               onClick={() => {
-                add({ ...empty });
+                add({
+                  ...empty,
+                  goal_ids: goalIds?.length === 1 ? goalIds : [],
+                });
                 onActivity('dirty');
               }}
             >
@@ -659,7 +717,7 @@ export default function PlanPanel({
     else close();
   }
   const canWrite = data.editable && !!data.goals.length;
-  const open = async (plan: P.Plan, line: P.PlanLine, care: string) => {
+  const open = async (plan: P.Plan, lines: P.PlanLine[], care: string) => {
     if (activity === 'saving') return;
     onActivity('saving');
     try {
@@ -679,15 +737,41 @@ export default function PlanPanel({
         message.warning('方案已变化，请刷新后再试。');
         return;
       }
-      const choice = (await S.picker(bound.key, care)).projects.find(
-        (c) => c.value === line.therapy_type,
-      );
-      if (!choice) {
-        message.warning('该治疗项目当前不可用，请重新核对。');
-        return;
+      const catalog = (await S.picker(bound.key, care)).projects;
+      const latest = current.plans.find((p) => p.name === plan.name);
+      const seeds: P.Seed[] = [];
+      for (const line of lines) {
+        const index = plan.content.items.indexOf(line);
+        const fresh = latest?.content.items[index];
+        const choice = catalog.find((c) => c.value === line.therapy_type);
+        if (
+          !choice ||
+          !fresh ||
+          !current.focus ||
+          fresh.linked ||
+          fresh.reuse_order ||
+          fresh.therapy_type !== line.therapy_type ||
+          fresh.ends_on < current.now.slice(0, 10)
+        ) {
+          message.warning('项目已过期、不可用或已有医嘱，请刷新方案。');
+          return;
+        }
+        seeds.push({
+          choice,
+          line: fresh,
+          care,
+          title: plan.title,
+          ref: {
+            plan: plan.name,
+            episode: current.focus,
+            line: index + 1,
+            modified: plan.modified,
+          },
+        });
       }
+      const [first, ...rest] = seeds;
       onActivity('idle');
-      jump('Treatment', { choice, line, care, title: plan.title });
+      jump('Treatment', { ...first, rest });
     } catch (e) {
       message.error(errorMessage(e));
     } finally {
@@ -764,7 +848,9 @@ export default function PlanPanel({
               const changed = data.plans.some(
                 (next) =>
                   next.previous === p.name &&
-                  !['Superseded'].includes(next.status),
+                  ['Draft', 'Returned', 'Pending Review', 'Effective'].includes(
+                    next.status,
+                  ),
               );
               return (
                 <ProCard
@@ -785,7 +871,7 @@ export default function PlanPanel({
                         ? '待我复核'
                         : superseded
                           ? '历史版本'
-                          : S.states[p.status] || p.status}
+                          : planState(p.status)}
                     </Tag>
                   }
                 >
@@ -820,63 +906,121 @@ export default function PlanPanel({
                     {c.clinical_note && <div>{c.clinical_note}</div>}
                     {c.reason && <div>调整原因　{c.reason}</div>}
                     {p.decision_note && <div>复核意见　{p.decision_note}</div>}
-                    {c.items.map((line) => {
-                      const carers = choicesByCare?.filter((v) =>
-                        v.choice.some((o) => o.value === line.therapy_type),
-                      );
-                      return (
-                        <section
-                          key={JSON.stringify(line)}
-                          className={styles.entry}
-                        >
-                          <div className={styles.heading}>
-                            <strong>
-                              {projects.find(
-                                (o) => o.value === line.therapy_type,
-                              )?.label || line.therapy_type}
-                            </strong>
-                            <span>
-                              {line.frequency} · {line.sessions} 次
-                            </span>
-                          </div>
-                          <p>
-                            {line.purpose}　{line.starts_on} 至 {line.ends_on}{' '}
-                            {line.review_on && ` · 复评 ${line.review_on}`}
-                          </p>
-                          <div className={styles.meta}>
-                            {data.teams.find((t) => t.value === line.team)
-                              ?.label || line.team}{' '}
-                            · {roles[line.responsible_role]} · {line.resource}
-                          </div>
-                          {line.reuse_order ? (
-                            <div>复用医嘱　{line.reuse_order}</div>
-                          ) : (
-                            effective &&
-                            data.editable &&
-                            context.can_open &&
-                            !mode && (
-                              <Space wrap>
-                                {carers?.length === 0
-                                  ? '当前项目不可开立'
-                                  : carers?.map((o) => (
-                                      <Button
-                                        key={o.care}
-                                        disabled={activity === 'saving'}
-                                        onClick={() => open(p, line, o.care)}
-                                      >
-                                        {o.care === 'Bedside'
-                                          ? '开立床旁医嘱'
-                                          : o.care === 'Inpatient'
-                                            ? '开立住院医嘱'
-                                            : '按项目开医嘱'}
-                                      </Button>
-                                    ))}
-                              </Space>
-                            )
-                          )}
-                        </section>
-                      );
-                    })}
+                    {!mode &&
+                      effective &&
+                      data.editable &&
+                      context.can_open &&
+                      choicesByCare?.map(({ choice, care }) => {
+                        const lines = c.items.filter(
+                          (line) =>
+                            !line.linked &&
+                            !line.reuse_order &&
+                            line.ends_on >= data.now.slice(0, 10) &&
+                            choice.some((o) => o.value === line.therapy_type),
+                        );
+                        return lines.length > 1 ? (
+                          <Button
+                            key={care}
+                            type="primary"
+                            disabled={activity === 'saving'}
+                            onClick={() => open(p, lines.slice(0, 30), care)}
+                          >
+                            {care === 'Bedside'
+                              ? '床旁'
+                              : care === 'Inpatient'
+                                ? '住院'
+                                : ''}
+                            批量开立 · {Math.min(lines.length, 30)} 项
+                          </Button>
+                        ) : null;
+                      })}
+                    {c.items
+                      .map((line, i) => ({
+                        line,
+                        id: p.name + '-' + String(i + 1),
+                      }))
+                      .map(({ line, id }) => {
+                        const carers = choicesByCare?.filter((v) =>
+                          v.choice.some((o) => o.value === line.therapy_type),
+                        );
+                        return (
+                          <section key={id} className={styles.entry}>
+                            <div className={styles.heading}>
+                              <strong>
+                                {projects.find(
+                                  (o) => o.value === line.therapy_type,
+                                )?.label || line.therapy_type}
+                              </strong>
+                              <span>
+                                {line.frequency} · {line.sessions} 次
+                              </span>
+                            </div>
+                            <p>
+                              {line.purpose}　{line.starts_on} 至 {line.ends_on}{' '}
+                              {line.review_on && ` · 复评 ${line.review_on}`}
+                            </p>
+                            <div className={styles.meta}>
+                              {data.teams.find((t) => t.value === line.team)
+                                ?.label || line.team}{' '}
+                              · {roles[line.responsible_role]} · {line.resource}
+                            </div>
+                            <div className={styles.meta}>
+                              对应目标　
+                              {(line.goal_ids || c.goals || [])
+                                .map(
+                                  (g) =>
+                                    data.goals.find((o) => o.name === g)
+                                      ?.title || g,
+                                )
+                                .join('、')}
+                            </div>
+                            {line.linked ? (
+                              <div>
+                                {line.linked.restricted ? (
+                                  '已有医嘱，当前无权查阅。'
+                                ) : (
+                                  <Tag color="cyan">
+                                    已关联 {line.linked.name} ·{' '}
+                                    {line.linked.stop_state === 'Stopped'
+                                      ? '已停止'
+                                      : planState(line.linked.status || '')}
+                                  </Tag>
+                                )}
+                              </div>
+                            ) : line.reuse_order ? (
+                              <div>复用医嘱　{line.reuse_order}</div>
+                            ) : (
+                              effective &&
+                              data.editable &&
+                              context.can_open &&
+                              !mode && (
+                                <Space wrap>
+                                  {line.ends_on < data.now.slice(0, 10)
+                                    ? '项目已到期，请核对方案日期'
+                                    : carers?.length === 0
+                                      ? '当前场景不可开立，请核对项目配置'
+                                      : carers?.map((o) => (
+                                          <Button
+                                            key={o.care}
+                                            disabled={activity === 'saving'}
+                                            onClick={() =>
+                                              open(p, [line], o.care)
+                                            }
+                                          >
+                                            {o.care === 'Bedside'
+                                              ? '开立床旁医嘱'
+                                              : o.care === 'Inpatient'
+                                                ? '开立住院医嘱'
+                                                : '按项目开医嘱'}
+                                          </Button>
+                                        ))}
+                                </Space>
+                              )
+                            )}
+                          </section>
+                        );
+                      })}
+                    <History plan={p} />
                     {mode ? (
                       <Decision
                         plan={p}
@@ -887,6 +1031,12 @@ export default function PlanPanel({
                     ) : (
                       data.editable && (
                         <Space wrap>
+                          <PlanControl
+                            plan={p}
+                            ctx={actions}
+                            disabled={activity === 'saving'}
+                            revising={changed}
+                          />
                           {p.editable && (
                             <>
                               <Button

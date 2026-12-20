@@ -515,6 +515,11 @@ export function PendingOrders({
                     ? `${r.item.order_item || '康复'} · ${r.item.sessions} 次`
                     : `评估 · ${stageNames[r.item.stage || ''] || '—'}`}
                 </small>
+                {r.item.plan_ref && (
+                  <small>
+                    方案 {r.item.plan_ref.plan} · 第 {r.item.plan_ref.line} 项
+                  </small>
+                )}
               </div>
               <div className={styles.actions}>
                 <Button

@@ -122,7 +122,13 @@ export default function OrderEditor({
   onDirty: (dirty: boolean) => void;
 }) {
   const { message, modal } = App.useApp();
-  const wide = !!Grid.useBreakpoint().xl && kind === 'Treatment' && !initial;
+  const origin = seed?.ref || initial?.plan_ref;
+  const following = seed?.rest?.length;
+  const dailyPlan =
+    seed &&
+    /^(每天|每日)(最多)?(1|一)次$/.test(seed.line.frequency.replace(/\s/g, ''));
+  const wide =
+    !!Grid.useBreakpoint().xl && kind === 'Treatment' && !initial && !origin;
   const [form] = Form.useForm();
   const [risk, setRisk] = useState<readonly Risk[]>(
     initial?.prescription?.risk.checks || [
@@ -484,7 +490,7 @@ export default function OrderEditor({
             options[0];
           form.setFieldsValue({
             order_item: item.value,
-            ...itemDefaults(item),
+            ...(!origin ? itemDefaults(item) : {}),
             ...(prior && item.value === prior.order_item
               ? {
                   ...prior.schedule,
@@ -516,6 +522,7 @@ export default function OrderEditor({
     linkAttempt,
     initial,
     prior,
+    origin,
   ]);
   const values = initial
     ? {
@@ -538,6 +545,20 @@ export default function OrderEditor({
         gap_minutes: 0,
         stage: stagePreset || 'Initial',
         therapy_type: seed?.choice.value,
+        ...(seed
+          ? {
+              start_date: seed.line.starts_on,
+              end_date: seed.line.ends_on,
+              sessions: seed.line.sessions,
+              order_term:
+                seed.line.starts_on === seed.line.ends_on &&
+                seed.line.sessions === 1
+                  ? 'Temporary'
+                  : 'Long Term',
+              notes: seed.line.purpose,
+              ...(dailyPlan ? { period_limit: 1 } : {}),
+            }
+          : {}),
       };
   return (
     <ClinicalDrawer
@@ -569,7 +590,7 @@ export default function OrderEditor({
       onClose={onClose}
       footer={
         <div className={browser.footer}>
-          {treatment && !initial && (
+          {treatment && !initial && !origin && (
             <Checkbox
               checked={continuous}
               disabled={disabled || pending.length >= 29}
@@ -597,13 +618,15 @@ export default function OrderEditor({
                 (treatment && (!validOrderItem || !durationDefaults))
               }
             >
-              {initial
-                ? '更新待开项目'
-                : next
-                  ? '加入并开下一项'
-                  : again
-                    ? '加入并继续'
-                    : '加入待开清单'}
+              {following
+                ? '加入并开下一项'
+                : initial
+                  ? '更新待开项目'
+                  : next
+                    ? '加入并开下一项'
+                    : again
+                      ? '加入并继续'
+                      : '加入待开清单'}
             </Button>
           </Space>
         </div>
@@ -611,7 +634,7 @@ export default function OrderEditor({
     >
       <div className={wide ? browser.split : undefined}>
         {wide && directory}
-        {!wide && treatment && !initial && (
+        {!wide && treatment && !initial && !origin && (
           <Modal
             open={chooser}
             footer={null}
@@ -624,6 +647,14 @@ export default function OrderEditor({
           </Modal>
         )}
         <div ref={formPane} className={wide ? browser.form : undefined}>
+          {seed?.rest?.length ? (
+            <div className={browser.sequence}>
+              <div>
+                方案中还有 {seed.rest.length} 项 · 下一项{' '}
+                {seed.rest[0].choice.label}
+              </div>
+            </div>
+          ) : null}
           {next && (
             <div className={browser.sequence}>
               <div>
@@ -705,6 +736,30 @@ export default function OrderEditor({
             }}
             submitter={false}
             onFinish={async (v) => {
+              if (
+                seed &&
+                (v.therapy_type !== seed.choice.value ||
+                  Number(v.sessions) !== seed.line.sessions ||
+                  String(v.start_date) < seed.line.starts_on ||
+                  String(v.end_date) > seed.line.ends_on)
+              ) {
+                message.warning(
+                  '医嘱次数须与原方案一致，日期不能超出该项目的计划范围。',
+                );
+                return false;
+              }
+              if (
+                dailyPlan &&
+                (v.period_kind !== 'Calendar' ||
+                  Number(v.period_days) !== 1 ||
+                  Number(v.period_limit) !== 1)
+              ) {
+                setExpanded(['rules']);
+                message.warning(
+                  '本项方案要求每天一次，请核对医嘱频次或先调整方案。',
+                );
+                return false;
+              }
               if (blocker) {
                 message.warning(blocker);
                 return false;
@@ -802,6 +857,7 @@ export default function OrderEditor({
               const item: S.OrderItem = treatment
                 ? {
                     ...common,
+                    ...(origin ? { plan_ref: origin } : {}),
                     order_item: String(v.order_item),
                     therapy_type: String(v.therapy_type),
                     sessions: Number(v.sessions),
@@ -849,7 +905,10 @@ export default function OrderEditor({
                       : String(v.due_date),
                     reuse_assessment: Boolean(v.reuse_assessment),
                   };
-              if (again) {
+              if (following) {
+                onAdd(item, true);
+                message.success('已加入待开清单，请核对下一项。');
+              } else if (again) {
                 onAdd(item, true);
                 prepare(next, undefined, queue.slice(1));
                 message.success('已加入待开清单，请核对下一项。');
@@ -862,6 +921,16 @@ export default function OrderEditor({
           >
             {treatment ? (
               <>
+                {origin && !seed && (
+                  <Col span={24}>
+                    <Alert
+                      type="info"
+                      showIcon
+                      title={`来源方案 ${origin.plan} · 第 ${origin.line} 项`}
+                      description="核对时将重新检查方案状态、次数和日期。如方案已调整，请移除本项并从最新方案开立。"
+                    />
+                  </Col>
+                )}
                 {seed && selectedTherapy === seed.choice.value && (
                   <Col span={24}>
                     <Alert
@@ -873,7 +942,12 @@ export default function OrderEditor({
                         <>
                           {seed.line.purpose} ｜ {seed.line.frequency}，共{' '}
                           {seed.line.sessions} 次 ｜ {seed.line.starts_on} 至{' '}
-                          {seed.line.ends_on}。请逐项核对并填写本次医嘱。
+                          {seed.line.ends_on}
+                          。请核对本项频次、资源要求及临床风险。
+                          <div>
+                            第 {seed.ref.line} 项 · {seed.line.resource} ·{' '}
+                            {roles[seed.line.responsible_role]}
+                          </div>
                         </>
                       }
                     />
@@ -883,7 +957,7 @@ export default function OrderEditor({
                   anchorId={`${formId}-project`}
                   title="治疗项目与关联医嘱"
                 >
-                  {!initial ? (
+                  {!initial || origin ? (
                     <Col xs={24} md={12}>
                       <Form.Item
                         name="therapy_type"
@@ -896,9 +970,10 @@ export default function OrderEditor({
                           placeholder={
                             wide ? '请从左侧选择治疗项目' : '点击选择治疗项目'
                           }
-                          onClick={() => !wide && setChooser(true)}
+                          onClick={() => !wide && !origin && setChooser(true)}
                           suffix={
-                            !wide && (
+                            !wide &&
+                            !origin && (
                               <Button
                                 type="link"
                                 size="small"
@@ -952,6 +1027,7 @@ export default function OrderEditor({
                         : '先选择治疗项目',
                       showSearch: { optionFilterProp: 'label' },
                       onChange: (value) => {
+                        if (origin) return;
                         form.setFieldsValue(
                           itemDefaults(
                             orderItems.find((row) => row.value === value),
@@ -1061,6 +1137,7 @@ export default function OrderEditor({
                   />
                   <ProFormDigit
                     name="sessions"
+                    disabled={!!origin}
                     label="计划次数"
                     min={1}
                     max={10000}
@@ -1209,6 +1286,7 @@ export default function OrderEditor({
                       },
                     }}
                     name="care_setting"
+                    disabled={!!origin}
                     label="执行场景"
                     options={
                       context.visit.row.kind === 'inpatient'

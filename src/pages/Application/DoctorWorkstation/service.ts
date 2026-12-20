@@ -47,6 +47,7 @@ export type Prescription = {
   };
 };
 export type OrderItem = {
+  plan_ref?: import('./pathway').PlanReference;
   kind: 'Treatment' | 'Assessment';
   order_item?: string;
   therapy_type?: string;

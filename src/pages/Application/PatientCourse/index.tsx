@@ -27,7 +27,10 @@ import styles from '../PatientIntake/clinical.module.css';
 import { PatientIdentity } from '../PatientIntake/PatientIdentity';
 
 type Activity = 'idle' | 'dirty' | 'saving';
-type Props = {
+
+import CoursePlans, { type CourseProps } from './CoursePlans';
+
+type Props = CourseProps & {
   initialEpisode?: string;
   patient: string;
   encounterKey: string;
@@ -54,6 +57,11 @@ type Order = StopInfo & {
   episode?: string;
 };
 type Goal = {
+  goal_type?: string;
+  parent?: string;
+  baseline_observation?: string;
+  method?: string;
+  initial_problem?: { score: number; scale: string };
   name: string;
   title: string;
   episode: string;
@@ -76,6 +84,10 @@ const required = [{ required: true, message: '请填写此项' }];
 
 function CourseView({
   initialEpisode,
+  context,
+  onIssue,
+  onAssess,
+  onSelect,
   patient,
   encounterKey,
   encounterName,
@@ -89,6 +101,7 @@ function CourseView({
   const [version, setVersion] = useState(0);
   const [busy, setBusy] = useState(false);
   const [dirty, setDirty] = useState(false);
+  const [planning, showPlans] = useState(false);
   const [problemIndex, link] = useState<number>();
   const [sourceReport, source] = useState<Initial.ReportState>();
   const [reports, setReports] = useState<Choice[]>();
@@ -150,8 +163,36 @@ function CourseView({
       current = false;
     };
   }, [mode, patient, encounterKey]);
+  useEffect(() => {
+    if (
+      mode !== 'save_goal' ||
+      dirty ||
+      !reports ||
+      !sourceReport?.report ||
+      problemIndex !== undefined
+    )
+      return;
+    const eligible = sourceReport.report.problems
+      .map((p, i) => ({ p, i }))
+      .filter(
+        ({ p }) => p.selected && reports.some((r) => r.value === p.source),
+      );
+    if (eligible.length === 1 && !form.isFieldsTouched()) {
+      const { p, i } = eligible[0];
+      link(i);
+      form.setFieldsValue({
+        baseline: p.source,
+        title: p.title,
+        baseline_observation: p.observation,
+      });
+    }
+  }, [mode, dirty, form, problemIndex, reports, sourceReport]);
   const episode = data?.episodes.find((e) => e.name === selected);
   function open(action: typeof mode) {
+    if (action === 'save_goal') {
+      source(undefined);
+      setReports(undefined);
+    }
     setMode(action);
     link(undefined);
     form.resetFields();
@@ -215,6 +256,20 @@ function CourseView({
       setBusy(false);
     }
   }
+  if (planning && episode && context)
+    return (
+      <CoursePlans
+        context={context}
+        episode={episode.name}
+        onIssue={onIssue}
+        onAssess={onAssess}
+        onActivityChange={onActivityChange}
+        back={() => {
+          showPlans(false);
+          setVersion((v) => v + 1);
+        }}
+      />
+    );
   const availableOrders = (data?.orders || []).filter(
     (o) =>
       o.stop_state !== 'Stopped' &&
@@ -254,7 +309,10 @@ function CourseView({
                 placeholder="本次就诊暂无疗程"
                 disabled={Boolean(mode)}
                 value={selected || undefined}
-                onChange={setSelected}
+                onChange={(v) => {
+                  setSelected(v);
+                  onSelect?.(v);
+                }}
                 options={data.episodes.map((e) => ({
                   value: e.name,
                   label: `${e.title} · ${e.status === 'Active' ? '进行中' : '已结束'}`,
@@ -267,6 +325,17 @@ function CourseView({
                     建立疗程
                   </Button>
                 )}
+              {!mode && episode && context && (
+                <Button
+                  type="primary"
+                  onClick={() => {
+                    onSelect?.(episode.name);
+                    showPlans(true);
+                  }}
+                >
+                  治疗方案与开嘱
+                </Button>
+              )}
               {!mode && (
                 <Button onClick={() => setVersion((v) => v + 1)}>刷新</Button>
               )}
@@ -349,8 +418,51 @@ function CourseView({
                   pageSize={10}
                   rows={data.goals.filter((g) => g.episode === selected)}
                   fields={[
-                    { title: '目标', value: (g) => g.title },
-                    { title: '预期表现', value: (g) => g.target },
+                    {
+                      title: '康复目标',
+                      value: (g) => (
+                        <div>
+                          <Tag
+                            color={
+                              g.goal_type === 'Long Term' ? 'blue' : 'cyan'
+                            }
+                          >
+                            {g.goal_type === 'Long Term' ? '长期' : '短期'}
+                          </Tag>
+                          {g.title}
+                          {g.parent && (
+                            <div>
+                              上级 ·{' '}
+                              {data.goals.find((o) => o.name === g.parent)
+                                ?.title || g.parent}
+                            </div>
+                          )}
+                        </div>
+                      ),
+                    },
+                    {
+                      title: '基线表现',
+                      value: (g) => (
+                        <div>
+                          {g.baseline_observation || '—'}
+                          {g.initial_problem && (
+                            <div>
+                              {g.initial_problem.scale} ·{' '}
+                              {g.initial_problem.score} 分
+                            </div>
+                          )}
+                        </div>
+                      ),
+                    },
+                    {
+                      title: '预期表现',
+                      value: (g) => (
+                        <div>
+                          {g.target}
+                          {g.method && <div>评价 · {g.method}</div>}
+                        </div>
+                      ),
+                    },
                     { title: '目标日期', value: (g) => g.due_on },
                   ]}
                   emptyText="本疗程暂无康复目标"
@@ -617,6 +729,40 @@ function CourseView({
                           { value: 'Long Term', label: '长期' },
                         ]}
                       />
+                    </Form.Item>
+                    <Form.Item
+                      noStyle
+                      shouldUpdate={(a, b) => a.goal_type !== b.goal_type}
+                    >
+                      {({ getFieldValue }) =>
+                        getFieldValue('goal_type') === 'Short Term' &&
+                        data.goals.some(
+                          (g) =>
+                            g.episode === selected &&
+                            g.goal_type === 'Long Term',
+                        ) ? (
+                          <Form.Item
+                            name="parent"
+                            label="关联长期目标"
+                            extra="短期目标日期应在长期目标期限内"
+                          >
+                            <Select
+                              allowClear
+                              placeholder="可选"
+                              options={data.goals
+                                .filter(
+                                  (g) =>
+                                    g.episode === selected &&
+                                    g.goal_type === 'Long Term',
+                                )
+                                .map((g) => ({
+                                  label: g.title + ' · ' + g.due_on,
+                                  value: g.name,
+                                }))}
+                            />
+                          </Form.Item>
+                        ) : null
+                      }
                     </Form.Item>
                     <Form.Item
                       name="description"

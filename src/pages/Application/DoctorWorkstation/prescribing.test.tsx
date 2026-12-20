@@ -55,7 +55,11 @@ const prior = {
   },
 };
 const options = { site_now: '2026-12-15 10:00:00' };
-const open = async (width = 1440, pending: S.OrderItem[] = []) => {
+const open = async (
+  width = 1440,
+  pending: S.OrderItem[] = [],
+  seed?: import('./pathway').Seed,
+) => {
   await page.viewport(width, 900);
   const added = vi.fn();
   const bundles = [
@@ -102,6 +106,7 @@ const open = async (width = 1440, pending: S.OrderItem[] = []) => {
     <App>
       <OrderEditor
         context={visit}
+        seed={seed}
         kind="Treatment"
         timezone="Asia/Shanghai"
         pending={pending}
@@ -313,4 +318,49 @@ it('shows the latest matching assessment and checks the chosen stage before addi
   await btn('3 天后').click();
   await expect.element(input('要求完成日期')).toHaveValue('2026-12-18');
   await expect.element(btn('加入待开清单')).toBeEnabled();
+});
+
+it('preserves a reviewed plan over catalogue defaults, including the source through risk confirmation', async () => {
+  const ref = { plan: 'PV1', episode: 'E1', modified: 'v1', line: 2 };
+  const added = await open(1366, [], {
+    ref,
+    choice: projects[0],
+    care: 'Outpatient',
+    title: '训练目标',
+    line: {
+      therapy_type: '握力训练',
+      team: 'team',
+      purpose: '仅本项临床目的',
+      frequency: '每天一次',
+      resource: '资源',
+      responsible_role: 'Rehab Therapist',
+      sessions: 3,
+      starts_on: '2026-12-15',
+      ends_on: '2026-12-21',
+    },
+  });
+  await expect.element(input('计划次数')).toHaveValue('3');
+  await expect.element(input('开始日期')).toHaveValue('2026-12-15');
+  await expect
+    .element(input('临床目的与注意事项'))
+    .toHaveValue('仅本项临床目的');
+  await page.getByText(/频次与临床风险核对/).click();
+  await input('设备要求').click();
+  await page.getByTitle('按需使用', { exact: true }).click();
+  await input('核对结果').click();
+  await page.getByTitle('已核对，可按要求治疗', { exact: true }).click();
+  await page.getByText('已核对，无需额外处置', { exact: true }).click();
+  await btn('使用当前医院时间').click();
+  await btn('加入待开清单').click();
+  await expect
+    .poll(() => added.mock.calls[0]?.[0])
+    .toMatchObject({
+      plan_ref: ref,
+      therapy_type: '握力训练',
+      order_item: 'YZ-1',
+      sessions: 3,
+      start_date: '2026-12-15',
+      end_date: '2026-12-21',
+      prescription: { period_limit: 1 },
+    });
 });

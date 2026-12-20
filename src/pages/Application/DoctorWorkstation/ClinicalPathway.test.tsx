@@ -167,7 +167,7 @@ it('saves revision against the correct encounter, original plan and version with
     plan: { ...plan.content, reason: '中期调整' },
   });
 });
-it('reloads an effective plan and passes only a suggestion to the order form', async () => {
+it('reloads the effective plan and passes the version and line to the order form', async () => {
   await start();
   await step('治疗方案').click();
   await button('按项目开医嘱').click();
@@ -355,4 +355,131 @@ it('requires acknowledgement of unverified clinical sections before encounter co
   await expect
     .poll(() => change.mock.calls.at(-1))
     .toEqual(['confirm_complete', { token: 'c1', chart_checked: true }]);
+});
+
+it('passes stable one-based row ids for a sequential plan, skipping rows that already have an order', async () => {
+  await start({
+    plans: [
+      {
+        ...plan,
+        content: {
+          ...plan.content,
+          items: [
+            plan.content.items[0],
+            {
+              ...plan.content.items[0],
+              linked: { name: 'old', status: 'Authorized' },
+            },
+            { ...plan.content.items[0], purpose: '第三项' },
+          ],
+        },
+      },
+    ],
+  });
+  await step('治疗方案').click();
+  await button('批量开立 · 2 项').click();
+  await expect.poll(() => jump.mock.calls.length).toBe(1);
+  expect(jump.mock.calls[0][1]).toMatchObject({
+    ref: { plan: 'plan1', modified: 'm1', episode: 'ep', line: 1 },
+    rest: [{ ref: { line: 3 }, line: { purpose: '第三项' } }],
+  });
+});
+it('shows linked orders and appointments before a plan-only pause', async () => {
+  change.mockImplementation(async (method) =>
+    method === 'preview'
+      ? {
+          token: 'verified-impact',
+          orders: [
+            { restricted: true },
+            { restricted: true },
+            {
+              name: 'R1',
+              status: 'Authorized',
+              tasks: [
+                {
+                  name: 'A1',
+                  starts: '2026-12-15 09:30:00',
+                  ends: '2026-12-15 10:00:00',
+                  status: 'Scheduled',
+                },
+              ],
+            },
+          ],
+        }
+      : { name: 'plan1', status: 'Suspended' },
+  );
+  await start({ plans: [{ ...plan, own: true }] });
+  await step('治疗方案').click();
+  await button('暂停方案').click();
+  await expect.element(page.getByText(/2026-12-15 09:30/)).toBeVisible();
+  await expect.element(page.getByText('预约任务 A1')).toBeVisible();
+  await expect.element(page.getByText(/有医嘱未获读取授权/)).toBeVisible();
+  await expect
+    .element(page.getByText(/已下达医嘱和预约不会自动改变/))
+    .toBeVisible();
+  await expect.element(button('确认暂停方案')).toBeDisabled();
+  await page.getByLabelText('办理依据').fill('核对后暂停');
+  await page.getByRole('checkbox', { name: /已核对当前方案/ }).click();
+  await button('确认暂停方案').click();
+  await expect
+    .poll(() => change.mock.calls.find(([m]) => m === 'transition')?.[1])
+    .toMatchObject({
+      action: 'pause',
+      note: '核对后暂停',
+      modified: 'm1',
+      confirmed: true,
+      token: 'verified-impact',
+    });
+});
+it('offers recovery but blocks prescribing from suspended plans', async () => {
+  await start({ plans: [{ ...plan, own: true, status: 'Suspended' }] });
+  await step('治疗方案').click();
+  await expect.element(button('恢复方案')).toBeVisible();
+  expect(button('按项目开医嘱').query()).toBeNull();
+});
+
+it('can pause during a revision but cannot finalize the current version', async () => {
+  await start({
+    plans: [
+      { ...plan, own: true },
+      {
+        ...plan,
+        name: 'revised',
+        status: 'Pending Review',
+        revision: 2,
+        previous: plan.name,
+      },
+    ],
+  });
+  await step('治疗方案').click();
+  await expect.element(button('暂停方案')).toBeEnabled();
+  await expect.element(button('完成方案')).toBeDisabled();
+  await expect.element(button('终止方案')).toBeDisabled();
+});
+
+it('keeps mapped goals and omits derived order status when revising', async () => {
+  change.mockResolvedValueOnce({ name: 'adjusted' });
+  const item = {
+    ...plan.content.items[0],
+    goal_ids: ['g'],
+    linked: { name: 'auth', status: 'Authorized' },
+  };
+  await start({
+    plans: [{ ...plan, content: { ...plan.content, items: [item] } }],
+  });
+  await step('治疗方案').click();
+  await button('调整方案').click();
+  await expect.element(page.getByText(/原方案已有医嘱/)).toBeVisible();
+  await page.getByLabelText('方案调整原因').fill('已核对在执行医嘱');
+  await button('保存方案草稿').click();
+  await expect.poll(() => change.mock.calls.length).toBe(1);
+  const submitted = change.mock.calls[0][1].plan.items[0];
+  expect(submitted.goal_ids).toEqual(['g']);
+  expect(submitted).not.toHaveProperty('linked');
+});
+it('explains why an expired row cannot open the treatment editor', async () => {
+  await start({ now: '2027-01-01 09:30:00' });
+  await step('治疗方案').click();
+  await expect.element(page.getByText(/项目已到期/)).toBeVisible();
+  expect(button('按项目开医嘱').query()).toBeNull();
 });

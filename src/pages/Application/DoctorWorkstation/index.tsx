@@ -802,6 +802,30 @@ export default function DoctorWorkstation({
       if (current === generation.current) setDraftLoading(false);
     }
   };
+  const fromPlan = (source: Seed) => {
+    const lines = [source, ...(source.rest || [])];
+    if (
+      pending.length + lines.length > 30 ||
+      pending.some((p) => p.item.kind !== 'Treatment') ||
+      pending.some((p) =>
+        lines.some(
+          (s) =>
+            p.item.plan_ref?.plan === s.ref.plan &&
+            p.item.plan_ref.line === s.ref.line,
+        ),
+      )
+    ) {
+      message.warning('请先处理待开清单中的评估、重复项目或超出 30 条的项目。');
+      return;
+    }
+    setClinicalTool(undefined);
+    setClinicalActivity('idle');
+    setStagePreset(undefined);
+    setSeed(source);
+    setOrderKind('Treatment');
+    setOverview(false);
+    editItem();
+  };
   const add = (item: S.OrderItem, again = false) => {
     if (editingItem)
       setPending((rows) =>
@@ -809,7 +833,11 @@ export default function DoctorWorkstation({
       );
     else setPending((rows) => [...rows, { id: crypto.randomUUID(), item }]);
     setChanged(true);
-    if (!again || editingItem) resetEditor();
+    if (again && seed?.rest?.length) {
+      const [next, ...rest] = seed.rest;
+      setSeed({ ...next, rest });
+      setEditorDirty(false);
+    } else if (!again || editingItem) resetEditor();
   };
   if (error)
     return (
@@ -1059,6 +1087,10 @@ export default function DoctorWorkstation({
                   onAssess={openAssessment}
                   onOpen={openOrder}
                   onJump={(target, source) => {
+                    if (target === 'Treatment' && source) {
+                      fromPlan(source);
+                      return;
+                    }
                     if (
                       target === 'Initial' ||
                       target === 'Interim' ||
@@ -1299,6 +1331,10 @@ export default function DoctorWorkstation({
               />
             ) : clinicalTool === 'course' ? (
               <PatientCourse
+                context={context}
+                onIssue={fromPlan}
+                onSelect={setEpisode}
+                onAssess={openAssessment}
                 initialEpisode={episode}
                 key={context.context.key}
                 patient={context.context.patient}
@@ -1533,6 +1569,7 @@ export default function DoctorWorkstation({
         editorOpen &&
         (orderKind !== 'Assessment' || editingItem || single) && (
           <OrderEditor
+            key={seed ? seed.ref.plan + '-' + seed.ref.line : 'regular'}
             context={context}
             kind={orderKind}
             stagePreset={stagePreset}
