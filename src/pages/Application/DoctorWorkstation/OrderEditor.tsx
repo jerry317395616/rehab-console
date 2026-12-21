@@ -39,6 +39,12 @@ import {
   dialogProps,
   SurfaceTitle,
 } from './ClinicalSurface';
+import {
+  ChangeForm,
+  changeStart,
+  modeName,
+  type Prepared,
+} from './OrderContinuity';
 import { checkOrders } from './orderChecks';
 import ProjectBrowser from './ProjectBrowser';
 import browser from './ProjectBrowser.module.css';
@@ -98,6 +104,7 @@ export default function OrderEditor({
   context,
   kind,
   initial,
+  prepared,
   stagePreset,
   seed,
   timezone,
@@ -112,6 +119,7 @@ export default function OrderEditor({
   context: S.Context;
   kind: 'Treatment' | 'Assessment';
   initial?: S.OrderItem;
+  prepared?: Prepared;
   stagePreset?: Stage;
   seed?: Seed;
   timezone: string;
@@ -125,6 +133,13 @@ export default function OrderEditor({
 }) {
   const { message, modal } = App.useApp();
   const origin = seed?.ref || initial?.plan_ref;
+  const change = initial?.continuation;
+  const source = change
+    ? context.records.find(
+        (r) => r.name === change.source && r.doctype === 'Rehab Order',
+      )
+    : undefined;
+  const firstDate = changeStart(source, change, prepared);
   const following = seed?.rest?.length;
   const schedule = seed?.line.schedule;
   const dailyPlan =
@@ -145,6 +160,7 @@ export default function OrderEditor({
   const [durationDefaults, setDurationDefaults] = useState<
     S.OrderDuration | undefined
   >(() => {
+    if (prepared) return prepared.duration;
     if (seed) {
       const limits = seed.choice.duration_defaults;
       return schedule && limits
@@ -300,6 +316,7 @@ export default function OrderEditor({
     pending,
     context.records,
     editingIndex,
+    change?.source,
   );
   const full = !initial && pending.length >= 30;
   const blocker = full
@@ -539,6 +556,8 @@ export default function OrderEditor({
         ...initial,
         care_setting: initialCare,
         ...initial.prescription,
+        ...prepared?.schedule,
+        change_reason: change?.reason,
         planned_duration:
           initial.prescription?.planned_duration ??
           initial.prescription?.duration_min,
@@ -592,7 +611,11 @@ export default function OrderEditor({
       identityLabel="本次就诊"
       identityExtra={<small>医院时间 {timezone}</small>}
       open
-      title={`${initial ? '编辑' : '新建'}${S.kindName(kind)}`}
+      title={
+        change
+          ? modeName(change.mode) + '长期医嘱'
+          : `${initial ? '编辑' : '新建'}${S.kindName(kind)}`
+      }
       size={wide ? 'min(1190px, 100vw)' : 'min(880px, 100vw)'}
       bodyClass={wide ? browser.body : undefined}
       mask={{ closable: false }}
@@ -610,7 +633,9 @@ export default function OrderEditor({
               连续开立
             </Checkbox>
           )}
-          <small>待开 {pending.length + (initial ? 1 : 0)} / 30</small>
+          <small>
+            待开 {pending.length + (initial && !prepared ? 1 : 0)} / 30
+          </small>
           <Space style={{ marginLeft: 'auto' }}>
             <Button disabled={disabled} onClick={onClose}>
               取消
@@ -631,7 +656,7 @@ export default function OrderEditor({
             >
               {following
                 ? '加入并开下一项'
-                : initial
+                : initial && !prepared
                   ? '更新待开项目'
                   : next
                     ? '加入并开下一项'
@@ -869,6 +894,14 @@ export default function OrderEditor({
                 ? {
                     ...common,
                     ...(origin ? { plan_ref: origin } : {}),
+                    ...(change
+                      ? {
+                          continuation: {
+                            ...change,
+                            reason: String(v.change_reason || '').trim(),
+                          },
+                        }
+                      : {}),
                     order_item: String(v.order_item),
                     therapy_type: String(v.therapy_type),
                     sessions: Number(v.sessions),
@@ -932,6 +965,14 @@ export default function OrderEditor({
           >
             {treatment ? (
               <>
+                {change && (
+                  <ChangeForm
+                    value={change}
+                    baseline={prepared?.baseline}
+                    source={source}
+                    first={firstDate}
+                  />
+                )}
                 {origin && !seed && (
                   <Col span={24}>
                     <Alert
@@ -970,7 +1011,7 @@ export default function OrderEditor({
                   anchorId={`${formId}-project`}
                   title="治疗项目与关联医嘱"
                 >
-                  {!initial || origin ? (
+                  {!initial || origin || change ? (
                     <Col xs={24} md={12}>
                       <Form.Item
                         name="therapy_type"
@@ -983,10 +1024,13 @@ export default function OrderEditor({
                           placeholder={
                             wide ? '请从左侧选择治疗项目' : '点击选择治疗项目'
                           }
-                          onClick={() => !wide && !origin && setChooser(true)}
+                          onClick={() =>
+                            !wide && !origin && !change && setChooser(true)
+                          }
                           suffix={
                             !wide &&
-                            !origin && (
+                            !origin &&
+                            !change && (
                               <Button
                                 type="link"
                                 size="small"
@@ -1033,6 +1077,7 @@ export default function OrderEditor({
                       loading: loadingLinks,
                       disabled:
                         disabled ||
+                        !!change ||
                         !orderItems.length ||
                         (orderItems.length === 1 && validOrderItem),
                       placeholder: selectedTherapy
@@ -1144,6 +1189,7 @@ export default function OrderEditor({
                 >
                   <ProFormSelect
                     name="order_term"
+                    disabled={!!change}
                     label="医嘱期限"
                     valueEnum={{ Temporary: '临时', 'Long Term': '长期' }}
                     rules={[{ required: true }]}
@@ -1160,7 +1206,22 @@ export default function OrderEditor({
                   <ProFormDatePicker
                     name="start_date"
                     label="开始日期"
-                    rules={[{ required: true }]}
+                    fieldProps={
+                      firstDate ? { minDate: dayjs(firstDate) } : undefined
+                    }
+                    rules={[
+                      { required: true },
+                      {
+                        validator: (_: unknown, value: string | dayjs.Dayjs) =>
+                          !value ||
+                          !firstDate ||
+                          !dayjs(value).isBefore(firstDate, 'day')
+                            ? Promise.resolve()
+                            : Promise.reject(
+                                new Error('最早可从 ' + firstDate + ' 生效'),
+                              ),
+                      },
+                    ]}
                   />
                   <ProFormDatePicker
                     name="end_date"
@@ -1190,7 +1251,16 @@ export default function OrderEditor({
                           autoInsertSpace={false}
                           size="small"
                           key={title}
-                          disabled={disabled || !hospitalDate?.isValid()}
+                          disabled={
+                            disabled ||
+                            !hospitalDate?.isValid() ||
+                            !!(
+                              firstDate &&
+                              hospitalDate
+                                ?.add(i, 'day')
+                                .isBefore(firstDate, 'day')
+                            )
+                          }
                           onClick={() => {
                             const date = hospitalDate?.add(i, 'day');
                             const span =
@@ -1299,7 +1369,7 @@ export default function OrderEditor({
                       },
                     }}
                     name="care_setting"
-                    disabled={!!origin}
+                    disabled={!!origin || !!change}
                     label="执行场景"
                     options={
                       context.visit.row.kind === 'inpatient'

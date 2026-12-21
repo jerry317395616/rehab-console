@@ -13,6 +13,7 @@ export function checkOrders(
   pending: OrderItem[] = [],
   records: Pick<OrderRow, 'name' | 'status' | 'order_items'>[] = [],
   editingIndex = -1,
+  source?: string,
 ): Conflict[] {
   const hits: Conflict[] = [];
   const compare = (
@@ -80,6 +81,7 @@ export function checkOrders(
   });
   for (const record of records) {
     if (
+      record.name === source ||
       !active.has(record.status) ||
       (current.kind === 'Assessment' && record.status !== 'Pending Review')
     )
@@ -93,7 +95,47 @@ export function checkOrders(
 export function queueChecks(items: OrderItem[], records: OrderRow[] = []) {
   return items.map((item, index) => {
     const previous = items.slice(0, index);
-    const conflicts = checkOrders(item, previous, records);
+    const continuation = item.continuation;
+    if (continuation) {
+      const original = records.find(
+        (row) =>
+          row.doctype === 'Rehab Order' && row.name === continuation.source,
+      );
+      if (
+        !original ||
+        original.modified !== continuation.modified ||
+        !original.can_continue
+      )
+        return {
+          block: true,
+          note: '原医嘱不可用、已变化或已有后续医嘱，请刷新核对',
+        };
+      if (previous.some((p) => p.continuation?.source === original.name))
+        return { block: true, note: '同一原医嘱只能续开或调整一次' };
+      if (continuation.mode === 'adjust' && !original.stop_at)
+        return {
+          block: true,
+          note: '可先保存草稿，请另行办理原医嘱停止后刷新核对',
+        };
+      if (continuation.mode === 'renew' && original.stop_state)
+        return { block: true, note: '原医嘱已登记停止，不能续开' };
+      const boundary =
+        continuation.mode === 'renew'
+          ? original.order_items?.[0]?.end_date
+          : original.stop_at?.slice(0, 10);
+      if (!boundary || !item.start_date || item.start_date <= boundary)
+        return {
+          block: true,
+          note: '请编辑开始日期，须晚于 ' + (boundary || '原医嘱结束日期'),
+        };
+    }
+    const conflicts = checkOrders(
+      item,
+      previous,
+      records,
+      -1,
+      continuation?.source,
+    );
     const ref = item.plan_ref;
     const repeated = ref
       ? previous.findIndex(

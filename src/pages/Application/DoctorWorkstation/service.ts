@@ -47,7 +47,29 @@ export type Prescription = {
     precautions: string;
   };
 };
+export type ContinuationMode = 'renew' | 'adjust';
+export type Continuation = {
+  mode: ContinuationMode;
+  source: string;
+  modified: string;
+  reason: string;
+};
+export type Baseline = Omit<Prior, 'order_term' | 'schedule'> & {
+  modified: string;
+  care_setting: string;
+  frequency?: string;
+  stop_at?: string | null;
+  earliest?: string | null;
+};
+export type Preparation = {
+  patient: string;
+  key: string;
+  baseline: Baseline;
+  mode: ContinuationMode;
+  schedule: Prior['schedule'];
+};
 export type OrderItem = {
+  continuation?: Continuation;
   plan_ref?: import('./pathway').PlanReference;
   kind: 'Treatment' | 'Assessment';
   order_item?: string;
@@ -133,6 +155,11 @@ export type OrderRow = import('./stopStatus').StopInfo & {
   can_review: boolean;
   can_cancel: boolean;
   can_stop: boolean;
+  attention?: string[];
+  order_term?: string;
+  can_continue?: boolean;
+  continued_from?: { mode: ContinuationMode; name: string };
+  continued_to?: string;
 };
 export type PatientSource = { kind: VisitKind; today: boolean };
 export type Options = {
@@ -209,6 +236,7 @@ export type PreviewRow = {
   item: OrderItem;
   action: string;
   batch_overlaps?: number[];
+  baseline?: Baseline;
   review_required?: boolean;
   review_reason?: string;
   candidates: { name: string; status: string }[];
@@ -345,6 +373,18 @@ export const references = (
   filters?: ReferenceFilters,
 ) => get<Choice[]>(api, 'references', { key, kind, keyword, ...filters });
 export const save = (data: unknown) => post<Draft>(api, 'save_draft', data);
+export const prepareContinuation = (
+  ctx: Context['context'],
+  row: OrderRow,
+  mode: ContinuationMode,
+) =>
+  get<Preparation>(api, 'prepare_continuation', {
+    patient: ctx.patient,
+    key: ctx.key,
+    name: row.name,
+    modified: row.modified,
+    mode,
+  });
 export const previewSubmit = (data: unknown) =>
   post<Preview>(api, 'preview_submit', data);
 export const previewAction = (data: unknown) =>

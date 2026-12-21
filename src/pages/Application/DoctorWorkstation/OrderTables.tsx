@@ -21,6 +21,7 @@ import {
 import { useState } from 'react';
 import { popProps } from './ClinicalSurface';
 import ui from './OrderBatch.module.css';
+import { Attention, modeName } from './OrderContinuity';
 import { queueChecks } from './orderChecks';
 import * as S from './service';
 import { stopLabel, stopNotice } from './stopStatus';
@@ -187,6 +188,8 @@ type Props = {
   onOpen: (row: ListedOrder) => void;
   onEdit: (row: ListedOrder) => void;
   onAction: (value: { row: ListedOrder; action: string }) => void;
+  onContinue?: (row: ListedOrder, mode: S.ContinuationMode) => void;
+  onInterruptions?: () => void;
 };
 
 export function OrderTable({
@@ -196,6 +199,8 @@ export function OrderTable({
   onOpen,
   onEdit,
   onAction,
+  onContinue,
+  onInterruptions,
 }: Props) {
   const screens = Grid.useBreakpoint();
   const mobile = !screens.lg;
@@ -225,6 +230,32 @@ export function OrderTable({
             {title}
             {row.items.length > 1 ? ` 等 ${row.items.length} 项` : ''}
           </Button>
+          {row.continued_from && (
+            <Button
+              type="link"
+              className={styles.orderLink}
+              size="small"
+              onClick={() => {
+                const id = row.continued_from?.name;
+                if (id) onOpen({ ...row, name: id });
+              }}
+            >
+              {modeName(row.continued_from.mode)}自 {row.continued_from.name}
+            </Button>
+          )}
+          {row.continued_to && (
+            <Button
+              type="link"
+              className={styles.orderLink}
+              size="small"
+              onClick={() => {
+                if (row.continued_to)
+                  onOpen({ ...row, name: row.continued_to });
+              }}
+            >
+              后续医嘱 {row.continued_to}
+            </Button>
+          )}
           {treatment && !separate && (
             <small>{scheduleText(row.summary).join(' · ')}</small>
           )}
@@ -232,10 +263,14 @@ export function OrderTable({
       </div>
     );
   };
-  const period = ({ summary }: ListedOrder) =>
+  const period = ({ summary, order_term }: ListedOrder) =>
     treatment ? (
       <div className={styles.cell}>
-        {mobile && <small>有效期</small>}
+        {order_term === 'Long Term' ? (
+          <small>长期医嘱</small>
+        ) : (
+          mobile && <small>有效期</small>
+        )}
         <span>{summary?.start_date || '—'}</span>
         {summary?.end_date && summary.end_date !== summary.start_date && (
           <small>至 {summary.end_date}</small>
@@ -250,6 +285,17 @@ export function OrderTable({
   const state = (row: ListedOrder) => (
     <div className={styles.stage}>
       {execution(row)}
+      <Attention row={row} />
+      {row.execution_stage === 'Interrupted' && onInterruptions && (
+        <Button
+          type="link"
+          size="small"
+          disabled={locked}
+          onClick={onInterruptions}
+        >
+          查看交接
+        </Button>
+      )}
       {row.stop_at && <small>生效 {row.stop_at.slice(0, 16)}</small>}
       {!row.stop_state &&
         row.status === 'Authorized' &&
@@ -298,12 +344,20 @@ export function OrderTable({
           详情
         </Button>
       )}
-      {(row.can_cancel || row.can_stop) && (
+      {(row.can_cancel || row.can_stop || (row.can_continue && onContinue)) && (
         <Dropdown
           disabled={locked}
           trigger={['click']}
           menu={{
             items: [
+              ...(row.can_continue && onContinue
+                ? [
+                    ...(!row.stop_state
+                      ? [{ key: 'renew', label: '续开长期医嘱' }]
+                      : []),
+                    { key: 'adjust', label: '调整长期医嘱' },
+                  ]
+                : []),
               ...(row.can_cancel
                 ? [{ key: 'cancel', label: '撤销医嘱', danger: true }]
                 : []),
@@ -311,7 +365,13 @@ export function OrderTable({
                 ? [{ key: 'stop', label: '停止医嘱', danger: true }]
                 : []),
             ],
-            onClick: ({ key }) => onAction({ row, action: key }),
+            onClick: ({ key }) => {
+              if (key === 'renew' || key === 'adjust') {
+                onContinue?.(row, key);
+                return;
+              }
+              onAction({ row, action: key });
+            },
           }}
         >
           <Button
@@ -538,6 +598,12 @@ export function PendingOrders({
                     ? `${r.item.order_item || '康复'} · ${r.item.sessions} 次`
                     : `评估 · ${stageNames[r.item.stage || ''] || '—'}`}
                 </small>
+                {r.item.continuation && (
+                  <small>
+                    {modeName(r.item.continuation.mode)}自{' '}
+                    {r.item.continuation.source}
+                  </small>
+                )}
                 {r.item.plan_ref && (
                   <small>
                     方案 {r.item.plan_ref.plan} · 第 {r.item.plan_ref.line} 项

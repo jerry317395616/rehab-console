@@ -440,3 +440,50 @@ it('checks later lines before submission and keeps visible row numbers while edi
     ])[1]?.note,
   ).toContain('同一方案行');
 });
+
+it('allows adjustment drafts but blocks submission before a stop, on the same day or with a second successor', () => {
+  const row = {
+    name: 'O1',
+    doctype: 'Rehab Order',
+    status: 'Authorized',
+    kind: 'Treatment',
+    can_continue: true,
+    modified: 'v1',
+    order_items: [first],
+    title: '康复',
+    author: '医生',
+    reviewer: '',
+    can_edit: false,
+    can_cancel: false,
+    can_stop: true,
+    can_review: false,
+  } satisfies S.OrderRow;
+  const next = {
+    ...first,
+    continuation: {
+      mode: 'adjust' as const,
+      source: 'O1',
+      reason: '核对',
+      modified: 'v1',
+    },
+  };
+  expect(queueChecks([next], [row])[0]?.block).toBe(true);
+  const stopped = {
+    ...row,
+    stop_at: first.start_date + ' 09:30:00',
+    stop_state: 'Scheduled' as const,
+  };
+  expect(queueChecks([next], [stopped])[0]?.block).toBe(true);
+  const later = { ...next, start_date: first.end_date };
+  expect(queueChecks([later], [stopped])[0]).toBeNull();
+  expect(queueChecks([later, later], [stopped])[1]?.block).toBe(true);
+  expect(
+    queueChecks([later], [{ ...stopped, can_continue: false }])[0]?.block,
+  ).toBe(true);
+  expect(queueChecks([later], [{ ...stopped, modified: 'v2' }])[0]?.block).toBe(
+    true,
+  );
+  expect(
+    queueChecks([later], [stopped, { ...stopped, name: 'X' }])[0]?.block,
+  ).toBe(true);
+});

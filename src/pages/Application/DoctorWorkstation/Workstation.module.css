@@ -483,6 +483,7 @@
     font-size: 13px;
   }
   .toolbar > [class~="ant-segmented"] {
+    overflow-x: auto;
     width: 100%;
   }
   .toolbar [class~="ant-segmented-item"] {

@@ -101,6 +101,7 @@ async function mount(width: number, read: (key: string) => unknown) {
         return {
           message: {
             doctor: [{ value: 'D-TEST' }],
+            site_now: '2026-12-31 11:00:00',
             patient_sources: [{ kind: 'outpatient', today: true }],
           },
         };
@@ -649,4 +650,105 @@ it('opens a chart without fetching clinical records before the selected visit is
   await userEvent.keyboard('{Escape}');
   await expect.element(tab('康复医嘱')).toBeVisible();
   await expect.element(page.getByText('本次就诊 V-ONE')).toBeVisible();
+});
+
+it('filters expiring orders, opens a continuation, rechecks risk and keeps the source through the queue', async () => {
+  const row = {
+    ...treatment(2),
+    modified: 'v5',
+    can_continue: true,
+    attention: ['今日到期'],
+  };
+  await mount(1366, () => context(first, [row, treatment(3)]));
+  const original = row.order_items[0];
+  write.mockImplementation((method, params) => {
+    if (method === 'prepare_continuation') {
+      expect(params).toMatchObject({
+        patient: first.patient,
+        key: first.key,
+        name: row.name,
+        mode: 'renew',
+        modified: 'v5',
+      });
+      return {
+        key: first.key,
+        patient: first.patient,
+        mode: 'renew',
+        baseline: {
+          ...original,
+          care_setting: 'Outpatient',
+          name: row.name,
+          modified: 'v5',
+          earliest: '2027-01-01',
+        },
+        schedule: {
+          period_days: 1,
+          period_limit: 1,
+          period_kind: 'Calendar',
+          weekdays: [1, 2, 3],
+          gap_minutes: 0,
+          equipment: 'Optional',
+        },
+      };
+    }
+    if (method === 'picker')
+      return {
+        projects: [
+          {
+            value: original.therapy_type,
+            label: '运动治疗',
+            duration_defaults: {
+              duration_min: 20,
+              duration_max: 40,
+              planned_duration: 30,
+            },
+          },
+        ],
+      };
+    if (method === 'get_review_requirement') return { required: false };
+
+    if (method === 'references' && params.kind === 'linked_order_item')
+      return [{ value: 'YZ-2', label: '运动治疗医嘱' }];
+    return [];
+  });
+  await page.getByText('需关注', { exact: true }).click();
+  await expect.element(page.getByText('今日到期')).toBeVisible();
+  expect(button('YZ-3').query()).toBeNull();
+  await button('YZ-2更多操作').click();
+  await page.getByText('续开长期医嘱', { exact: true }).click();
+  const input = (name: string) => page.getByLabelText(name, { exact: true });
+  await expect.element(input('开始日期')).toHaveValue('2027-01-01');
+  await expect.element(input('结束日期')).toHaveValue('');
+  await expect.element(input('临床目的与注意事项')).toHaveValue('');
+  await input('续开依据').fill('核实继续执行');
+  await input('临床目的与注意事项').fill('本次重新核对');
+  await button('14 天').click();
+  await page.getByText(/频次与临床风险核对/).click();
+  await input('核对结果').click();
+  await page.getByTitle('已核对，可按要求治疗', { exact: true }).click();
+  await page.getByText('已核对，无需额外处置', { exact: true }).click();
+  await button('使用当前医院时间').click();
+  await button('加入待开清单').click();
+  await expect.element(button('核对待开清单')).toBeEnabled();
+  const queue = page.getByRole('button', { name: /待开清单 1 项/ });
+  if (queue.element().getAttribute('aria-expanded') !== 'true')
+    await queue.click();
+  await expect.element(page.getByText('续开自 O-2')).toBeVisible();
+});
+
+it('suppresses renewal for scheduled stops and permits adjustment preparation only', async () => {
+  const row = {
+    ...treatment(0),
+    modified: 'v3',
+    can_continue: true,
+    stop_state: 'Scheduled',
+    stop_at: '2026-12-30 09:30:00',
+    attention: ['已登记停嘱'],
+  };
+  await mount(1366, () => context(first, [row]));
+  await button('YZ-0更多操作').click();
+  await expect
+    .element(page.getByText('调整长期医嘱', { exact: true }))
+    .toBeVisible();
+  expect(page.getByText('续开长期医嘱', { exact: true }).query()).toBeNull();
 });

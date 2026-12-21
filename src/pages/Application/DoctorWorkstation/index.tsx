@@ -61,6 +61,7 @@ import {
 import ui from './ClinicalSurface.module.css';
 import IntakeRisk from './IntakeRisk';
 import batch from './OrderBatch.module.css';
+import { ChangeInfo, type Prepared, prepare } from './OrderContinuity';
 import OrderEditor from './OrderEditor';
 import OrderJourney from './OrderJourney';
 import {
@@ -111,16 +112,24 @@ const toolSkins: Record<keyof typeof clinicalTools, SurfaceKind> = {
   handoff: 'handoff',
 };
 type OrderKind = S.OrderItem['kind'];
-type RecordFilter = 'all' | 'active' | 'mine' | 'review' | 'ended';
+type RecordFilter =
+  | 'all'
+  | 'active'
+  | 'mine'
+  | 'review'
+  | 'ended'
+  | 'attention';
 
 const recordFilters = [
   { value: 'all', label: '全部' },
+  { value: 'attention', label: '需关注' },
   { value: 'active', label: '已下达' },
   { value: 'mine', label: '本人草稿' },
   { value: 'review', label: '待本人复核' },
   { value: 'ended', label: '已结束' },
 ] as const;
 function inScope(row: ListedOrder, value: RecordFilter) {
+  if (value === 'attention') return !!row.attention?.length;
   if (value === 'review') return row.can_review;
   if (value === 'mine')
     return (
@@ -293,6 +302,7 @@ export default function DoctorWorkstation({
   const [episode, setEpisode] = useState<string>();
   const [stagePreset, setStagePreset] = useState<Stage>();
   const [seed, setSeed] = useState<Seed>();
+  const [prepared, setPrepared] = useState<Prepared>();
   const [queries, setQueries] = useState({ Treatment: '', Assessment: '' });
   const [orderKind, setOrderKind] = useState<OrderKind>('Treatment');
   const [patientPicker, setPatientPicker] = useState(
@@ -444,6 +454,7 @@ export default function DoctorWorkstation({
   };
   const resetEditor = () => {
     setSingle(false);
+    setPrepared(undefined);
     setSeed(undefined);
     setStagePreset(undefined);
     setEditingItem(undefined);
@@ -723,6 +734,33 @@ export default function DoctorWorkstation({
     setEditingItem(item);
     setEditorDirty(false);
     setEditorOpen(true);
+  };
+  const continueOrder = async (row: ListedOrder, mode: S.ContinuationMode) => {
+    if (!context?.can_open || locked || !row.can_continue) return;
+    if (
+      pending.length >= 30 ||
+      pending.some(
+        (p) =>
+          p.item.kind !== 'Treatment' ||
+          p.item.continuation?.source === row.name,
+      )
+    ) {
+      message.warning('请先处理清单中的评估、同一来源或超出 30 项的医嘱。');
+      return;
+    }
+    const current = generation.current;
+    setDraftLoading(true);
+    try {
+      const ready = await prepare(context, row, mode);
+      if (current !== generation.current) return;
+      setPrepared(ready);
+      setSeed(undefined);
+      editItem();
+    } catch (e) {
+      if (current === generation.current) fail(e);
+    } finally {
+      setDraftLoading(false);
+    }
   };
   const closeEditor = async () => {
     if (
@@ -1150,21 +1188,29 @@ export default function DoctorWorkstation({
               <div className={layout.toolbar}>
                 <Segmented
                   aria-label="医嘱范围"
-                  options={recordFilters.map(({ value, label }) => ({
-                    value,
-                    label: (
-                      <span className={layout.filter}>
-                        <span>
-                          {value === 'active' && orderKind === 'Assessment'
-                            ? '生效中'
-                            : label}
+                  options={recordFilters
+                    .filter(
+                      (f) =>
+                        f.value !== 'attention' || orderKind === 'Treatment',
+                    )
+                    .map(({ value, label }) => ({
+                      value,
+                      label: (
+                        <span className={layout.filter}>
+                          <span>
+                            {value === 'active' && orderKind === 'Assessment'
+                              ? '生效中'
+                              : label}
+                          </span>
+                          <small>
+                            {
+                              matched.filter((row) => inScope(row, value))
+                                .length
+                            }
+                          </small>
                         </span>
-                        <small>
-                          {matched.filter((row) => inScope(row, value)).length}
-                        </small>
-                      </span>
-                    ),
-                  }))}
+                      ),
+                    }))}
                   value={recordView}
                   onChange={(value) =>
                     setRecordFiltersByKind((current) => ({
@@ -1239,6 +1285,8 @@ export default function DoctorWorkstation({
                 locked={locked}
                 onOpen={openOrder}
                 onEdit={loadDraft}
+                onContinue={context.can_open ? continueOrder : undefined}
+                onInterruptions={() => setClinicalTool('interruptions')}
                 onAction={setAction}
               />
             </ProCard>
@@ -1586,7 +1634,8 @@ export default function DoctorWorkstation({
             kind={orderKind}
             stagePreset={stagePreset}
             seed={seed}
-            initial={editingItem?.item}
+            initial={editingItem?.item || prepared?.item}
+            prepared={prepared}
             siteNow={options.site_now}
             editingIndex={pending.findIndex(
               (row) => row.id === editingItem?.id,
@@ -1956,6 +2005,12 @@ export default function DoctorWorkstation({
                                   .filter(Boolean)
                                   .join(' · ')}
                           </small>
+                          {r.item.continuation && (
+                            <ChangeInfo
+                              value={r.item.continuation}
+                              baseline={r.baseline}
+                            />
+                          )}
                           {r.item.plan_ref && (
                             <small>
                               方案 {r.item.plan_ref.plan} · 第{' '}
@@ -2053,6 +2108,9 @@ export default function DoctorWorkstation({
               onChange={(e) => setAck(e.target.checked)}
             >
               我已核对患者、本次就诊和逐项医嘱内容
+              {preview.summary.rows?.some(
+                (row) => row.item.continuation?.mode === 'adjust',
+              ) && '，确认调整单生效日期晚于原医嘱停止时间'}
             </Checkbox>
           </div>
         )}
@@ -2159,6 +2217,7 @@ function ItemDetails({ item }: { item: S.OrderItem }) {
   const risk = item.prescription?.risk;
   return (
     <Space orientation="vertical" style={{ width: '100%' }}>
+      {item.continuation && <ChangeInfo value={item.continuation} />}
       <ProDescriptions
         size="small"
         column={{ xs: 1, sm: 2 }}
