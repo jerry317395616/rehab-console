@@ -239,3 +239,43 @@ it('does not offer follow-up for a different order or a blocked one', async () =
     page.getByRole('button', { name: /继续预约本医嘱/ }).elements(),
   ).toHaveLength(0);
 });
+
+it('looks up the shared wait list and withdraws only the reviewed record', async () => {
+  let active = true;
+  request.mockReset().mockImplementation(async (url, config) => {
+    if (url.endsWith('.change_wait')) {
+      expect(config.data.data).toEqual({
+        name: order.name,
+        action: 'withdraw',
+        wait: 'W1',
+      });
+      active = false;
+      return { message: { status: 'Withdrawn' } };
+    }
+    const data = active
+      ? [
+          {
+            ...order,
+            wait: { name: 'W1', date: '2026-12-03', since: '2026-12-01' },
+          },
+        ]
+      : [];
+    return {
+      message: {
+        data,
+        total: data.length,
+        therapists: [],
+        waiting_count: data.length,
+        stage_counts: { first: 0, followup: 1, blocked: 0 },
+      },
+    };
+  });
+  await render(<OrderQueue onSelect={vi.fn()} revision={0} />);
+  await page.getByText('候补 1', { exact: true }).click();
+  await expect.element(page.getByText('候补 · 期望 2026-12-03')).toBeVisible();
+  expect(request.mock.lastCall?.[1].params.stage).toBe('waiting');
+  await page.getByRole('button', { name: '撤回候补' }).click();
+  await expect.element(page.getByText('撤回该医嘱的候补登记？')).toBeVisible();
+  await page.getByRole('button', { name: '撤回候补' }).last().click();
+  await expect.element(page.getByText(/暂无候补/)).toBeVisible();
+});

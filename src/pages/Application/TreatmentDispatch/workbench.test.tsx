@@ -505,3 +505,21 @@ it('will not route to another order from a delayed response or submit the change
   ).toHaveLength(0);
   expect(server.post).not.toHaveBeenCalled();
 });
+
+it('allows choosing a verified suggested therapist without sending a change', async () => {
+  await page.viewport(1366, 880);
+  await render(
+    <App>
+      <TreatmentDispatch />
+    </App>,
+  );
+  await page.getByRole('button', { name: /^分\s*派$/ }).click();
+  const form = page.getByRole('dialog', { name: '分派', exact: true });
+  await form.getByRole('combobox', { name: '治疗组' }).click();
+  await page.getByText('上肢治疗组').click();
+  await expect.element(form.getByText('推荐治疗师')).toBeVisible();
+  expect(form.getByRole('button', { name: /选用/ }).elements()).toHaveLength(1);
+  await form.getByRole('button', { name: '选用 王治疗师' }).click();
+  await expect.element(form.getByText('单次 30 分钟')).toBeVisible();
+  expect(server.post).not.toHaveBeenCalled();
+});

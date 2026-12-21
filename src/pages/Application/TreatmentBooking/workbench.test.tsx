@@ -32,7 +32,12 @@ const slot = {
   therapist_label: order.therapist_label,
 };
 
-function backend(canBook: boolean, busyDay = false, blocked = false) {
+function backend(
+  canBook: boolean,
+  busyDay = false,
+  blocked = false,
+  exceptions = false,
+) {
   request.mockReset().mockImplementation(async (url, config) => {
     switch (String(url).split('.').pop()) {
       case 'options':
@@ -86,7 +91,12 @@ function backend(canBook: boolean, busyDay = false, blocked = false) {
                   therapy_type: order.therapy_type,
                   patient_name: `示例患者${i}`,
                   name: `BK-${i}`,
-                  status: 'Scheduled',
+                  status: exceptions
+                    ? ['Scheduled', 'Accepted', 'Not Completed', 'Cancelled'][
+                        i
+                      ] || 'Completed'
+                    : 'Scheduled',
+                  ends_at: exceptions ? '2026-11-30 08:00:00' : slot.ends_at,
                   room_label: '训练室',
                 }))
               : [],
@@ -375,4 +385,28 @@ it('filters both queues by exact intake patient and never books or selects witho
     .poll(() => calls('day').at(-1)?.[1].params.patient)
     .toBeUndefined();
   expect(calls('create')).toHaveLength(0);
+});
+
+it('reviews overdue and unperformed visits without marking no-shows or cancelling appointments', async () => {
+  await page.viewport(1366, 850);
+  backend(true, true, false, true);
+  await render(
+    <App>
+      <TreatmentBooking />
+    </App>,
+  );
+  await page.getByRole('tab', { name: '预约记录' }).click();
+  await page.getByRole('button', { name: '异常待核对 3' }).click();
+  await expect
+    .element(page.getByText('超时未接单', { exact: true }))
+    .toBeVisible();
+  await expect
+    .element(page.getByText('超时未完成', { exact: true }))
+    .toBeVisible();
+  expect(
+    page.getByRole('button', { name: /^详\s*情$/ }).elements(),
+  ).toHaveLength(3);
+  expect(
+    request.mock.calls.every(([, config]) => config.method === 'GET'),
+  ).toBe(true);
 });

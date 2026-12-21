@@ -105,6 +105,8 @@ export default function ChangeModal({
   const [preview, setPreview] = useState<Preview>(),
     [error, setError] = useState<string>(),
     [working, setWorking] = useState(false);
+  const [choosing, setChoosing] = useState(false);
+  const [recommendations, recommend] = useState<Choice[]>([]);
   const [candidate, setCandidate] = useState<Choice>();
   const busy = useRef(false);
   const lookup = useRef(0);
@@ -170,6 +172,7 @@ export default function ChangeModal({
         if ('team' in changed || 'effective_from' in changed) {
           lookup.current += 1;
           setLookupError(undefined);
+          recommend([]);
           form.setFieldValue('therapist', undefined);
           setCandidate(undefined);
         }
@@ -373,6 +376,7 @@ export default function ChangeModal({
                   request={async ({ keyWords }) => {
                     if (!team || !at) return [];
                     const requestId = ++lookup.current;
+                    recommend([]);
                     setLookupError(undefined);
                     try {
                       const choices = await api<Choice[]>('people', {
@@ -381,7 +385,15 @@ export default function ChangeModal({
                         effective_from: at,
                         keyword: keyWords || '',
                       });
-                      return requestId === lookup.current ? choices : [];
+                      if (requestId !== lookup.current) return [];
+                      recommend(
+                        choices
+                          .filter(
+                            (c) => c.availability === 'gap' && c.first_gap,
+                          )
+                          .slice(0, 3),
+                      );
+                      return choices;
                     } catch (reason) {
                       if (requestId === lookup.current)
                         setLookupError(errorMessage(reason));
@@ -390,6 +402,7 @@ export default function ChangeModal({
                   }}
                   fieldProps={{
                     'aria-label': '责任治疗师',
+                    onOpenChange: setChoosing,
                     showSearch: true,
                     filterOption: false,
                     notFoundContent: lookupError
@@ -442,6 +455,43 @@ export default function ChangeModal({
                   }
                 />
               )}
+              {!choosing &&
+                !!recommendations.length &&
+                !lookupError &&
+                !candidate &&
+                team &&
+                at && (
+                  <div className={styles.availability}>
+                    <Flex vertical gap={6}>
+                      <Typography.Text strong>推荐治疗师</Typography.Text>
+                      <Typography.Text type="secondary">
+                        按当前候选的最早预计空档排序，同一时刻优先可见主责预约较少者。点击选用后仍需预览确认。
+                      </Typography.Text>
+                      {recommendations.map((choice) => (
+                        <Flex key={choice.value} gap={6} align="center" wrap>
+                          <Button
+                            size="small"
+                            disabled={working || loadingTime}
+                            onClick={() => {
+                              form.setFieldValue('therapist', choice.value);
+                              setPreview(undefined);
+                              setError(undefined);
+                              setCandidate(choice);
+                            }}
+                          >
+                            选用 {choice.label}
+                          </Button>
+                          <Tag color="cyan">{availabilityLabel(choice)}</Tag>
+                          {choice.visible_booked_minutes != null && (
+                            <span>
+                              可见主责预约 {choice.visible_booked_minutes} 分钟
+                            </span>
+                          )}
+                        </Flex>
+                      ))}
+                    </Flex>
+                  </div>
+                )}
               {candidate && !lookupError && <Availability choice={candidate} />}
             </>
           )}

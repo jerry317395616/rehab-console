@@ -5,10 +5,20 @@ import {
   ReloadOutlined,
 } from '@ant-design/icons';
 import { ProForm, ProFormSelect } from '@ant-design/pro-components';
-import { Alert, Button, Checkbox, Flex, Spin, Tag, Typography } from 'antd';
+import {
+  Alert,
+  Button,
+  Checkbox,
+  Flex,
+  Popconfirm,
+  Spin,
+  Tag,
+  Typography,
+} from 'antd';
 import dayjs from 'dayjs';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import styles from './BookingPanel.module.css';
+import CourseBooking from './CourseBooking';
 import type {
   BookingReceipt,
   Draft,
@@ -18,7 +28,14 @@ import type {
   Slot,
   SlotResult,
 } from './service';
-import { create, errorMessage, read, slotKey, slots } from './service';
+import {
+  changeWait,
+  create,
+  errorMessage,
+  read,
+  slotKey,
+  slots,
+} from './service';
 
 type Resources = {
   room?: string;
@@ -42,6 +59,7 @@ type Props = {
   children: ReactNode;
   onClose: () => void;
   onSlots: (verified: Slot[]) => void;
+  onWaitChange?: () => void;
   onBooked: (receipt: BookingReceipt) => void;
   onReschedule: (slot: NewSlot) => void;
   onSavingChange?: (saving: boolean) => void;
@@ -98,6 +116,7 @@ function OrderBooking({
   onClose,
   onSlots,
   onBooked,
+  onWaitChange,
   onReschedule,
   onDateChange,
   onSavingChange,
@@ -131,6 +150,14 @@ function OrderBooking({
   const receipt = useRef<{ body: string; id: string }>(undefined);
   const lookupId = useRef(0);
   const [searching, setSearching] = useState(false);
+  const [course, setCourse] = useState(false);
+  const [alternative, setAlternative] = useState<{
+    room: string;
+    label: string;
+    start: string;
+  }>();
+  const waitId = useRef<{ date: string; id: string }>(undefined);
+  const [registered, setRegistered] = useState(false);
   const [searchNote, setSearchNote] = useState<string>();
   const at =
     !wholeDay && draft?.at?.slice(0, 10) === date ? draft.at : undefined;
@@ -230,6 +257,8 @@ function OrderBooking({
     setResult(undefined);
     setSearching(false);
     setSearchNote(undefined);
+    setAlternative(undefined);
+    setCourse(false);
     let active = true;
     const timer =
       queryKey &&
@@ -264,6 +293,70 @@ function OrderBooking({
     lastValidDate && lastValidDate < lastLookupDate
       ? lastValidDate
       : lastLookupDate;
+
+  const otherRooms =
+    planning && query
+      ? roomChoices.filter(
+          (r) =>
+            r.name !== room &&
+            availableResources(planning, { ...query, room: r.name }),
+        )
+      : [];
+  async function findOtherRoom() {
+    if (!query || searching) return;
+    const generation = ++lookupId.current;
+    setSearching(true);
+    setSearchNote(undefined);
+    setAlternative(undefined);
+    try {
+      for (const r of otherRooms.slice(0, 5)) {
+        const result = await slots({ ...query, room: r.name });
+        if (generation !== lookupId.current) return;
+        if (result.slots.length) {
+          setAlternative({
+            room: r.name,
+            label: r.resource_name,
+            start: result.slots[0].starts_at,
+          });
+          return;
+        }
+      }
+      setSearchNote(
+        '已核验另外 ' +
+          Math.min(otherRooms.length, 5) +
+          ' 个兼容场地，未找到可约时段。',
+      );
+    } catch (reason) {
+      if (generation === lookupId.current) setSearchNote(errorMessage(reason));
+    } finally {
+      if (generation === lookupId.current) setSearching(false);
+    }
+  }
+
+  async function registerWait() {
+    if (submitting.current || task || !query) return;
+    if (waitId.current?.date !== date)
+      waitId.current = { date, id: crypto.randomUUID() };
+    submitting.current = true;
+    setSaving(true);
+    onSavingChange?.(true);
+    try {
+      await changeWait({
+        action: 'join',
+        name: order,
+        date,
+        request_id: waitId.current.id,
+      });
+      setRegistered(true);
+      onWaitChange?.();
+    } catch (reason) {
+      setSearchNote(errorMessage(reason));
+    } finally {
+      submitting.current = false;
+      setSaving(false);
+      onSavingChange?.(false);
+    }
+  }
 
   async function findAvailableDate() {
     if (!query || !planning || !onDateChange || searching) return;
@@ -587,6 +680,35 @@ function OrderBooking({
                     查看当天其他时段
                   </Button>
                 )}
+                {otherRooms.length > 0 && (
+                  <Button
+                    size="small"
+                    disabled={searching || saving}
+                    onClick={findOtherRoom}
+                  >
+                    查找其他场地
+                  </Button>
+                )}
+                {!task && query && !registered && (
+                  <Popconfirm
+                    title="登记下一次治疗候补？"
+                    description={
+                      <div style={{ maxWidth: 285 }}>
+                        {planning?.order.patient_name} ·{' '}
+                        {planning?.order.therapy_type} · 期望 {date}
+                        。仅登记需求，不占次数和资源。下次成功预约该医嘱后自动退出候补。
+                      </div>
+                    }
+                    okText="登记候补"
+                    cancelText="取消"
+                    onConfirm={registerWait}
+                  >
+                    <Button size="small" disabled={searching || saving}>
+                      加入候补
+                    </Button>
+                  </Popconfirm>
+                )}
+                {registered && <Tag color="cyan">已登记，请在候补队列复查</Tag>}
                 {onDateChange && nextDate <= searchUntil && (
                   <Button
                     size="small"
@@ -608,6 +730,20 @@ function OrderBooking({
             </Flex>
           }
         />
+      )}
+      {alternative && noSlots && (
+        <Flex align="center" gap={8} wrap role="status">
+          <Typography.Text strong>
+            {alternative.label} · {alternative.start.slice(11, 16)} 有可约时段
+          </Typography.Text>
+          <Button
+            size="small"
+            disabled={saving || searching}
+            onClick={() => form.setFieldValue('room', alternative.room)}
+          >
+            切换并重新核验
+          </Button>
+        </Flex>
       )}
       {searchNote && (
         <Typography.Text role="status" type="secondary">
@@ -688,7 +824,22 @@ function OrderBooking({
                 已核对本次预约及医嘱注意事项
               </Checkbox>
             )}
-            <Flex gap={8} className={styles.actions}>
+            <Flex gap={8} wrap className={styles.actions}>
+              {!task &&
+                planning.counts.remaining > 1 &&
+                (!lastValidDate || lastValidDate > date) && (
+                  <Button
+                    disabled={
+                      !selection ||
+                      saving ||
+                      selection.starts_at.slice(0, 10) !==
+                        selection.ends_at.slice(0, 10)
+                    }
+                    onClick={() => setCourse(true)}
+                  >
+                    疗程预约
+                  </Button>
+                )}
               <Button disabled={saving} onClick={onClose}>
                 {task ? '取消改约' : '取消选择'}
               </Button>
@@ -703,6 +854,25 @@ function OrderBooking({
             </Flex>
           </Flex>
         </section>
+      )}
+      {course && !task && planning && query && selection && (
+        <CourseBooking
+          key={selectionKey}
+          order={order}
+          planning={planning}
+          slot={{
+            ...selection,
+            room: query.room,
+            equipment_list: query.equipment,
+            collaborators: query.collaborators,
+          }}
+          onSavingChange={onSavingChange}
+          onBooked={onBooked}
+          onClose={() => {
+            setCourse(false);
+            setAcknowledged(undefined);
+          }}
+        />
       )}
     </div>
   );

@@ -49,6 +49,17 @@ export function ConfirmedBooking({
       description={
         <Flex align="center" gap={8} wrap justify="space-between">
           <Typography.Text>
+            {receipt.series && (
+              <>
+                <strong>疗程预约 {receipt.series.created} 次</strong> · 批次{' '}
+                {receipt.series.reference}
+                {receipt.series.skipped.length > 0 && (
+                  <> · 已跳过 {receipt.series.skipped.join('、')}</>
+                )}
+                <br />
+                首个
+              </>
+            )}
             治疗任务 {receipt.name} · {receipt.starts_at.slice(0, 16)} 至{' '}
             {receipt.ends_at.slice(11, 16)} · {receipt.therapist_label}
             {next === 'failed' ? ' · 续约状态暂未取得，请勿重复提交。' : ''}

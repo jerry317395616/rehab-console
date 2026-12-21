@@ -14,6 +14,7 @@ import {
   Flex,
   Grid,
   Input,
+  message as notification,
   Popover,
   Select,
   Spin,
@@ -46,7 +47,7 @@ import type {
   Order,
   Slot,
 } from './service';
-import { errorMessage, read, statuses } from './service';
+import { bookingException, errorMessage, read, statuses } from './service';
 import TherapistDay from './TherapistDay';
 import './workbench.css';
 
@@ -71,6 +72,7 @@ export default function TreatmentBooking({
   showRecords?: boolean;
   workstationRoute?: string;
 }) {
+  const [message, feedback] = notification.useMessage();
   const [options, setOptions] = useState<Options>();
   const narrow = !Grid.useBreakpoint().md;
   const [optionsError, setOptionsError] = useState<string>();
@@ -120,7 +122,7 @@ export default function TreatmentBooking({
       date: recordsDate,
       patient: focusPatient,
       keyword: keyword || undefined,
-      status,
+      status: status === 'exceptions' ? undefined : status,
     }),
     [scope, recordsDate, keyword, status, focusPatient],
   );
@@ -130,6 +132,12 @@ export default function TreatmentBooking({
       ? dayResult
       : undefined;
   const day = current?.value;
+  const issues = new Map(
+    (day?.records || []).flatMap((row) => {
+      const issue = bookingException(row, day?.now || '');
+      return issue ? [[row.name, issue] as const] : [];
+    }),
+  );
   const today = day?.today || options?.date || '';
 
   useEffect(() => {
@@ -238,7 +246,16 @@ export default function TreatmentBooking({
     setDuration(undefined);
     setDraft({ order: order.name });
     setOrderScope({ company: order.company, department: order.department });
-    if (date < order.first_date || (order.end_date && date > order.end_date))
+    if (
+      order.wait &&
+      order.wait.date >= order.first_date &&
+      (!order.end_date || order.wait.date <= order.end_date)
+    )
+      setDate(order.wait.date);
+    else if (
+      date < order.first_date ||
+      (order.end_date && date > order.end_date)
+    )
       setDate(order.first_date);
   }
 
@@ -302,8 +319,16 @@ export default function TreatmentBooking({
     {
       title: '预约时段',
       width: narrow ? 108 : 130,
-      render: (_, row) =>
-        `${row.starts_at.slice(11, 16)}–${row.ends_at.slice(11, 16)}`,
+      render: (_, row) => (
+        <Flex vertical gap={2}>
+          {`${row.starts_at.slice(11, 16)}–${row.ends_at.slice(11, 16)}`}
+          {issues.has(row.name) && (
+            <Typography.Text type="warning">
+              {issues.get(row.name)}
+            </Typography.Text>
+          )}
+        </Flex>
+      ),
     },
     ...recordInfo,
     {
@@ -422,6 +447,7 @@ export default function TreatmentBooking({
 
   return (
     <Flex vertical gap={8} className="rehab-booking-page">
+      {feedback}
       {booked && (
         <ConfirmedBooking
           key={booked.name}
@@ -515,6 +541,13 @@ export default function TreatmentBooking({
                           onDurationChange={setDuration}
                           onSavingChange={setSaving}
                           onClose={closeBooking}
+                          onWaitChange={() => {
+                            message.success(
+                              '已登记候补，可在候补队列重新查找时段',
+                            );
+                            closeBooking();
+                            refresh();
+                          }}
                           onBooked={(receipt) => {
                             const bookedDate = receipt.starts_at.slice(0, 10);
                             closeBooking();
@@ -590,12 +623,29 @@ export default function TreatmentBooking({
                       placeholder="全部状态"
                       allowClear
                       style={{ width: 132 }}
-                      options={Object.entries(statuses).map(
-                        ([value, item]) => ({ value, label: item.text }),
-                      )}
+                      options={[
+                        { value: 'exceptions', label: '异常待核对' },
+                        ...Object.entries(statuses).map(([value, item]) => ({
+                          value,
+                          label: item.text,
+                        })),
+                      ]}
                       value={status}
                       onChange={setStatus}
                     />
+                    <Button
+                      type={status === 'exceptions' ? 'primary' : 'default'}
+                      onClick={() =>
+                        setStatus(
+                          status === 'exceptions' ? undefined : 'exceptions',
+                        )
+                      }
+                    >
+                      {status === 'exceptions' ? '返回全部' : '异常待核对'}
+                      {(!status || status === 'exceptions') && day
+                        ? ' ' + issues.size
+                        : ''}
+                    </Button>
                     <Button
                       onClick={() => {
                         setFocusPatient(undefined);
@@ -610,13 +660,26 @@ export default function TreatmentBooking({
                     </Button>
                   </Flex>
                   {retryAlert}
+                  {status === 'exceptions' && (
+                    <Alert
+                      type="info"
+                      showIcon
+                      title="按医院时间列出已过结束时间仍未接单或未完成，以及标记未执行的预约。请先打开详情核实，改约或取消须另行确认。"
+                    />
+                  )}
                   <ProTable<Booking>
+                    key={status || 'all'}
                     size="small"
                     toolBarRender={false}
                     cardProps={{ styles: { body: { padding: 0 } } }}
                     rowKey="name"
                     columns={bookingColumns}
-                    dataSource={day?.records || []}
+                    dataSource={
+                      status === 'exceptions'
+                        ? day?.records.filter((row) => issues.has(row.name)) ||
+                          []
+                        : day?.records || []
+                    }
                     search={false}
                     options={false}
                     loading={!current}
@@ -635,7 +698,11 @@ export default function TreatmentBooking({
                       emptyText: (
                         <Empty
                           image={Empty.PRESENTED_IMAGE_SIMPLE}
-                          description="当前日期和筛选范围内没有预约记录"
+                          description={
+                            status === 'exceptions'
+                              ? '当前范围无待核对异常'
+                              : '当前日期和筛选范围内没有预约记录'
+                          }
                         />
                       ),
                     }}

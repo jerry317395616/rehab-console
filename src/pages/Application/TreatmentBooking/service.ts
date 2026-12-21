@@ -71,6 +71,7 @@ export type Order = {
   end_date?: string | null;
   first_date: string;
   starts_in_future: boolean;
+  wait?: { name: string; date: string; since: string };
   booking_stage?: 'first' | 'followup' | 'blocked';
   assignment_from?: string;
   duration?: number;
@@ -105,6 +106,7 @@ export type BookingReceipt = Pick<
   name: string;
   order: string;
   reused: boolean;
+  series?: { reference: string; created: number; skipped: string[] };
 };
 export type SlotResult = {
   slots: Slot[];
@@ -150,4 +152,48 @@ export function slotKey(slot: Slot) {
 
 export function clock(minute: number) {
   return `${String(Math.floor(minute / 60)).padStart(2, '0')}:${String(minute % 60).padStart(2, '0')}`;
+}
+
+export type CoursePreview = {
+  available: number;
+  remaining: number;
+  can_confirm: boolean;
+  preview_token: string;
+  timezone: string;
+  rows: {
+    starts_at: string;
+    ends_at: string;
+    available: boolean;
+    reason: string;
+  }[];
+};
+export const previewCourse = (data: unknown) =>
+  post<CoursePreview>('booking_console', 'preview_course', data);
+export const confirmCourse = (data: unknown) =>
+  post<{
+    reference: string;
+    created: number;
+    tasks: string[];
+    skipped: CoursePreview['rows'];
+    reused: boolean;
+  }>('booking_console', 'confirm_course', data);
+export const changeWait = (
+  data: { name: string } & (
+    | { action: 'join'; date: string; request_id: string }
+    | { action: 'withdraw'; wait: string }
+  ),
+) =>
+  post<{ status: string; reused?: boolean }>(
+    'booking_console',
+    'change_wait',
+    data,
+  );
+
+export function bookingException(item: Booking, now: string) {
+  if (item.status === 'Not Completed') return '未执行';
+  if (!now || !item.ends_at || item.ends_at.slice(0, 19) > now.slice(0, 19))
+    return;
+  if (item.status === 'Scheduled') return '超时未接单';
+  if (item.status === 'Accepted') return '超时未完成';
+  return undefined;
 }

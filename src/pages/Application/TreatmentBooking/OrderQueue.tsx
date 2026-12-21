@@ -12,7 +12,9 @@ import {
   Flex,
   Input,
   type InputRef,
+  message as notification,
   Pagination,
+  Popconfirm,
   Segmented,
   Space,
   Spin,
@@ -22,7 +24,13 @@ import {
   theme,
 } from 'antd';
 import { useEffect, useRef, useState } from 'react';
-import { type Choice, errorMessage, type Order, read } from './service';
+import {
+  type Choice,
+  changeWait,
+  errorMessage,
+  type Order,
+  read,
+} from './service';
 
 type Props = {
   selectedOrder?: string;
@@ -44,6 +52,7 @@ type Result = {
   data: Order[];
   total: number;
   therapists: Choice[];
+  waiting_count?: number;
   stage_counts?: Record<Stage, number>;
 };
 type QueueError = { kind: 'scope' } | { kind: 'request'; message: string };
@@ -64,10 +73,11 @@ export default function OrderQueue({
   disabled,
 }: Props) {
   const { token } = theme.useToken();
+  const [message, feedback] = notification.useMessage();
   const search = useRef<InputRef>(null);
   const [input, setInput] = useState(initialOrder);
   const [keyword, setKeyword] = useState(initialOrder);
-  const [stage, setStage] = useState<Stage | ''>('');
+  const [stage, setStage] = useState<Stage | 'waiting' | ''>('');
   const [showAll, setShowAll] = useState(false);
   const includeBlocked = showAll || stage === 'blocked';
   const [hasGroups, setHasGroups] = useState(false);
@@ -159,6 +169,7 @@ export default function OrderQueue({
       size="small"
       title={
         <Space size={6}>
+          {feedback}
           待预约医嘱
           {result && (
             <Tag variant="filled" style={{ margin: 0, borderRadius: 12 }}>
@@ -205,12 +216,16 @@ export default function OrderQueue({
           onSearch={(value) => setKeyword(value.trim())}
         />
         {hasGroups ? (
-          <Segmented<Stage | ''>
+          <Segmented<Stage | 'waiting' | ''>
             block
             size="small"
             aria-label="预约办理进度"
             options={[
               { value: '', label: '待约' },
+              {
+                value: 'waiting',
+                label: '候补 ' + (result?.waiting_count ?? '…'),
+              },
               {
                 value: 'first',
                 label: '首约 ' + (result?.stage_counts?.first ?? '…'),
@@ -428,6 +443,54 @@ export default function OrderQueue({
                       )}
                     </Flex>
                   </Button>
+                  {order.wait && (
+                    <Flex
+                      align="center"
+                      justify="space-between"
+                      wrap
+                      style={{ padding: '2px 8px 6px' }}
+                    >
+                      <Typography.Text
+                        type="secondary"
+                        style={{ fontSize: token.fontSizeSM }}
+                      >
+                        候补 · 期望 {order.wait.date}
+                      </Typography.Text>
+                      <Popconfirm
+                        title="撤回该医嘱的候补登记？"
+                        description={
+                          order.patient_name +
+                          ' · ' +
+                          order.therapy_type +
+                          ' · ' +
+                          order.wait.date
+                        }
+                        okText="撤回候补"
+                        cancelText="取消"
+                        onConfirm={async () => {
+                          if (!order.wait) return;
+                          try {
+                            await changeWait({
+                              name: order.name,
+                              action: 'withdraw',
+                              wait: order.wait.name,
+                            });
+                            message.success(
+                              '候补已撤回，医嘱及已有预约保持不变',
+                            );
+                          } catch (reason) {
+                            message.error(errorMessage(reason));
+                          } finally {
+                            setRefresh((n) => n + 1);
+                          }
+                        }}
+                      >
+                        <Button size="small" type="link" disabled={disabled}>
+                          撤回候补
+                        </Button>
+                      </Popconfirm>
+                    </Flex>
+                  )}
                   {order.reason && (
                     <Typography.Text
                       type="warning"
@@ -447,15 +510,17 @@ export default function OrderQueue({
           <Empty
             image={Empty.PRESENTED_IMAGE_SIMPLE}
             description={
-              stage === 'blocked'
-                ? '暂无受阻医嘱'
-                : stage
-                  ? '当前分类暂无待预约医嘱'
-                  : result?.stage_counts?.blocked
-                    ? '暂无可办医嘱，可切换「受阻」查看原因'
-                    : keyword || company || department || therapist
-                      ? '当前条件下没有待预约医嘱'
-                      : '暂无待预约医嘱'
+              stage === 'waiting'
+                ? '暂无候补，时段不足时可登记下一次治疗需求'
+                : stage === 'blocked'
+                  ? '暂无受阻医嘱'
+                  : stage
+                    ? '当前分类暂无待预约医嘱'
+                    : result?.stage_counts?.blocked
+                      ? '暂无可办医嘱，可切换「受阻」查看原因'
+                      : keyword || company || department || therapist
+                        ? '当前条件下没有待预约医嘱'
+                        : '暂无待预约医嘱'
             }
           />
         )}

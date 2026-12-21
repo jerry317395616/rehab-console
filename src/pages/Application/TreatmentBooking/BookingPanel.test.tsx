@@ -9,6 +9,9 @@ const api = vi.hoisted(() => ({
   read: vi.fn(),
   slots: vi.fn(),
   create: vi.fn(),
+  changeWait: vi.fn(),
+  previewCourse: vi.fn(),
+  confirmCourse: vi.fn(),
 }));
 vi.mock('./service', () => ({
   ...api,
@@ -275,4 +278,130 @@ it('offers the effective date for a future order and allows exiting a failed pla
   await expect.element(page.getByText('加载失败')).toBeVisible();
   await page.getByRole('button', { name: '取消选择' }).click();
   expect(onClose).toHaveBeenCalledOnce();
+});
+
+it('reviews a recurring course, invalidates the preview on conflict policy changes, and retries the same confirmation', async () => {
+  await page.viewport(390, 844);
+  api.read.mockResolvedValue({
+    ...planning,
+    counts: { ...planning.counts, remaining: 3, planned: 3 },
+  });
+  api.slots.mockResolvedValue({ slots: [slot], reasons: [] });
+  const rows = [
+    { ...slot, available: true, reason: '' },
+    {
+      ...slot,
+      starts_at: '2026-12-01 09:00:00',
+      available: false,
+      reason: '治疗室已占用',
+    },
+    { ...slot, starts_at: '2026-12-02 09:00:00', available: true, reason: '' },
+  ];
+  api.previewCourse.mockImplementation(async (data) => ({
+    rows,
+    available: 2,
+    remaining: 3,
+    can_confirm: data.skip_conflicts,
+    preview_token: data.skip_conflicts ? 'checked' : 'blocked',
+    timezone: 'Asia/Shanghai',
+  }));
+  api.confirmCourse
+    .mockRejectedValueOnce(Error('连接中断'))
+    .mockResolvedValueOnce({
+      tasks: ['T1', 'T2'],
+      created: 2,
+      skipped: [rows[1]],
+      reference: 'B1',
+      reused: true,
+    });
+  const onBooked = vi.fn();
+  await render(panel({ pickedSlot: slot, onBooked }));
+  await page.getByRole('button', { name: '疗程预约' }).click();
+  const modal = page.getByRole('dialog');
+  const check = modal.getByRole('button', { name: '逐次核验' });
+  await check.click();
+  await expect
+    .element(modal.getByRole('cell', { name: /治疗室已占用/ }))
+    .toBeVisible();
+  const confirm = modal.getByRole('button', { name: '确认预约 2 次' });
+  await expect.element(confirm).toBeDisabled();
+  await modal.getByRole('checkbox', { name: /跳过冲突日/ }).click();
+  await check.click();
+  expect(api.previewCourse.mock.lastCall?.[0]).toMatchObject({
+    start_date: date,
+    end_date: '2026-12-02',
+    count: 3,
+    starts_at: '09:00',
+    ends_at: '09:30',
+    skip_conflicts: true,
+    plan: { assigned_to: 'T1', equipment_list: ['Device1'], room: 'Room1' },
+  });
+  await expect.element(confirm).toBeDisabled();
+  const review = modal.getByRole('checkbox', { name: /已逐次核对/ });
+  await review.click();
+  await confirm.click();
+  await expect.element(modal.getByText('连接中断')).toBeVisible();
+  await review.click();
+  await confirm.click();
+  expect(api.confirmCourse.mock.calls[0]).toEqual(
+    api.confirmCourse.mock.calls[1],
+  );
+  expect(api.confirmCourse.mock.lastCall?.[0].preview_token).toBe('checked');
+  expect(onBooked).toHaveBeenCalledWith(
+    expect.objectContaining({
+      name: 'T1',
+      series: { reference: 'B1', created: 2, skipped: ['2026-12-01'] },
+    }),
+  );
+});
+
+it('checks compatible rooms only on demand and rechecks the new room before booking', async () => {
+  api.read.mockResolvedValue({
+    ...planning,
+    resources: [
+      ...planning.resources,
+      { name: 'Room2', resource_type: 'Room', resource_name: '二号治疗室' },
+      { name: 'Room3', resource_type: 'Room', resource_name: '三号治疗室' },
+    ],
+    device_rooms: { Room2: [], Room3: ['Device1'] },
+  });
+  const calls: string[] = [];
+  api.slots.mockImplementation(async (q) => {
+    calls.push(q.room);
+    expect(q.equipment).toEqual(['Device1']);
+    return q.room === 'Room3'
+      ? { slots: [slot], reasons: [] }
+      : { slots: [], reasons: ['场地冲突'] };
+  });
+  await render(panel());
+  await page.getByRole('combobox', { name: /治疗场地/ }).click();
+  await page.getByText('一号治疗室').click();
+  await page.getByRole('button', { name: '查找其他场地' }).click();
+  await expect.element(page.getByText(/三号治疗室 · 09:00/)).toBeVisible();
+  expect(calls).toEqual(['Room1', 'Room3']);
+  await page.getByRole('button', { name: '切换并重新核验' }).click();
+  await expect.poll(() => calls).toEqual(['Room1', 'Room3', 'Room3']);
+  await expect
+    .element(page.getByRole('button', { name: '确认预约' }))
+    .toBeDisabled();
+});
+
+it('saves a next-session wait request only after explicit confirmation', async () => {
+  api.read.mockResolvedValue(planning);
+  api.slots.mockResolvedValue({ slots: [], reasons: ['时段不足'] });
+  api.changeWait.mockResolvedValue({ status: 'Waiting' });
+  const onWaitChange = vi.fn();
+  const onBooked = vi.fn();
+  await render(panel({ onWaitChange, onBooked }));
+  await page.getByRole('button', { name: '加入候补' }).click();
+  expect(api.changeWait).not.toHaveBeenCalled();
+  await page.getByRole('button', { name: '登记候补' }).click();
+  expect(api.changeWait).toHaveBeenCalledWith({
+    name: 'O1',
+    date,
+    action: 'join',
+    request_id: expect.any(String),
+  });
+  expect(onWaitChange).toHaveBeenCalledOnce();
+  expect(onBooked).not.toHaveBeenCalled();
 });
