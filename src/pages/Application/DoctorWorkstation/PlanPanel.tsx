@@ -84,24 +84,44 @@ export function Goals({
   actions,
   stage,
   focusGoal,
+  source,
 }: {
   actions: P.Actions;
   stage: P.Stage;
   focusGoal?: string;
+  source?: string;
 }) {
   const { data, activity, onActivity } = actions;
   const reports =
-    P.status(data).submitted?.filter((r) => r.stage === stage) ?? [];
+    P.status(data).submitted?.filter(
+      (r) => r.stage === stage && (!source || source === r.name),
+    ) ?? [];
   const { submit, warning } = useWrite(actions);
+  const { modal } = App.useApp();
   const [selected, select] = useState<P.Goal | undefined>(() =>
     data.goals.find((g) => g.name === focusGoal),
   );
-  const goalOptions = data.goals.map((g) => ({
-    label: g.title,
-    value: g.name,
-  }));
   const saving = activity === 'saving';
-  if (!goalOptions.length)
+  function cancelEvaluation() {
+    if (!source) {
+      actions.panel(stage === 'Interim' ? 'plans' : 'closure');
+      return;
+    }
+    const cancel = () => {
+      select(undefined);
+      onActivity('idle');
+    };
+    if (activity === 'dirty')
+      modal.confirm({
+        ...confirmProps,
+        title: '放弃尚未保存的目标评价？',
+        okText: '放弃评价',
+        cancelText: '继续编辑',
+        onOk: cancel,
+      });
+    else if (!saving) cancel();
+  }
+  if (!data.goals.length)
     return (
       <Alert
         type="info"
@@ -112,7 +132,10 @@ export function Goals({
       />
     );
   return (
-    <ProCard variant="outlined" title="目标达成情况">
+    <ProCard
+      variant="outlined"
+      title={source ? '本次目标达成情况' : '目标达成情况'}
+    >
       <div className={styles.body}>
         {data.goals
           .filter((g) => !focusGoal || g.name === focusGoal)
@@ -153,9 +176,9 @@ export function Goals({
               )}
               {g.evaluation && (
                 <div className={styles.meta}>
-                  最近评价 · {g.evaluation.observed_at}　
-                  {g.evaluation.observation}　{g.evaluation.reason}　
-                  {g.evaluation.recommendations}
+                  {source ? '本次评价' : '最近评价'} ·{' '}
+                  {g.evaluation.observed_at}　{g.evaluation.observation}　
+                  {g.evaluation.reason}　{g.evaluation.recommendations}
                 </div>
               )}
             </div>
@@ -164,7 +187,11 @@ export function Goals({
           <Alert
             type="info"
             showIcon
-            title={`暂无可用于评价的已完成${P.stages[stage]}，请先完成评估。`}
+            title={
+              stage === 'Interim'
+                ? '暂无可引用的中期评估，请核对评估状态和疗程关联。'
+                : `暂无可用于评价的已完成${P.stages[stage]}，请先完成评估。`
+            }
           />
         )}
         {selected && reports.length > 0 && data.editable && (
@@ -195,6 +222,7 @@ export function Goals({
             <ProFormSelect
               label="评价依据"
               name="assessment"
+              disabled={!!source}
               rules={required}
               options={reports.map((r) => ({
                 value: r.name,
@@ -253,12 +281,8 @@ export function Goals({
             />
             {warning}
             <Space>
-              <Button
-                onClick={() =>
-                  actions.panel(stage === 'Interim' ? 'plans' : 'closure')
-                }
-              >
-                返回流程
+              <Button onClick={cancelEvaluation}>
+                {source ? '取消评价' : '返回流程'}
               </Button>
               <Button type="primary" htmlType="submit" loading={saving}>
                 保存目标评价
@@ -275,6 +299,7 @@ type Mode = {
   kind: 'new' | 'edit' | 'revise' | 'send' | 'review';
   plan?: P.Plan;
   reason?: string;
+  report?: string;
   chosen?: { template: Preset; date: string };
 };
 function EditPlan({
@@ -322,6 +347,7 @@ function EditPlan({
   const initialValues = plan
     ? {
         ...plan.content,
+        assessment: mode.report || plan.content.assessment,
         reason: kind === 'revise' ? mode.reason || '' : plan.content.reason,
         items: plan.content.items.map((item) => ({
           ...item,
@@ -514,6 +540,12 @@ function EditPlan({
           <ProFormSelect
             label="本次评估依据"
             name="assessment"
+            disabled={!!mode.report}
+            extra={
+              mode.report
+                ? '已带入所选中评。请核对复评日期、项目周期和调整原因。'
+                : undefined
+            }
             showSearch
             options={submitted?.map((r) => ({
               label: [
@@ -887,15 +919,35 @@ function Decision({
   );
 }
 
+function fromReview(data: P.Pathway, seed?: P.Revision): Mode | undefined {
+  if (
+    !seed ||
+    seed.patient !== data.patient ||
+    seed.key !== data.key ||
+    seed.episode !== data.focus ||
+    !data.interim?.reports.includes(seed.report)
+  )
+    return;
+  const plan = data.plans.find(
+    (p) => p.name === seed.plan && p.modified === seed.modified,
+  );
+  if (plan && P.canRevise(data, plan))
+    return { kind: 'revise', plan, report: seed.report };
+  return undefined;
+}
 export default function PlanPanel({
   context,
   actions,
+  revision,
 }: {
   context: S.Context;
   actions: P.Actions;
+  revision?: P.Revision;
 }) {
   const { bound, data, activity, jump, onActivity } = actions;
-  const [mode, setMode] = useState<Mode>();
+  const [mode, setMode] = useState<Mode | undefined>(() =>
+    fromReview(data, revision),
+  );
   const [choicesByCare, setChoices] =
     useState<{ care: string; choice: S.Choice[] }[]>();
   const [error, setError] = useState('');
@@ -1103,13 +1155,7 @@ export default function PlanPanel({
               const c = p.content;
               const effective = p.status === 'Effective';
               const superseded = p.status === 'Superseded';
-              const changed = data.plans.some(
-                (next) =>
-                  next.previous === p.name &&
-                  ['Draft', 'Returned', 'Pending Review', 'Effective'].includes(
-                    next.status,
-                  ),
-              );
+              const changed = P.hasSuccessor(data, p);
               return (
                 <ProCard
                   key={p.name}
@@ -1325,18 +1371,14 @@ export default function PlanPanel({
                                 data.editable &&
                                 p.own &&
                                 (effective || p.status === 'Suspended'),
-                              revise:
-                                p.can_revise &&
-                                effective &&
-                                canWrite &&
-                                !changed
-                                  ? (reason) =>
-                                      setMode({
-                                        kind: 'revise',
-                                        plan: p,
-                                        reason,
-                                      })
-                                  : undefined,
+                              revise: P.canRevise(data, p)
+                                ? (reason) =>
+                                    setMode({
+                                      kind: 'revise',
+                                      plan: p,
+                                      reason,
+                                    })
+                                : undefined,
                             }}
                           />
                         )}
@@ -1387,18 +1429,15 @@ export default function PlanPanel({
                               复核方案
                             </Button>
                           )}
-                          {p.can_revise &&
-                            effective &&
-                            canWrite &&
-                            !changed && (
-                              <Button
-                                onClick={() =>
-                                  setMode({ kind: 'revise', plan: p })
-                                }
-                              >
-                                调整方案
-                              </Button>
-                            )}
+                          {P.canRevise(data, p) && (
+                            <Button
+                              onClick={() =>
+                                setMode({ kind: 'revise', plan: p })
+                              }
+                            >
+                              调整方案
+                            </Button>
+                          )}
                         </Space>
                       )
                     )}

@@ -120,7 +120,26 @@ export type Goal = GoalStatus & {
   };
   baseline_observation: string;
 };
+export type Checkpoint = {
+  plan: string;
+  day: string;
+  remaining: number;
+  lines: number[];
+  candidate?: string | null;
+};
+export type InterimAgenda = {
+  nodes: Checkpoint[];
+  reports: string[];
+  pending: string[];
+};
+export type Revision = Bound & {
+  episode: string;
+  plan: string;
+  modified: string;
+  report: string;
+};
 export type Pathway = Bound & {
+  interim?: InterimAgenda | null;
   now: string;
   chart?: { drafts: number; completed: number } | null;
   goals: Goal[];
@@ -235,6 +254,37 @@ export const linkReassessment = (
     request,
     confirmed: true,
   });
+export async function linkCompleted(
+  bound: Bound,
+  episode: string,
+  name: string,
+  request: string,
+) {
+  const { link } = await post<{
+    link: {
+      name: string;
+      episode: string;
+      source_name: string;
+      section: string;
+      status: string;
+    };
+  }>('patient_outcome_console', 'apply', {
+    patient: bound.patient,
+    encounter: bound.key,
+    episode,
+    name,
+    request,
+    action: 'link_assessment',
+    confirmed: true,
+  });
+  if (
+    link?.source_name !== name ||
+    link.section !== 'assessments' ||
+    link.status !== 'Active'
+  )
+    throw new Error('未核实评估来源');
+  return link;
+}
 export const workspace = (bound: Bound, episode?: string) =>
   get<Pathway>(api, 'workspace', { ...bound, episode });
 export const tracking = (bound: Bound, name: string) =>
@@ -263,11 +313,33 @@ export const change = (
     episode,
     request,
   });
+export function hasSuccessor(data: Pathway, p: Plan) {
+  return data.plans.some(
+    (next) =>
+      next.previous === p.name &&
+      ['Draft', 'Returned', 'Pending Review', 'Effective'].includes(
+        next.status,
+      ),
+  );
+}
+export function canRevise(data: Pathway, p: Plan) {
+  return (
+    data.editable &&
+    !!data.goals.length &&
+    p.can_revise &&
+    p.status === 'Effective' &&
+    !hasSuccessor(data, p)
+  );
+}
 export function status(data?: Pathway) {
   const course = data?.episodes?.find((e) => e.name === data.focus);
   const signed = data?.plans.filter((p) => p.status === 'Effective') ?? [];
   const summary = data?.closure?.summaries.find((s) => s.status === 'Archived');
-  const submitted = data?.reports?.filter((r) => r.status === 'Completed');
+  const submitted = data?.reports?.filter(
+    (r) =>
+      r.status === 'Completed' &&
+      (r.stage !== 'Interim' || data.interim?.reports.includes(r.name)),
+  );
   const finals = submitted?.filter((r) => r.stage === 'Final') ?? [];
   const linked = finals.some((r) =>
     data?.closure?.assessments.includes(r.name),

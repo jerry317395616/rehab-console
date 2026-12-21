@@ -4,25 +4,17 @@ import {
   ReloadOutlined,
 } from '@ant-design/icons';
 import { ProCard } from '@ant-design/pro-components';
-import {
-  Alert,
-  App,
-  Button,
-  Empty,
-  Popconfirm,
-  Select,
-  Space,
-  Spin,
-  Tag,
-} from 'antd';
+import { Alert, App, Button, Empty, Select, Space, Spin, Tag } from 'antd';
 import { useEffect, useState } from 'react';
 import { errorMessage } from '../ChargeCatalog/feedback';
-import { ClinicalDrawer, confirmProps, popProps } from './ClinicalSurface';
+import { ClinicalDrawer, confirmProps } from './ClinicalSurface';
+import InterimReview, { reviewHint } from './InterimReview';
 import type { ListedOrder } from './OrderTables';
 import styles from './Pathway.module.css';
 import { Closure, Completion, Tracking } from './PathwayFollowThrough';
 import PlanPanel, { Goals } from './PlanPanel';
 import * as P from './pathway';
+import ReassessmentLink from './ReassessmentLink';
 import type { Context, OrderRow } from './service';
 import { states } from './service';
 
@@ -48,86 +40,27 @@ const titles = {
   closure: '康复小结与结案',
   completion: '接诊与随访',
 };
-function ReassessmentLink({
-  actions,
-  report,
-}: {
-  actions: P.Actions;
-  report: P.Report;
-}) {
-  const { data, bound, activity, onActivity, reload } = actions;
-  const { course } = P.status(data);
-  const { message } = App.useApp();
-  const [request] = useState(() => crypto.randomUUID());
-  const [error, setError] = useState('');
-  if (data.closure?.assessments.includes(report.name))
-    return <Tag color="success">已关联当前疗程</Tag>;
-  if (
-    report.status === 'Completed' ||
-    !bound.key.startsWith('pe:') ||
-    report.stage === 'Initial'
-  )
-    return null;
-  if (!course)
-    return <Button onClick={() => actions.jump('course')}>先建立疗程</Button>;
-  if (!data.editable || !data.closure)
-    return <span>请由有权医师核对有效疗程</span>;
-  const busy = activity === 'saving';
-  async function link() {
-    if (!course || busy) return;
-    onActivity('saving');
-    setError('');
-    try {
-      const saved = await P.linkReassessment(
-        bound,
-        course.name,
-        report.name,
-        request,
-      );
-      if (!saved?.name || saved.episode !== course.name)
-        throw new Error('关联回执未核实');
-      message.success('评估任务已关联本疗程');
-      reload();
-    } catch (e) {
-      onActivity('idle');
-      setError(errorMessage(e));
-    }
-  }
-  return (
-    <div>
-      {error && <Alert showIcon type="error" title={error} />}
-      <Popconfirm
-        {...popProps}
-        title="确认将这项评估关联至当前疗程？"
-        description={
-          <>
-            {report.template_name_snapshot || report.assessment_template} ·{' '}
-            {report.name}
-            <br />
-            {course.title} · {course.starts_on} 至 {course.ends_on}
-          </>
-        }
-        okText="确认关联"
-        cancelText="取消"
-        onConfirm={link}
-      >
-        <Button disabled={busy}>关联当前疗程</Button>
-      </Popconfirm>
-    </div>
-  );
-}
-
 function StagePanel({
   step,
   actions,
   canOpen,
+  selected,
+  choose,
+  revise,
 }: {
+  selected?: string;
+  choose: (name: string) => void;
+  revise: (seed: P.Revision) => void;
   step: P.Stage;
   actions: P.Actions;
   canOpen: boolean;
 }) {
   const { data, jump, panel, assess } = actions;
-  const reports = data.reports?.filter((r) => r.stage === step);
+  const interim = step === 'Interim';
+  const reports = data.reports?.filter(
+    (r) =>
+      r.stage === step && (!interim || !data.interim?.reports.includes(r.name)),
+  );
   const pending = reports?.some((r) => r.status !== 'Completed');
   const completed = reports?.some((r) => r.status === 'Completed');
   return (
@@ -157,6 +90,17 @@ function StagePanel({
               : undefined
           }
         />
+      )}
+      {interim && (
+        <InterimReview
+          actions={actions}
+          selected={selected}
+          choose={choose}
+          revise={revise}
+        />
+      )}
+      {interim && !!reports?.length && (
+        <strong>本次就诊 · 待评与其他中评记录</strong>
       )}
       {!reports ? (
         <Alert
@@ -189,24 +133,24 @@ function StagePanel({
             )}
           </section>
         ))
-      ) : (
+      ) : interim ? null : (
         <Empty
           image={Empty.PRESENTED_IMAGE_SIMPLE}
           description={`本次就诊暂无可见的${P.stages[step]}`}
         />
       )}
-      {step !== 'Initial' && completed && (
+      {step === 'Final' && completed && (
         <Goals actions={actions} stage={step} />
       )}
-      <Space wrap>
-        {step === 'Initial' ? (
-          <Button onClick={() => jump('course')}>建立疗程与目标</Button>
-        ) : step === 'Final' ? (
-          <Button onClick={() => panel('closure')}>核对结案条件</Button>
-        ) : (
-          <Button onClick={() => panel('plans')}>查看与调整治疗方案</Button>
-        )}
-      </Space>
+      {!interim && (
+        <Space wrap>
+          {step === 'Initial' ? (
+            <Button onClick={() => jump('course')}>建立疗程与目标</Button>
+          ) : (
+            <Button onClick={() => panel('closure')}>核对结案条件</Button>
+          )}
+        </Space>
+      )}
     </>
   );
 }
@@ -234,6 +178,8 @@ export default function ClinicalPathway({
   const [error, setError] = useState('');
   const [tick, refresh] = useState(0);
   const [panel, setPanel] = useState<P.Panel>();
+  const [revision, seedRevision] = useState<P.Revision>();
+  const [selected, choose] = useState<string>();
   const [activity, setActivity] = useState<P.Activity>('idle');
   const [busy, setBusy] = useState(false);
   const [updated, setUpdated] = useState(false);
@@ -282,6 +228,7 @@ export default function ClinicalPathway({
     onActivity(v);
   };
   const reload = () => {
+    seedRevision(undefined);
     changeActivity('idle');
     setUpdated(true);
     refresh((t) => t + 1);
@@ -304,6 +251,8 @@ export default function ClinicalPathway({
   function leave(fn?: () => void) {
     safe(() => {
       setPanel(undefined);
+      seedRevision(undefined);
+      choose(undefined);
       changeActivity('idle');
       fn?.();
       if (updated && !fn) {
@@ -330,18 +279,7 @@ export default function ClinicalPathway({
       }
     : undefined;
   const awaiting = data?.plans.filter((p) => p.reviewable).length;
-  const review = signed.find(
-    (p) =>
-      p.content.review_on &&
-      p.content.review_on <= String(data?.now).slice(0, 10) &&
-      !data?.reports?.some(
-        (r) =>
-          r.stage === 'Interim' &&
-          r.status === 'Completed' &&
-          r.assessed_at &&
-          r.assessed_at.slice(0, 10) >= p.content.review_on,
-      ),
-  );
+  const review = reviewHint(data);
   const verified = data?.reports?.some(
     (r) => r.status === 'Completed' && r.stage === 'Final',
   );
@@ -403,9 +341,9 @@ export default function ClinicalPathway({
     ],
     [
       '中期评估',
-      review ? '已到复评日' : reportHint('Interim'),
+      review?.text ?? (data?.focus ? '待核对' : reportHint('Interim')),
       () => setPanel('Interim'),
-      !!review,
+      review?.urgent,
     ],
     ['终期评估', reportHint('Final'), () => setPanel('Final')],
     [
@@ -526,7 +464,11 @@ export default function ClinicalPathway({
           }
           open
           title={titles[panel]}
-          size={panel === 'plans' ? 'min(920px,100vw)' : 'min(760px,100vw)'}
+          size={
+            panel === 'plans' || panel === 'Interim'
+              ? 'min(920px,100vw)'
+              : 'min(760px,100vw)'
+          }
           mask={{ closable: false }}
           closable={activity !== 'saving'}
           keyboard={activity !== 'saving'}
@@ -550,7 +492,11 @@ export default function ClinicalPathway({
                   </div>
                 )}
                 {panel === 'plans' ? (
-                  <PlanPanel actions={actions} context={context} />
+                  <PlanPanel
+                    actions={actions}
+                    context={context}
+                    revision={revision}
+                  />
                 ) : panel === 'trace' ? (
                   <Tracking
                     actions={actions}
@@ -578,6 +524,14 @@ export default function ClinicalPathway({
                   <StagePanel
                     key={panel}
                     step={panel}
+                    selected={selected}
+                    choose={choose}
+                    revise={(seed) =>
+                      safe(() => {
+                        seedRevision(seed);
+                        setPanel('plans');
+                      })
+                    }
                     actions={actions}
                     canOpen={context.can_open}
                   />

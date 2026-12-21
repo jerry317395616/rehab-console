@@ -81,6 +81,23 @@ async function load(problems = [problem], extra: Record<string, unknown> = {}) {
           ],
         },
       };
+    if (url.endsWith('patient_outcome_console.apply')) {
+      const { episode, name } = config.data.data;
+      save(config.data.data);
+      extra.interim = { nodes: [], reports: [name], pending: [] };
+      extra.closure = { assessments: [name], summaries: [] };
+      return {
+        message: {
+          link: {
+            episode,
+            name: 'link-1',
+            source_name: name,
+            section: 'assessments',
+            status: 'Active',
+          },
+        },
+      };
+    }
     if (url.endsWith('.change')) {
       save(config.data.data);
       return { message: { name: 'short' } };
@@ -250,6 +267,8 @@ it('records zero from the course with a separate clinician decision', async () =
   const { save } = await load([problem], {
     goals: [short],
     reports: [{ name: 'assessment-2', status: 'Completed', stage: 'Interim' }],
+    interim: { nodes: [], reports: ['assessment-2'], pending: [] },
+    closure: { assessments: ['assessment-2'], summaries: [] },
   });
   await button('评价目标').click();
   await page.getByLabelText(/本次实测值/).fill('0');
@@ -287,4 +306,35 @@ it('retains a read-only journey on a closed episode, including at phone width', 
   );
   const panel = page.getByRole('dialog').element();
   expect(panel.scrollWidth).toBeLessThanOrEqual(panel.clientWidth + 1);
+});
+
+it('requires a confirmed link before using an encounter-only interim report in a goal', async () => {
+  const { save } = await load([problem], {
+    goals: [short],
+    reports: [
+      {
+        name: 'unlinked',
+        status: 'Completed',
+        stage: 'Interim',
+        assessment_template: '量表',
+      },
+    ],
+    interim: { nodes: [], pending: [], reports: [] },
+    closure: { assessments: [], summaries: [] },
+  });
+  await button('评价目标').click();
+  await expect.element(page.getByText('待核对的中期评估')).toBeVisible();
+  expect(page.getByLabelText(/本次实测值/).elements()).toHaveLength(0);
+  await button('关联当前疗程').click();
+  expect(save).not.toHaveBeenCalled();
+  await button('确认关联').click();
+  await expect.element(page.getByLabelText(/本次实测值/)).toBeVisible();
+  expect(save.mock.calls[0][0]).toMatchObject({
+    action: 'link_assessment',
+    name: 'unlinked',
+    patient: 'qa-person',
+    episode: 'ep',
+    encounter: 'pe:qa',
+    confirmed: true,
+  });
 });

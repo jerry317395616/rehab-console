@@ -62,6 +62,38 @@ const snapshot = {
   closure: { summaries: [], assessments: [] },
   editable: true,
 };
+const reviewResult = {
+  ...bound,
+  episode: 'ep',
+  assessment: 'report',
+  comparison: {
+    title: '中期量表',
+    direction: 'HigherWorse',
+    fingerprint: 'b8c5d6edf023',
+    current: { at: '2026-12-15 09:00:00', name: 'report', score: 0 },
+    baseline: { at: '2026-12-01 08:00:00', name: 'first', score: 6 },
+    previous: { at: '2026-12-08 08:00:00', name: 'other', score: 2 },
+  },
+  goals: [{ name: 'g', modified: 'm3', restricted: false, reading: null }],
+};
+const withReview = {
+  interim: {
+    nodes: [
+      {
+        plan: 'plan1',
+        day: '2026-12-15',
+        remaining: 0,
+        lines: [0, 1],
+        candidate: 'report',
+      },
+    ],
+    reports: ['report'],
+    pending: [],
+  },
+  closure: { summaries: [], assessments: ['report'] },
+  reports: [{ ...snapshot.reports[0], assessed_at: '2026-12-15 09:00:00' }],
+};
+const readReview = vi.fn();
 const button = (name: string) =>
   page.getByRole('button', { name, exact: true });
 const step = (name: string) =>
@@ -111,6 +143,8 @@ async function start(overrides: Record<string, unknown> = {}, edit = true) {
     const method = url.split('.').at(-1);
     if (method === 'workspace')
       return { message: { ...snapshot, ...overrides } };
+    if (url.endsWith('interim_review.view'))
+      return { message: (await readReview(config.params)) ?? reviewResult };
     if (method === 'tracking') return { message: trace() };
     if (method === 'picker')
       return {
@@ -267,7 +301,7 @@ it('distinguishes an unreadable section from visible appointment and execution r
 });
 it('records the goal observation with its current interim source and hospital time', async () => {
   change.mockResolvedValueOnce({ name: 'g' });
-  await start();
+  await start(withReview);
   await step('中期评估').click();
   await button('评价目标').click();
   await page.getByLabelText('达成情况').click();
@@ -1031,4 +1065,196 @@ it('allows prescribing only selected eligible lines and preserves their position
     ref: { plan: 'plan1', line: 3 },
     rest: [],
   });
+});
+
+it('compares a verified interim with its prior scores and stages a revision without touching orders', async () => {
+  await start(withReview);
+  await step('中期评估').click();
+  await expect.element(page.getByText('较初评 -6 分')).toBeVisible();
+  await expect.element(page.getByText('较上次 -2 分')).toBeVisible();
+  await expect.element(page.getByText('0 分', { exact: true })).toBeVisible();
+  expect(readReview).toHaveBeenCalledWith({
+    ...bound,
+    episode: 'ep',
+    assessment: 'report',
+  });
+  await button('按本次复评调整').click();
+  await expect
+    .element(page.getByText('调整治疗方案', { exact: true }))
+    .toBeVisible();
+  expect(change).not.toHaveBeenCalled();
+  change.mockResolvedValueOnce({ name: 'revised' });
+  await page.getByLabelText('方案调整原因').fill('根据本次评价核对项目');
+  await button('保存方案草稿').click();
+  await expect.poll(() => change.mock.calls.length).toBe(1);
+  expect(change.mock.calls[0][1]).toMatchObject({
+    ...bound,
+    action: 'plan_save',
+    episode: 'ep',
+    previous: 'plan1',
+    modified: 'm1',
+    plan: { assessment: 'report', reason: '根据本次评价核对项目' },
+  });
+});
+it('shows due project reminders despite other reports and opens no automatic assessments', async () => {
+  await start({
+    interim: {
+      nodes: [
+        {
+          plan: 'plan1',
+          day: '2026-12-14',
+          remaining: -1,
+          lines: [1],
+          candidate: null,
+        },
+      ],
+      reports: [],
+      pending: [],
+    },
+  });
+  await expect.element(page.getByText('1 项复评逾期')).toBeVisible();
+  await step('中期评估').click();
+  await expect.element(page.getByText('逾期 1 天')).toBeVisible();
+  await expect.element(page.getByText('项目 1 · test')).toBeVisible();
+  expect(readReview).not.toHaveBeenCalled();
+  expect(change).not.toHaveBeenCalled();
+  await button('开立中期评估').click();
+  expect(jump).toHaveBeenCalledWith('Interim', undefined);
+});
+it('keeps the selected source and computes historical goal coverage independently of later decisions', async () => {
+  readReview.mockResolvedValueOnce({
+    ...reviewResult,
+    goals: [
+      {
+        name: 'g',
+        modified: 'm3',
+        restricted: false,
+        reading: {
+          assessment: 'report',
+          outcome: 'Partially Achieved',
+          observation: '中评待提高',
+        },
+      },
+    ],
+  });
+  await start({
+    ...withReview,
+    goals: [
+      {
+        ...snapshot.goals[0],
+        outcome: 'Achieved',
+        evaluation: { assessment: 'later', observation: '后续已达成' },
+      },
+    ],
+    plans: [
+      plan,
+      { ...plan, status: 'Draft', name: 'rev', previous: plan.name },
+    ],
+  });
+  await page.viewport(390, 844);
+  await step('中期评估').click();
+  await expect.element(page.getByText('本次已评价 1 / 1 项')).toBeVisible();
+  await expect.element(page.getByText(/中评待提高/)).toBeVisible();
+  expect(page.getByText(/后续已达成/).elements()).toHaveLength(0);
+  expect(button('按本次复评调整').elements()).toHaveLength(0);
+  await expect.element(page.getByText('已有调整版本')).toBeVisible();
+  const body = document.querySelector('.ant-drawer-body');
+  expect(body).toBeTruthy();
+  if (body) expect(body.scrollWidth).toBeLessThanOrEqual(body.clientWidth + 1);
+});
+it('does not render a mismatched review or allow acting on it', async () => {
+  readReview.mockResolvedValueOnce({ ...reviewResult, episode: 'other' });
+  await start(withReview);
+  await step('中期评估').click();
+  await expect.element(page.getByText('暂时无法核对本次复评')).toBeVisible();
+  expect(button('评价目标').elements()).toHaveLength(0);
+  expect(button('按本次复评调整').elements()).toHaveLength(0);
+});
+
+it('lets the physician explicitly associate a completed interim without editing the assessment', async () => {
+  await start({ interim: { nodes: [], reports: [], pending: [] } });
+  await step('中期评估').click();
+  await button('关联当前疗程').click();
+  expect(change).not.toHaveBeenCalled();
+  change.mockResolvedValueOnce({
+    link: {
+      name: 'link',
+      episode: 'ep',
+      section: 'assessments',
+      source_name: 'report',
+      status: 'Active',
+    },
+  });
+  await button('确认关联').click();
+  await expect.poll(() => change.mock.calls.length).toBe(1);
+  expect(change.mock.calls[0]).toMatchObject([
+    'apply',
+    {
+      action: 'link_assessment',
+      patient: bound.patient,
+      encounter: bound.key,
+      episode: 'ep',
+      name: 'report',
+      confirmed: true,
+    },
+  ]);
+});
+it('keeps a dirty evaluation attached to the selected earlier report until explicitly discarded', async () => {
+  const earlier = {
+    ...withReview.reports[0],
+    name: 'earlier',
+    assessed_at: '2026-12-08 08:00:00',
+    total_score: 2,
+  };
+  await start({
+    ...withReview,
+    reports: [...withReview.reports, earlier, { ...earlier, name: 'unlinked' }],
+    interim: { ...withReview.interim, reports: ['report', 'earlier'] },
+    closure: { summaries: [], assessments: ['report', 'earlier'] },
+  });
+  await step('中期评估').click();
+  await expect.element(page.getByText('较初评 -6 分')).toBeVisible();
+  readReview.mockResolvedValueOnce({
+    ...reviewResult,
+    assessment: 'earlier',
+    comparison: {
+      ...reviewResult.comparison,
+      previous: null,
+      current: { name: 'earlier', at: earlier.assessed_at, score: 2 },
+    },
+  });
+  await page.getByLabelText('选择中期评估结果').click();
+  await page
+    .getByTitle('2026-12-08 08:00 · 中期量表 · earlier', { exact: true })
+    .click();
+  await expect.element(page.getByText('较初评 -4 分')).toBeVisible();
+  await expect.element(page.getByText('无可比记录')).toBeVisible();
+  await button('评价目标').click();
+  await page.getByLabelText('实际评价发现').fill('待复核');
+  await expect.element(button('关联当前疗程')).toBeDisabled();
+  await expect.element(button('按本次复评调整')).toBeDisabled();
+  await button('取消评价').click();
+  await button('放弃评价').click();
+  await expect.element(button('按本次复评调整')).toBeEnabled();
+  expect(change).not.toHaveBeenCalled();
+});
+
+it('does not offer to associate a report from outside the episode dates', async () => {
+  await start({
+    interim: { reports: [], nodes: [], pending: [] },
+    reports: [{ ...snapshot.reports[0], assessed_at: '2026-11-30 15:30:00' }],
+    episodes: [
+      {
+        ...snapshot.episodes[0],
+        starts_on: '2026-12-01',
+        ends_on: '2026-12-31',
+      },
+    ],
+  });
+  await step('中期评估').click();
+  await expect
+    .element(page.getByText('请核对中评日期及疗程范围'))
+    .toBeVisible();
+  expect(button('关联当前疗程').elements()).toHaveLength(0);
+  expect(change).not.toHaveBeenCalled();
 });
