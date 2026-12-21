@@ -5,12 +5,11 @@ import {
   RightOutlined,
 } from '@ant-design/icons';
 import { ProCard, StatisticCard } from '@ant-design/pro-components';
-import { request } from '@umijs/max';
 import { Alert, Button, Empty, Segmented, Select, Skeleton } from 'antd';
 import dayjs from 'dayjs';
-import { useEffect, useState } from 'react';
-import { statusOf } from '@/services/rehab/auth';
+import { useState } from 'react';
 import styles from './operations.module.css';
+import { type State, useRead } from './useRead';
 
 type Options = {
   companies: string[];
@@ -81,41 +80,6 @@ function validReport(data: Report, filter: Filter, options: Options) {
     data.trend.reduce((total, point) => total + point.count, 0) ===
       data.executions
   );
-}
-
-type State<T> = 'loading' | 'failed' | 'denied' | 'expired' | T;
-
-function useRead<T extends Options | Report>(filter?: Filter) {
-  const [state, setState] = useState<State<T>>('loading');
-  const [revision, setRevision] = useState(0);
-  useEffect(() => {
-    const controller = new AbortController();
-    const method = filter ? 'get_operations' : 'operations_options';
-    request<{ message: T }>(`/api/method/rehab.workstation_summary.${method}`, {
-      method: 'GET',
-      params: filter,
-      skipErrorHandler: true,
-      signal: controller.signal,
-    })
-      .then(({ message }) => {
-        if (!controller.signal.aborted)
-          setState(message && typeof message === 'object' ? message : 'failed');
-      })
-      .catch((error) => {
-        if (controller.signal.aborted) return;
-        const status = statusOf(error);
-        if (status === 401) {
-          setState('expired');
-          window.dispatchEvent(new Event('rehab:session-expired'));
-        } else setState(status === 403 ? 'denied' : 'failed');
-      });
-    return () => controller.abort();
-  }, [filter, revision]);
-  function retry() {
-    setState('loading');
-    setRevision((v) => v + 1);
-  }
-  return { state, retry };
 }
 
 function Feedback({
@@ -280,7 +244,10 @@ function Figures({ data }: { data: Report }) {
 }
 
 function Results({ filter, options }: { filter: Filter; options: Options }) {
-  const { state, retry } = useRead<Report>(filter);
+  const { state, retry } = useRead<Report>(
+    'workstation_summary.get_operations',
+    filter,
+  );
   if (typeof state !== 'object' || !validReport(state, filter, options))
     return <Feedback state={state} retry={retry} />;
   return <Figures data={state} />;
@@ -354,7 +321,9 @@ function Dashboard({ options }: { options: Options }) {
 }
 
 export default function Operations() {
-  const { state, retry } = useRead<Options>();
+  const { state, retry } = useRead<Options>(
+    'workstation_summary.operations_options',
+  );
   return (
     <section aria-label="运营看板" className={styles.operations}>
       {typeof state !== 'object' || !validOptions(state) ? (

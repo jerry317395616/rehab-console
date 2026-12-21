@@ -25,6 +25,7 @@ import { Alert, Button, Empty, Segmented, Skeleton, Tag } from 'antd';
 import { useEffect, useState } from 'react';
 import { statusOf } from '@/services/rehab/auth';
 import Operations from './Operations';
+import OrderQuality from './OrderQuality';
 import styles from './summary.module.css';
 
 type Props = {
@@ -39,6 +40,7 @@ type Card = {
 };
 type Summary = {
   can_view_operations?: boolean;
+  can_view_order_quality?: boolean;
   jobs: string[];
   as_of: string;
   timezone: string;
@@ -107,11 +109,12 @@ function CardEntry({ card, onOpen }: { card: Card; onOpen: Props['onOpen'] }) {
   );
 }
 
+type View = 'work' | 'operations' | 'quality';
 type Load = Summary | 'loading' | 'denied' | 'failed' | 'expired';
 
 export default function WorkstationSummary({ variant, onOpen }: Props) {
   const [result, setResult] = useState<Load>('loading');
-  const [view, setView] = useState<'work' | 'operations'>('work');
+  const [view, setView] = useState<View>('work');
   const [revision, setRevision] = useState(0);
   useEffect(() => {
     const controller = new AbortController();
@@ -161,6 +164,11 @@ export default function WorkstationSummary({ variant, onOpen }: Props) {
     return null;
   const summary = typeof result === 'object' ? result : undefined;
   const enabled = summary?.can_view_operations === true;
+  const dispatch = summary?.cards.find(
+    (c) => c.key === 'dispatch' && c.state === 'ok' && c.item_id?.trim(),
+  );
+  const canCheck = summary?.can_view_order_quality === true && !!dispatch;
+  const quality = canCheck && view === 'quality';
   const operations = enabled && view === 'operations';
   const cards =
     summary?.cards.filter((card) => Object.hasOwn(entries, card.key)) ?? [];
@@ -188,22 +196,35 @@ export default function WorkstationSummary({ variant, onOpen }: Props) {
               </Tag>
             ))}
           </div>
-          {enabled && (
-            <Segmented<'work' | 'operations'>
+          {(enabled || canCheck) && (
+            <Segmented<View>
               className={styles.views}
-              value={view}
+              value={operations ? 'operations' : quality ? 'quality' : 'work'}
               onChange={setView}
               options={[
                 { value: 'work', label: '岗位待办', icon: <InboxOutlined /> },
-                {
-                  value: 'operations',
-                  label: '运营看板',
-                  icon: <BarChartOutlined />,
-                },
+                ...(canCheck
+                  ? [
+                      {
+                        value: 'quality' as const,
+                        label: '医嘱质控',
+                        icon: <AuditOutlined />,
+                      },
+                    ]
+                  : []),
+                ...(enabled
+                  ? [
+                      {
+                        value: 'operations' as const,
+                        label: '运营看板',
+                        icon: <BarChartOutlined />,
+                      },
+                    ]
+                  : []),
               ]}
             />
           )}
-          {!operations && (
+          {!operations && !quality && (
             <Button
               aria-label={failed ? '重试岗位概览' : '刷新岗位概览'}
               icon={<ReloadOutlined />}
@@ -234,7 +255,9 @@ export default function WorkstationSummary({ variant, onOpen }: Props) {
             }
           />
         )}
-        {operations ? (
+        {quality && dispatch ? (
+          <OrderQuality onDispatch={(key) => onOpen(dispatch.item_id, key)} />
+        ) : operations ? (
           <Operations />
         ) : (
           summary && (
