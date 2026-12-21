@@ -51,6 +51,23 @@ async function load(problems = [problem], extra: Record<string, unknown> = {}) {
   const select = vi.fn(),
     save = vi.fn();
   api.mockImplementation(async (url, config) => {
+    if (url.endsWith('.timeline'))
+      return {
+        message: {
+          ...bound,
+          episode: config.params.episode,
+          limited: [],
+          events: [
+            {
+              group: 'course',
+              action: 'Closed',
+              ref: config.params.episode,
+              title: '门诊结案样例',
+              at: '2026-12-10 09:00:00',
+            },
+          ],
+        },
+      };
     if (url.endsWith('.workspace'))
       return { message: { ...fixture, ...extra } };
     if (url.endsWith('.history'))
@@ -254,4 +271,20 @@ it('records zero from the course with a separate clinician decision', async () =
         assessment: 'assessment-2',
       },
     });
+});
+
+it('retains a read-only journey on a closed episode, including at phone width', async () => {
+  await load([problem], {
+    editable: false,
+    episodes: [{ ...course, status: 'Closed' }],
+  });
+  await page.viewport(390, 844);
+  await button('疗程时间轴').click();
+  await expect.element(page.getByText('门诊结案样例')).toBeVisible();
+  expect(api).toHaveBeenCalledWith(
+    '/api/method/rehab.course_journey.timeline',
+    expect.objectContaining({ params: { ...bound, episode: 'ep' } }),
+  );
+  const panel = page.getByRole('dialog').element();
+  expect(panel.scrollWidth).toBeLessThanOrEqual(panel.clientWidth + 1);
 });

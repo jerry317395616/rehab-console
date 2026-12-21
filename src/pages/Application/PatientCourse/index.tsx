@@ -28,6 +28,7 @@ import { PatientIdentity } from '../PatientIntake/PatientIdentity';
 
 type Activity = 'idle' | 'dirty' | 'saving';
 
+import CourseJourney from '../DoctorWorkstation/CourseJourney';
 import CoursePlans, { type CourseProps } from './CoursePlans';
 import GoalBoard, { type Goal, MetricFields } from './GoalBoard';
 
@@ -322,6 +323,15 @@ function CourseView({
                     建立疗程
                   </Button>
                 )}
+              {!mode && episode && (
+                <CourseJourney
+                  key={episode.name}
+                  bound={{ patient, key: encounterKey }}
+                  episode={episode}
+                  context={context}
+                  onAssess={onAssess}
+                />
+              )}
               {!mode && episode && context && (
                 <Button
                   type="primary"

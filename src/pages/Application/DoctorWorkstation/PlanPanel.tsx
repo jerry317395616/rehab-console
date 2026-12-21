@@ -12,14 +12,17 @@ import { Alert, App, Button, Empty, Form, Space, Tag } from 'antd';
 import { useEffect, useRef, useState } from 'react';
 import { errorMessage } from '../ChargeCatalog/feedback';
 import { confirmProps } from './ClinicalSurface';
+import CourseJourney from './CourseJourney';
 import { HistoryButton, Indicator } from './GoalProgress';
 import styles from './Pathway.module.css';
+import PlanComparison, { DraftComparison } from './PlanComparison';
 import PlanControl, { History, planState } from './PlanControl';
 import PlanLibrary from './PlanLibrary';
 import timing from './PlanLibrary.module.css';
 import PlanProgress from './PlanProgress';
 import PlanSchedule from './PlanSchedule';
 import * as P from './pathway';
+import { roles } from './planChanges';
 import {
   capacity,
   display,
@@ -32,11 +35,6 @@ import {
 import * as S from './service';
 
 const required = [{ required: true, message: '请填写此项' }];
-const roles: Record<string, string> = {
-  'Rehab Therapist': '康复治疗师',
-  'Rehab Physician': '康复医师',
-  'Rehab Nurse': '护士',
-};
 const choices = (mapping: Record<string, string>) =>
   Object.entries(mapping).map(([value, label]) => ({ label, value }));
 function useWrite({ bound, data, onActivity, reload }: P.Actions) {
@@ -290,6 +288,11 @@ function EditPlan({
   const { plan, kind } = mode;
   const { course, submitted } = P.status(data);
   const revision = kind === 'revise' || !!plan?.previous;
+  const previous =
+    kind === 'revise'
+      ? plan
+      : data.plans.find((p) => p.name === plan?.previous);
+  const [draft, preview] = useState<P.PlanForm>();
   const { submit, warning } = useWrite(actions);
   const saving = activity === 'saving';
   const { message: modalMessage } = App.useApp();
@@ -724,6 +727,30 @@ function EditPlan({
         <Button onClick={back} disabled={saving}>
           取消
         </Button>
+        {revision && previous && (
+          <Button
+            disabled={saving}
+            onClick={async () => {
+              try {
+                const fields = await form.validateFields();
+                preview(fields);
+              } catch {
+                modalMessage.warning('请先补齐方案必填项。');
+              }
+            }}
+          >
+            预览调整
+          </Button>
+        )}
+        {draft && previous && (
+          <DraftComparison
+            data={data}
+            projects={projects}
+            plan={previous}
+            after={draft}
+            close={() => preview(undefined)}
+          />
+        )}
         <Button type="primary" htmlType="submit" loading={saving}>
           保存方案草稿
         </Button>
@@ -1024,6 +1051,14 @@ export default function PlanPanel({
                     busy={activity === 'saving'}
                   />
                 )}
+                {data.focus && course && (
+                  <CourseJourney
+                    bound={bound}
+                    episode={course}
+                    context={context}
+                    onAssess={actions.assess}
+                  />
+                )}
                 <Button onClick={() => jump('course')}>疗程与目标</Button>
                 {canWrite && (
                   <Button
@@ -1097,6 +1132,13 @@ export default function PlanPanel({
                       {p.name} · 第 {p.revision} 版 · {p.author}{' '}
                       {p.reviewer && ` · 复核 ${p.reviewer}`}
                     </div>
+                    <PlanComparison
+                      key={[p.name, p.modified, mode?.kind].join(':')}
+                      data={data}
+                      plan={p}
+                      projects={projects}
+                      decision={!!mode}
+                    />
                     <div>
                       {c.starts_on} 至 {c.ends_on}　复评{' '}
                       {c.review_on || '未设置'}
@@ -1135,7 +1177,7 @@ export default function PlanPanel({
                       />
                     )}
                     {c.clinical_note && <div>{c.clinical_note}</div>}
-                    {c.reason && <div>调整原因　{c.reason}</div>}
+                    {c.reason && !mode && <div>调整原因　{c.reason}</div>}
                     {p.decision_note && <div>复核意见　{p.decision_note}</div>}
                     {!mode &&
                       effective &&

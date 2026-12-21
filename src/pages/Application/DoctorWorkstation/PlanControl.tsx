@@ -23,7 +23,7 @@ import styles from './PlanControl.module.css';
 import type * as P from './pathway';
 import { states } from './service';
 
-const events: Record<string, string> = {
+export const events: Record<string, string> = {
   Created: '创建方案',
   Saved: '保存草稿',
   Submitted: '送审',
@@ -54,7 +54,7 @@ const actions = {
   terminate: '终止方案',
 };
 type Action = keyof typeof actions;
-const booking: Record<string, string> = {
+export const booking: Record<string, string> = {
   Scheduled: '已预约',
   Accepted: '已接单',
   'In Progress': '执行中',
@@ -63,7 +63,7 @@ const booking: Record<string, string> = {
   Interrupted: '已中断',
   Missed: '未到诊',
 };
-type Impact = {
+export type Impact = {
   token: string;
   orders: {
     name?: string;
@@ -117,6 +117,71 @@ export function History({ plan }: { plan: P.Plan }) {
   );
 }
 
+export function LinkedArrangements({
+  links,
+  title = '本版本关联医嘱与预约',
+}: {
+  links: Impact['orders'];
+  title?: string;
+}) {
+  // Multiple project lines may explicitly reuse the same order.
+  const orders = new Map(
+    links.map(
+      (o) => [o.restricted ? 'restricted' : 'order:' + o.name, o] as const,
+    ),
+  );
+  return (
+    <ProCard
+      title={title}
+      size="small"
+      headerBordered
+      className={styles.orders}
+    >
+      {!links.length && (
+        <span>该版本尚未关联医嘱。请另行核对独立开立及历史版本的医嘱。</span>
+      )}
+      {Array.from(orders, ([id, o]) => (
+        <div key={id} className={styles.effect}>
+          {o.restricted ? (
+            '有医嘱未获读取授权，请联系有权限的人员核对。'
+          ) : (
+            <>
+              <Space wrap>
+                <b>{o.name}</b>
+                <Tag>
+                  {o.stop_state === 'Stopped'
+                    ? '已停止'
+                    : planState(o.status || '')}
+                </Tag>
+              </Space>
+              {o.tasks == null ? (
+                <div>预约明细无法完整读取，请另行核对。</div>
+              ) : o.tasks.length ? (
+                o.tasks.map((t) => (
+                  <div key={t.name} className={styles.booking}>
+                    <span>
+                      {t.starts.slice(0, 16)} 至{' '}
+                      {t.ends.slice(0, 10) === t.starts.slice(0, 10)
+                        ? t.ends.slice(11, 16)
+                        : t.ends.slice(0, 16)}
+                    </span>
+                    <span>预约任务 {t.name}</span>
+                    <Tag color={t.status === 'Scheduled' ? 'blue' : 'default'}>
+                      {booking[t.status] || t.status}
+                    </Tag>
+                  </div>
+                ))
+              ) : (
+                <div>暂无关联预约</div>
+              )}
+            </>
+          )}
+        </div>
+      ))}
+    </ProCard>
+  );
+}
+
 function Confirm({
   plan,
   ctx,
@@ -164,12 +229,6 @@ function Confirm({
     };
   }, [patient, key, episode, plan.name, plan.modified, action, version]);
   const stop = ['terminate', 'complete'].includes(action);
-  // Multiple project lines may explicitly reuse the same order.
-  const orders = new Map(
-    impact?.orders.map(
-      (o) => [o.restricted ? 'restricted' : 'order:' + o.name, o] as const,
-    ),
-  );
   return (
     <Modal
       open
@@ -257,62 +316,7 @@ function Confirm({
           />
         )}
         {!impact && !error && <Spin />}
-        {impact && (
-          <ProCard
-            title="本版本关联医嘱与预约"
-            size="small"
-            headerBordered
-            className={styles.orders}
-          >
-            {!impact.orders.length && (
-              <span>
-                本版本尚未关联医嘱。请另行核对独立开立及历史版本的医嘱。
-              </span>
-            )}
-            {Array.from(orders, ([id, o]) => (
-              <div key={id} className={styles.effect}>
-                {o.restricted ? (
-                  '有医嘱未获读取授权，请联系有权限的人员核对。'
-                ) : (
-                  <>
-                    <Space wrap>
-                      <b>{o.name}</b>
-                      <Tag>
-                        {o.stop_state === 'Stopped'
-                          ? '已停止'
-                          : planState(o.status || '')}
-                      </Tag>
-                    </Space>
-                    {o.tasks == null ? (
-                      <div>预约明细无法完整读取，请另行核对。</div>
-                    ) : o.tasks.length ? (
-                      o.tasks.map((t) => (
-                        <div key={t.name} className={styles.booking}>
-                          <span>
-                            {t.starts.slice(0, 16)} 至{' '}
-                            {t.ends.slice(0, 10) === t.starts.slice(0, 10)
-                              ? t.ends.slice(11, 16)
-                              : t.ends.slice(0, 16)}
-                          </span>
-                          <span>预约任务 {t.name}</span>
-                          <Tag
-                            color={
-                              t.status === 'Scheduled' ? 'blue' : 'default'
-                            }
-                          >
-                            {booking[t.status] || t.status}
-                          </Tag>
-                        </div>
-                      ))
-                    ) : (
-                      <div>暂无关联预约</div>
-                    )}
-                  </>
-                )}
-              </div>
-            ))}
-          </ProCard>
-        )}
+        {impact && <LinkedArrangements links={impact.orders} />}
         <ProFormTextArea
           label="办理依据"
           name="note"

@@ -4,6 +4,8 @@ import { page } from 'vitest/browser';
 import { render } from 'vitest-browser-react';
 import ClinicalPathway from './ClinicalPathway';
 import type { ListedOrder } from './OrderTables';
+import type { Pathway } from './pathway';
+import { comparePlans } from './planChanges';
 import type { Context } from './service';
 
 const api = vi.hoisted(() => vi.fn());
@@ -171,6 +173,13 @@ it('saves revision against the correct encounter, original plan and version with
   await step('治疗方案').click();
   await button('调整方案').click();
   await page.getByLabelText('方案调整原因').fill('中期调整');
+  await button('预览调整').click();
+  await expect.element(page.getByText('调整预览 · 尚未保存')).toBeVisible();
+  await button('返回编辑').click();
+  expect(change).not.toHaveBeenCalled();
+  await expect
+    .element(page.getByLabelText('方案调整原因'))
+    .toHaveValue('中期调整');
   await button('保存方案草稿').click();
   await expect.poll(() => change.mock.calls.length, { timeout: 3000 }).toBe(1);
   expect(change.mock.calls[0][1]).toMatchObject({
@@ -786,4 +795,206 @@ it('does not double count an order reused on two project lines', async () => {
   await button('查看执行进度').click();
   await expect.element(page.getByText(/^可见已下达医嘱\s*1 条$/)).toBeVisible();
   await expect.element(page.getByText(/^已执行\s*—$/)).toBeVisible();
+});
+
+const proposed = {
+  ...plan,
+  name: 'plan2',
+  previous: plan.name,
+  revision: 2,
+  modified: 'm2',
+  status: 'Pending Review',
+  reviewable: true,
+  can_revise: false,
+  content: {
+    ...plan.content,
+    review_on: '2026-12-22',
+    reason: '根据中期评估调整本阶段训练安排',
+    items: [
+      {
+        ...plan.content.items[0],
+        sessions: 8,
+        frequency: '每周三次',
+        resource: '训练室 B',
+      },
+    ],
+  },
+};
+const pair = {
+  ...bound,
+  episode: 'ep',
+  before: plan,
+  after: proposed,
+  now: '2026-12-15 14:00:00',
+  orders: [
+    {
+      name: 'RHB-ORD-0008',
+      status: 'Authorized',
+      tasks: [
+        {
+          name: '预约-08',
+          status: 'Scheduled',
+          starts: '2026-12-16 10:00:00',
+          ends: '2026-12-16 10:30:00',
+        },
+      ],
+    },
+  ],
+};
+it('compares the actual predecessor and its bookings before an independent review', async () => {
+  change.mockResolvedValue(pair);
+  await start({ plans: [proposed, plan] });
+  await step('治疗方案').click();
+  await button('复核方案').click();
+  await expect.element(page.getByText('上一版关联医嘱与预约')).toBeVisible();
+  expect(change).toHaveBeenCalledWith('compare', {
+    ...bound,
+    episode: 'ep',
+    name: 'plan2',
+    modified: 'm2',
+  });
+  const table = page.getByRole('table', { name: '治疗安排' });
+  await expect.element(table.getByText('6 次')).toBeVisible();
+  await expect.element(table.getByText('8 次')).toBeVisible();
+  await expect.element(page.getByText('预约任务 预约-08')).toBeVisible();
+  await expect.element(table.getByText('执行岗位')).not.toBeInTheDocument();
+  await page.getByRole('switch', { name: '显示未变项' }).click();
+  await expect.element(table.getByText('执行岗位')).toBeVisible();
+});
+it('rejects unrelated prior versions without showing a linked order', async () => {
+  change.mockResolvedValue({ ...pair, before: { ...plan, name: 'unrelated' } });
+  await start({ plans: [proposed] });
+  await step('治疗方案').click();
+  await page.getByText('对比上一版').click();
+  await expect.element(page.getByText('暂时无法对比上一版')).toBeVisible();
+  await expect.element(page.getByText('RHB-ORD-0008')).not.toBeInTheDocument();
+});
+const journey = {
+  ...bound,
+  episode: 'ep',
+  now: '2026-12-15 14:00',
+  limited: ['sessions'],
+  events: [
+    {
+      group: 'assessment',
+      action: 'Interim',
+      at: '2026-12-15 13:30:00',
+      ref: 'report',
+      title: '中期功能评估',
+      score: 0,
+    },
+    {
+      group: 'goal',
+      action: 'Evaluated',
+      at: '2026-12-15 12:30:00',
+      ref: 'G-01',
+      title: '日常活动能力',
+      percent: 0,
+      outcome: 'Not Achieved',
+    },
+    {
+      group: 'treatment',
+      action: 'Booking',
+      at: '2026-12-15 10:00:00',
+      ends: '2026-12-15 10:30:00',
+      ref: 'T-01',
+      order: 'ORD-01',
+      title: '运动功能训练',
+      status: 'Scheduled',
+    },
+    {
+      group: 'plan',
+      action: 'Review Approved',
+      at: '2026-12-14 11:00:00',
+      ref: 'P-01',
+      title: '阶段训练方案',
+      revision: 1,
+      actor: '复核医师',
+    },
+    {
+      group: 'course',
+      action: 'Opened',
+      at: '2026-12-14 09:00:00',
+      ref: 'ep',
+      title: '隔离疗程',
+    },
+  ],
+};
+it('searches only authorized timeline events, keeps zero results and can open the report', async () => {
+  change.mockResolvedValue(journey);
+  await start();
+  await step('治疗方案').click();
+  await button('疗程时间轴').click();
+  expect(change).toHaveBeenCalledWith('timeline', { ...bound, episode: 'ep' });
+  await expect.element(page.getByText(/治疗记录未能完整读取/)).toBeVisible();
+  await expect.element(page.getByText('0 分', { exact: true })).toBeVisible();
+  await expect.element(page.getByText('数值进度 0%')).toBeVisible();
+  await button('最新在前').click();
+  await expect
+    .element(page.getByRole('article').first().getByText('建立疗程'))
+    .toBeVisible();
+  const filter = page.getByLabelText('搜索疗程事件');
+  await filter.fill('ORD-01');
+  await expect
+    .element(page.getByText('预约时段', { exact: true }))
+    .toBeVisible();
+  await expect.element(page.getByText('中期功能评估')).not.toBeInTheDocument();
+  await filter.fill('');
+  await page.getByText('评估', { exact: true }).click();
+  await expect
+    .element(page.getByText('预约时段', { exact: true }))
+    .not.toBeInTheDocument();
+  await button('查看评估结果').click();
+  expect(assess).toHaveBeenCalledWith('report');
+});
+it('hides timeline events from another course and retries the current one', async () => {
+  change
+    .mockResolvedValueOnce({ ...journey, episode: 'other' })
+    .mockResolvedValue(journey);
+  await start();
+  await step('治疗方案').click();
+  await button('疗程时间轴').click();
+  await expect.element(page.getByText(/患者、就诊或疗程不一致/)).toBeVisible();
+  await expect.element(page.getByText('中期功能评估')).not.toBeInTheDocument();
+  await button('刷新时间轴').click();
+  await expect.element(page.getByText('中期功能评估')).toBeVisible();
+});
+
+it('distinguishes reordered identical lines, new projects and ambiguous duplicates', () => {
+  const item = plan.content.items[0];
+  const previous = { ...plan.content, items: [item, { ...item, sessions: 3 }] };
+  const data = { goals: [], teams: [] } as unknown as Pathway;
+  const reordered = comparePlans(
+    previous,
+    { ...previous, items: [previous.items[1], item] },
+    data,
+    [],
+  );
+  expect(reordered.items.map((r) => r.action)).toEqual(['未变', '未变']);
+  const changed = comparePlans(
+    previous,
+    {
+      ...previous,
+      items: [
+        { ...item, sessions: 9 },
+        { ...item, sessions: 7 },
+      ],
+    },
+    data,
+    [],
+  );
+  expect(changed.items.some((row) => row.ambiguous)).toBe(true);
+  expect(changed.items.map((r) => r.action)).toEqual([
+    '新增',
+    '新增',
+    '移除',
+    '移除',
+  ]);
+  const swapped = comparePlans(
+    plan.content,
+    { ...plan.content, items: [{ ...item, therapy_type: 'other' }] },
+    data,
+    [],
+  );
+  expect(swapped.items.map((r) => r.action)).toEqual(['新增', '移除']);
 });
