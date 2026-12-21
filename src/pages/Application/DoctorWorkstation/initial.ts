@@ -36,7 +36,17 @@ export type Catalog = Personal & {
   recent: string[];
   scales: Scale[];
 };
-export type Problem = {
+export type Diagnosis = {
+  rehab_diagnosis?: string;
+  diagnosis_code?: string;
+};
+export function diagnosisText(p?: Diagnosis) {
+  if (!p?.rehab_diagnosis) return '';
+  return (
+    p.rehab_diagnosis + (p.diagnosis_code ? '（' + p.diagnosis_code + '）' : '')
+  );
+}
+export type Problem = Diagnosis & {
   domain?: string;
   severity?: string;
   priority?: string;

@@ -133,11 +133,19 @@ it('does not allow confirming without a problem linked to a completed source', a
   await page.getByLabelText('功能问题 1', { exact: true }).fill('合成功能问题');
   await page.getByLabelText('基线表现 1', { exact: true }).fill('合成基线');
   await page.getByLabelText('综合评定结论', { exact: true }).fill('测试结论');
+  await page.getByLabelText('院内诊断编码 1', { exact: true }).fill('QA-01');
+  await expect
+    .element(page.getByText('确认前请补充康复诊断名称或清空编码。'))
+    .toBeVisible();
+  await expect.element(button('确认评定并制定目标')).toBeDisabled();
+  await page.getByLabelText('康复诊断 1', { exact: true }).fill('隔离诊断');
   await button('确认评定并制定目标').click();
   await button('确认评定').click();
   await expect.poll(() => goals.mock.calls.length).toBe(1);
   expect(request.mock.calls.at(-1)?.[1].data.data.report.problems[0]).toEqual({
     title: '合成功能问题',
+    rehab_diagnosis: '隔离诊断',
+    diagnosis_code: 'QA-01',
     source: 'A',
     observation: '合成基线',
     selected: true,

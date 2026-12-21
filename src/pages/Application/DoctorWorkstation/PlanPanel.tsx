@@ -15,11 +15,13 @@ import { confirmProps } from './ClinicalSurface';
 import CourseJourney from './CourseJourney';
 import GoalAnalysis from './GoalAnalysis';
 import { HistoryButton, Indicator } from './GoalProgress';
+import { diagnosisText } from './initial';
 import styles from './Pathway.module.css';
 import PlanBatch from './PlanBatch';
 import PlanComparison, { DraftComparison } from './PlanComparison';
 import PlanConsult from './PlanConsult';
 import PlanControl, { History, planState } from './PlanControl';
+import PlanEvidence from './PlanEvidence';
 import PlanLibrary from './PlanLibrary';
 import timing from './PlanLibrary.module.css';
 import PlanProgress from './PlanProgress';
@@ -167,8 +169,15 @@ export function Goals({
               <Indicator goal={g} />
               {g.initial_problem && (
                 <div className={styles.meta}>
-                  初评依据　{g.initial_problem.title} ·{' '}
-                  {g.initial_problem.scale} {g.initial_problem.score} 分 ·{' '}
+                  初评依据　
+                  {[
+                    diagnosisText(g.initial_problem),
+                    g.initial_problem.title,
+                    g.initial_problem.severity,
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')}{' '}
+                  · {g.initial_problem.scale} {g.initial_problem.score} 分 ·{' '}
                   {g.initial_problem.date.slice(0, 10)} ·{' '}
                   {g.initial_problem.number} · 量表指纹{' '}
                   {g.initial_problem.version?.slice(0, 10) || '—'}
@@ -351,7 +360,9 @@ function EditPlan({
         reason: kind === 'revise' ? mode.reason || '' : plan.content.reason,
         items: plan.content.items.map((item) => ({
           ...item,
-          goal_ids: item.goal_ids || plan.content.goals,
+          goal_ids:
+            item.goal_ids ??
+            (plan.content.goals.length === 1 ? plan.content.goals : []),
           starts_on:
             item.starts_on === plan.content.starts_on
               ? undefined
@@ -394,7 +405,11 @@ function EditPlan({
           ({ linked: _linked, schedule, ...item }) => ({
             ...item,
             ...(schedule ? { schedule, frequency: display(schedule) } : {}),
-            goal_ids: item.goal_ids?.length ? item.goal_ids : fields.goals,
+            goal_ids: item.goal_ids?.length
+              ? item.goal_ids
+              : fields.goals.length === 1
+                ? fields.goals
+                : [],
             starts_on: item.starts_on || fields.starts_on,
             ends_on: item.ends_on || fields.ends_on,
           }),
@@ -443,8 +458,10 @@ function EditPlan({
           fields.goals.some(
             (g) => !items.some((item) => item.goal_ids.includes(g)),
           ) ||
-          items.some((item) =>
-            item.goal_ids.some((g) => !fields.goals.includes(g)),
+          items.some(
+            (item) =>
+              !item.goal_ids.length ||
+              item.goal_ids.some((g) => !fields.goals.includes(g)),
           )
         ) {
           modalMessage.warning(
@@ -646,6 +663,11 @@ function EditPlan({
                       ? '未单独指定时，关联方案中唯一的目标。'
                       : undefined
                   }
+                />
+                <PlanEvidence
+                  goals={data.goals}
+                  ids={lines?.[i]?.goal_ids}
+                  selected={goalIds || []}
                 />
                 <div className={styles.grid}>
                   <ProFormSelect
@@ -1247,6 +1269,9 @@ export default function PlanPanel({
                           issue={(lines) => open(p, lines, care)}
                         />
                       ))}
+                    {c.items.some((line) => !line.goal_ids?.length) && (
+                      <PlanEvidence goals={data.goals} ids={c.goals} planOnly />
+                    )}
                     {c.items
                       .map((line, i) => ({
                         line,
@@ -1279,16 +1304,10 @@ export default function PlanPanel({
                                 ?.label || line.team}{' '}
                               · {roles[line.responsible_role]} · {line.resource}
                             </div>
-                            <div className={styles.meta}>
-                              对应目标　
-                              {(line.goal_ids || c.goals || [])
-                                .map(
-                                  (g) =>
-                                    data.goals.find((o) => o.name === g)
-                                      ?.title || g,
-                                )
-                                .join('、')}
-                            </div>
+                            <PlanEvidence
+                              goals={data.goals}
+                              ids={line.goal_ids}
+                            />
                             {line.linked ? (
                               <div>
                                 {line.linked.restricted ? (

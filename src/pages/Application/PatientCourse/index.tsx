@@ -595,6 +595,7 @@ function CourseView({
                           options={sourceReport.report.problems
                             .map((p, i) => ({
                               label: [
+                                Initial.diagnosisText(p),
                                 p.priority && p.priority + '优先',
                                 p.title,
                                 p.severity,
@@ -666,6 +667,18 @@ function CourseView({
                             }
                             description={
                               <>
+                                {Initial.diagnosisText(
+                                  sourceReport.report?.problems[problemIndex],
+                                ) && (
+                                  <div>
+                                    康复诊断　
+                                    {Initial.diagnosisText(
+                                      sourceReport.report?.problems[
+                                        problemIndex
+                                      ],
+                                    )}
+                                  </div>
+                                )}
                                 {sourceReport.number}　量表指纹{' '}
                                 {r.scale_version?.slice(0, 10) || '—'}
                                 　修改基线报告后解除关联。

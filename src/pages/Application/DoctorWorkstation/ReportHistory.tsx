@@ -19,7 +19,13 @@ import { useEffect, useState } from 'react';
 import { errorMessage } from '../ChargeCatalog/feedback';
 import { get, post } from '../ChargeCatalog/service';
 import ui from '../Evaluation.module.css';
-import type { Content, Problem, ReportState, Result } from './initial';
+import {
+  type Content,
+  diagnosisText,
+  type Problem,
+  type ReportState,
+  type Result,
+} from './initial';
 import type { Choice } from './service';
 
 const api = 'assessment_amendments';
@@ -62,6 +68,7 @@ type History = {
 };
 export const detail = (p: Problem) =>
   [
+    p.rehab_diagnosis && '康复诊断　' + diagnosisText(p),
     p.domain,
     p.severity,
     p.priority && p.priority + '优先',

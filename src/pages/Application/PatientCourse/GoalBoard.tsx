@@ -13,6 +13,7 @@ import {
 import { useState } from 'react';
 import GoalAnalysis from '../DoctorWorkstation/GoalAnalysis';
 import { HistoryButton, Indicator } from '../DoctorWorkstation/GoalProgress';
+import { type Diagnosis, diagnosisText } from '../DoctorWorkstation/initial';
 import ui from '../DoctorWorkstation/ProgressPanel.module.css';
 import * as P from '../DoctorWorkstation/pathway';
 
@@ -21,7 +22,12 @@ export type Goal = P.GoalStatus & {
   parent?: string;
   baseline_observation?: string;
   method?: string;
-  initial_problem?: { score: number; scale: string };
+  initial_problem?: Diagnosis & {
+    score: number;
+    scale: string;
+    title?: string;
+    severity?: string;
+  };
   name: string;
   title: string;
   episode: string;
@@ -178,6 +184,17 @@ export default function GoalBoard({
         </div>
         <div className={ui.columns}>
           <div>
+            {g.initial_problem?.title && (
+              <div className={ui.muted}>
+                {diagnosisText(g.initial_problem) && (
+                  <span>康复诊断　{diagnosisText(g.initial_problem)}　</span>
+                )}
+                功能问题　
+                {[g.initial_problem.title, g.initial_problem.severity]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </div>
+            )}
             <div>
               基线　{g.baseline_observation || '—'}
               {g.initial_problem &&

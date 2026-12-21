@@ -110,7 +110,10 @@ export type Goal = GoalStatus & {
   due_on: string;
   baseline: string;
   method: string;
-  initial_problem?: {
+  initial_problem?: import('./initial').Diagnosis & {
+    domain?: string;
+    severity?: string;
+    priority?: string;
     title: string;
     scale: string;
     date: string;

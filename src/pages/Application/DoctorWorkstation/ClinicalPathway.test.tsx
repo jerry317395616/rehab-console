@@ -201,10 +201,77 @@ it('retains zero scores and opens the exact interim assessment', async () => {
   await button('查看评估结果').click();
   expect(assess).toHaveBeenCalledWith('report');
 });
+it('shows only the linked initial problem and its diagnosis on each treatment item', async () => {
+  const initial = {
+    rehab_diagnosis: '隔离诊断',
+    diagnosis_code: 'QA-01',
+    title: '功能问题甲',
+    severity: '轻度',
+    scale: '初评量表甲',
+    score: 0,
+    date: '2026-12-12 10:00:00',
+    number: 'QA-V1',
+  };
+  await start({
+    goals: [
+      {
+        ...snapshot.goals[0],
+        initial_problem: initial,
+        baseline_observation: '基线甲',
+      },
+      {
+        ...snapshot.goals[0],
+        name: 'g2',
+        title: '第二目标',
+        initial_problem: { ...initial, rehab_diagnosis: '未引用诊断' },
+      },
+    ],
+    plans: [
+      {
+        ...plan,
+        content: {
+          ...plan.content,
+          items: [{ ...plan.content.items[0], goal_ids: ['g'] }],
+        },
+      },
+    ],
+  });
+  await step('治疗方案').click();
+  await page.getByText(/隔离诊断（QA-01） · 功能问题甲 · 轻度/).click();
+  await expect
+    .element(page.getByText(/初评量表甲 0 分 · 2026-12-12 · QA-V1/))
+    .toBeVisible();
+  await expect.element(page.getByText(/基线甲/)).toBeVisible();
+  await expect.element(page.getByText(/未引用诊断/)).not.toBeInTheDocument();
+  await button('调整方案').click();
+  await expect
+    .element(page.getByText(/隔离诊断（QA-01） · 功能问题甲 · 轻度/))
+    .toBeVisible();
+});
+it('does not display inaccessible goal ids on a saved item', async () => {
+  await start({
+    goals: [],
+    plans: [
+      {
+        ...plan,
+        content: {
+          ...plan.content,
+          items: [{ ...plan.content.items[0], goal_ids: ['restricted-123'] }],
+        },
+      },
+    ],
+  });
+  await step('治疗方案').click();
+  await expect.element(page.getByText('目标不可见，请核对权限')).toBeVisible();
+  await expect
+    .element(page.getByText(/restricted-123/))
+    .not.toBeInTheDocument();
+});
 it('saves revision against the correct encounter, original plan and version with intact items', async () => {
   change.mockResolvedValueOnce({ name: 'new' });
   await start();
   await step('治疗方案').click();
+  await expect.element(page.getByText('原方案未逐项指定目标')).toBeVisible();
   await button('调整方案').click();
   await page.getByLabelText('方案调整原因').fill('中期调整');
   await button('预览调整').click();

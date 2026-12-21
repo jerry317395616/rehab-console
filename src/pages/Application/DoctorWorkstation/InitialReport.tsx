@@ -200,7 +200,12 @@ export default function InitialReport({
     done.length === data.rows.length &&
     !!content.conclusion.trim() &&
     selected.length > 0 &&
-    content.problems.every((p) => p.title.trim() && p.observation.trim());
+    content.problems.every(
+      (p) =>
+        p.title.trim() &&
+        p.observation.trim() &&
+        (!p.diagnosis_code?.trim() || p.rehab_diagnosis?.trim()),
+    );
   const change = (patch: Partial<A.Content>) => {
     if (patch.problems && patch.problems.length !== content.problems.length) {
       identify(
@@ -537,7 +542,7 @@ export default function InitialReport({
                   headerBordered
                 >
                   <small>
-                    每项问题关联一份已完成的初评，勾选后可带入康复目标。
+                    每项关联已完成的初评。勾选后可将功能问题与康复诊断带入目标，保留就诊原诊断。
                   </small>
                   {content.problems.map((p, i) => (
                     <div key={problemIds[i]} className={ui.line}>
@@ -587,6 +592,71 @@ export default function InitialReport({
                           value: r.name,
                         }))}
                       />
+                      <div className={ui.compare}>
+                        <label htmlFor={'diagnosis' + problemIds[i]}>
+                          <small>康复诊断</small>
+                          <Input
+                            id={'diagnosis' + problemIds[i]}
+                            aria-label={'康复诊断 ' + (i + 1)}
+                            maxLength={160}
+                            placeholder={
+                              readonly ? '未记录' : '选填，由医师确认'
+                            }
+                            readOnly={readonly}
+                            value={p.rehab_diagnosis || ''}
+                            status={
+                              p.diagnosis_code?.trim() &&
+                              !p.rehab_diagnosis?.trim()
+                                ? 'error'
+                                : undefined
+                            }
+                            onChange={(e) =>
+                              problem(i, { rehab_diagnosis: e.target.value })
+                            }
+                          />
+                        </label>
+                        <label htmlFor={'diagnosisCode' + problemIds[i]}>
+                          <small>院内诊断编码</small>
+                          <Input
+                            id={'diagnosisCode' + problemIds[i]}
+                            aria-label={'院内诊断编码 ' + (i + 1)}
+                            maxLength={40}
+                            placeholder={
+                              readonly ? '未记录' : '选填，按院内目录填写'
+                            }
+                            readOnly={readonly}
+                            value={p.diagnosis_code || ''}
+                            onChange={(e) =>
+                              problem(i, { diagnosis_code: e.target.value })
+                            }
+                          />
+                        </label>
+                      </div>
+                      {p.diagnosis_code?.trim() &&
+                        !p.rehab_diagnosis?.trim() && (
+                          <div role="alert">
+                            确认前请补充康复诊断名称或清空编码。
+                          </div>
+                        )}
+                      {!readonly &&
+                        i > 0 &&
+                        !p.rehab_diagnosis &&
+                        !p.diagnosis_code &&
+                        content.problems[i - 1].rehab_diagnosis?.trim() && (
+                          <Button
+                            size="small"
+                            type="link"
+                            onClick={() => {
+                              const prev = content.problems[i - 1];
+                              problem(i, {
+                                rehab_diagnosis: prev.rehab_diagnosis,
+                                diagnosis_code: prev.diagnosis_code,
+                              });
+                            }}
+                          >
+                            沿用上一项康复诊断
+                          </Button>
+                        )}
                       <div className={ui.problemFields}>
                         {(
                           [
@@ -672,7 +742,7 @@ export default function InitialReport({
               <aside className={ui.pane}>
                 <ProCard title="本次就诊参考" headerBordered>
                   <div>
-                    诊断　
+                    就诊诊断　
                     {clinicalText(context.visit.values?.diagnosis) ||
                       '暂无可见诊断'}
                   </div>
