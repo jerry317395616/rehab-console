@@ -10,6 +10,7 @@ import dayjs from 'dayjs';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import styles from './BookingPanel.module.css';
 import type {
+  BookingReceipt,
   Draft,
   Filters,
   NewSlot,
@@ -41,7 +42,7 @@ type Props = {
   children: ReactNode;
   onClose: () => void;
   onSlots: (verified: Slot[]) => void;
-  onBooked: (name: string, date: string) => void;
+  onBooked: (receipt: BookingReceipt) => void;
   onReschedule: (slot: NewSlot) => void;
   onSavingChange?: (saving: boolean) => void;
   onDateChange?: (date: string) => void;
@@ -337,7 +338,14 @@ function OrderBooking({
         ...payload,
         request_id: receipt.current.id,
       });
-      onBooked(saved.task.name, selection.starts_at.slice(0, 10));
+      onBooked({
+        name: saved.task.name,
+        order,
+        reused: saved.reused === true,
+        therapist_label,
+        starts_at: selection.starts_at,
+        ends_at: selection.ends_at,
+      });
     } catch (err) {
       setResult({
         key: queryKey,

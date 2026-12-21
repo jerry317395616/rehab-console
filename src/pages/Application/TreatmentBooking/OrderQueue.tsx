@@ -13,6 +13,7 @@ import {
   Input,
   type InputRef,
   Pagination,
+  Segmented,
   Space,
   Spin,
   Switch,
@@ -38,8 +39,13 @@ type Props = {
   disabled?: boolean;
 };
 
-type QueueOrder = Order & { duration?: number };
-type Result = { data: QueueOrder[]; total: number; therapists: Choice[] };
+type Stage = NonNullable<Order['booking_stage']>;
+type Result = {
+  data: Order[];
+  total: number;
+  therapists: Choice[];
+  stage_counts?: Record<Stage, number>;
+};
 type QueueError = { kind: 'scope' } | { kind: 'request'; message: string };
 const pageSize = 5;
 
@@ -61,7 +67,10 @@ export default function OrderQueue({
   const search = useRef<InputRef>(null);
   const [input, setInput] = useState(initialOrder);
   const [keyword, setKeyword] = useState(initialOrder);
-  const [includeBlocked, setIncludeBlocked] = useState(false);
+  const [stage, setStage] = useState<Stage | ''>('');
+  const [showAll, setShowAll] = useState(false);
+  const includeBlocked = showAll || stage === 'blocked';
+  const [hasGroups, setHasGroups] = useState(false);
   const [refresh, setRefresh] = useState(0);
   const scope = JSON.stringify([
     patient,
@@ -70,6 +79,7 @@ export default function OrderQueue({
     therapist,
     keyword,
     includeBlocked,
+    stage,
   ]);
   const [paging, setPaging] = useState({ scope: '', page: 1 });
   const page = scope === paging.scope ? paging.page : 1;
@@ -98,6 +108,7 @@ export default function OrderQueue({
       therapist,
       keyword,
       include_blocked: Number(includeBlocked),
+      ...(stage ? { stage } : {}),
       current: page,
       page_size: pageSize,
     })
@@ -108,6 +119,7 @@ export default function OrderQueue({
           setPaging({ scope, page: lastPage });
           return;
         }
+        setHasGroups(!!next.stage_counts);
         setResult(next);
         publishTherapists.current?.(next.therapists);
       })
@@ -132,6 +144,7 @@ export default function OrderQueue({
     therapist,
     keyword,
     includeBlocked,
+    stage,
     page,
     scope,
     revision,
@@ -191,15 +204,43 @@ export default function OrderQueue({
           }}
           onSearch={(value) => setKeyword(value.trim())}
         />
-        <Flex align="center" justify="space-between">
-          <Typography.Text type="secondary">显示暂不可约</Typography.Text>
-          <Switch
+        {hasGroups ? (
+          <Segmented<Stage | ''>
+            block
             size="small"
-            aria-label="显示暂不可约医嘱"
-            checked={includeBlocked}
-            onChange={setIncludeBlocked}
+            aria-label="预约办理进度"
+            options={[
+              { value: '', label: '待约' },
+              {
+                value: 'first',
+                label: '首约 ' + (result?.stage_counts?.first ?? '…'),
+              },
+              {
+                value: 'followup',
+                label: '续约 ' + (result?.stage_counts?.followup ?? '…'),
+              },
+              {
+                value: 'blocked',
+                label: '受阻 ' + (result?.stage_counts?.blocked ?? '…'),
+              },
+            ]}
+            value={stage}
+            onChange={(next) => {
+              setShowAll(false);
+              setStage(next);
+            }}
           />
-        </Flex>
+        ) : (
+          <Flex align="center" justify="space-between">
+            <Typography.Text type="secondary">显示暂不可约</Typography.Text>
+            <Switch
+              size="small"
+              aria-label="显示暂不可约医嘱"
+              checked={includeBlocked}
+              onChange={setShowAll}
+            />
+          </Flex>
+        )}
         {error?.kind === 'scope' ? (
           <Alert
             type="warning"
@@ -266,7 +307,12 @@ export default function OrderQueue({
                     type="text"
                     aria-label={`${order.patient_name}，${order.therapy_type}，${order.name}`}
                     aria-pressed={selected}
-                    disabled={Boolean(order.reason) || disabled}
+                    disabled={
+                      Boolean(order.reason) ||
+                      order.booking_stage === 'blocked' ||
+                      !order.counts.remaining ||
+                      disabled
+                    }
                     onClick={() => onSelect(order)}
                     style={{
                       padding: 7,
@@ -302,12 +348,27 @@ export default function OrderQueue({
                           )}
                           {order.patient_name}
                         </Typography.Text>
+                        {order.booking_stage && !order.reason && (
+                          <Tag
+                            variant="filled"
+                            color={
+                              order.booking_stage === 'first'
+                                ? 'cyan'
+                                : 'geekblue'
+                            }
+                            style={{ margin: 0 }}
+                          >
+                            {order.booking_stage === 'first' ? '首约' : '续约'}
+                          </Tag>
+                        )}
                         <Tag
                           color={order.reason ? 'default' : 'blue'}
                           variant="filled"
                           style={{ margin: 0 }}
                         >
-                          剩余 {order.counts.remaining} 次
+                          {order.counts.remaining == null
+                            ? '次数待核对'
+                            : `剩余 ${order.counts.remaining} 次`}
                         </Tag>
                       </Flex>
                       <Typography.Text
@@ -348,7 +409,23 @@ export default function OrderQueue({
                         style={{ fontSize: token.fontSizeSM }}
                       >
                         {order.name}
+                        {order.booking_stage === 'followup' &&
+                          !order.reason && (
+                            <span>
+                              {' '}
+                              · 已约 {order.counts.reserved} · 完成{' '}
+                              {order.counts.completed}
+                            </span>
+                          )}
                       </Typography.Text>
+                      {order.assignment_from && !order.reason && (
+                        <Typography.Text
+                          type="secondary"
+                          style={{ fontSize: token.fontSizeSM }}
+                        >
+                          分派生效 {order.assignment_from.slice(0, 16)}
+                        </Typography.Text>
+                      )}
                     </Flex>
                   </Button>
                   {order.reason && (
@@ -370,9 +447,15 @@ export default function OrderQueue({
           <Empty
             image={Empty.PRESENTED_IMAGE_SIMPLE}
             description={
-              keyword || company || department || therapist
-                ? '当前条件下没有待预约医嘱'
-                : '暂无待预约医嘱'
+              stage === 'blocked'
+                ? '暂无受阻医嘱'
+                : stage
+                  ? '当前分类暂无待预约医嘱'
+                  : result?.stage_counts?.blocked
+                    ? '暂无可办医嘱，可切换「受阻」查看原因'
+                    : keyword || company || department || therapist
+                      ? '当前条件下没有待预约医嘱'
+                      : '暂无待预约医嘱'
             }
           />
         )}

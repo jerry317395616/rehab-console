@@ -39,6 +39,7 @@ import { DepartmentQuality } from '../AssessmentWorkstation/Coordination';
 import { OpsIdentity } from '../OpsWorkspace';
 import Consultations from '../PatientIntake/Consultations';
 import panel from '../QueueWorkspace.module.css';
+import { AssignmentReceipt } from './AssignmentReceipt';
 import { bookingPath } from './bookingRoute';
 import ChangeModal from './ChangeModal';
 import DetailDrawer from './DetailDrawer';
@@ -47,6 +48,7 @@ import {
   type Action,
   actions,
   api,
+  bookingStages,
   type Choice,
   errorMessage,
   type Options,
@@ -431,6 +433,11 @@ export default function TreatmentDispatch({
       onCell: () => ({ className: styles.remainingCell }),
       render: (_, row) => (
         <div className={styles.cellStack}>
+          {row.booking_stage && (
+            <span className={styles.bookingStage} title={row.booking_notice}>
+              {bookingStages[row.booking_stage]}
+            </span>
+          )}
           <Typography.Text strong>
             {row.counts.remaining == null
               ? '余量待核对'
@@ -606,17 +613,12 @@ export default function TreatmentDispatch({
             onReset={reset}
           />
           {lastChange && (
-            <Alert
-              type="success"
-              title={`${lastChange.name} · ${actions[lastChange.action]}已完成`}
-              showIcon
-              closable
+            <AssignmentReceipt
+              key={`${lastChange.name}:${lastChange.action}:${refresh}`}
+              {...lastChange}
+              bookingRoute={bookingRoute}
+              onDetail={() => setDetail(lastChange.name)}
               onClose={() => setLastChange(undefined)}
-              action={
-                <Button size="small" onClick={() => setDetail(lastChange.name)}>
-                  查看结果
-                </Button>
-              }
             />
           )}
           {queryError ? (

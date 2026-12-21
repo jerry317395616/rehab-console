@@ -1,6 +1,7 @@
 import { expect, it, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-react';
+import { ConfirmedBooking } from './ConfirmedBooking';
 import OrderQueue from './OrderQueue';
 import type { Order } from './service';
 
@@ -130,4 +131,111 @@ it('discards the old scope response after changing departments and keeps read fa
   completePrevious({ message: { data: [], total: 0, therapists: [] } });
   await row.click();
   expect(select).toHaveBeenCalledWith(order);
+});
+
+it('uses stage totals across the queue and keeps blocked work read-only on a phone', async () => {
+  await page.viewport(390, 780);
+  const onSelect = vi.fn();
+  request.mockReset().mockImplementation(async (_url, { params }) => {
+    const blocked = params.stage === 'blocked';
+    const data = [
+      {
+        ...order,
+        booking_stage: blocked ? 'blocked' : 'followup',
+        assignment_from: blocked ? undefined : '2026-12-03 10:30:00',
+        counts: blocked
+          ? { planned: 2, remaining: null, completed: null, reserved: null }
+          : order.counts,
+        reason: blocked ? '次数需要核对' : undefined,
+      },
+    ];
+    return {
+      message: {
+        data,
+        total: 1,
+        stage_counts: { first: 0, followup: 1, blocked: 1 },
+        therapists: [],
+      },
+    };
+  });
+  await render(<OrderQueue revision={1} onSelect={onSelect} />);
+  await expect
+    .element(page.getByText('分派生效 2026-12-03 10:30'))
+    .toBeVisible();
+  await page.getByText('受阻 1', { exact: true }).click();
+  await expect.element(page.getByText('次数待核对')).toBeVisible();
+  await expect
+    .element(page.getByRole('button', { name: /ORDER-001/ }))
+    .toBeDisabled();
+  expect(request.mock.lastCall?.[1].params).toMatchObject({
+    stage: 'blocked',
+    include_blocked: 1,
+    current: 1,
+  });
+  await page.getByText('续约 1', { exact: true }).click();
+  await expect
+    .element(page.getByRole('button', { name: /ORDER-001/ }))
+    .toBeEnabled();
+  expect(request.mock.lastCall?.[1].params).toMatchObject({
+    stage: 'followup',
+    include_blocked: 0,
+  });
+  expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(390);
+  expect(onSelect).not.toHaveBeenCalled();
+});
+
+const receipt = {
+  name: 'TASK-A',
+  order: order.name,
+  starts_at: '2026-12-03 10:30:00',
+  ends_at: '2026-12-03 11:00:00',
+  therapist_label: '示例治疗师',
+  reused: false,
+};
+it('shows an already committed task even when the follow-up lookup fails, and retries the read only', async () => {
+  const onContinue = vi.fn();
+  const fresh = { ...order, booking_stage: 'followup' };
+  request
+    .mockReset()
+    .mockRejectedValueOnce(new Error('offline'))
+    .mockResolvedValueOnce({
+      message: { data: [{ ...fresh, name: 'ORDER-0012' }, fresh] },
+    });
+  await render(
+    <ConfirmedBooking
+      receipt={receipt}
+      onClose={vi.fn()}
+      onView={vi.fn()}
+      onContinue={onContinue}
+    />,
+  );
+  await expect.element(page.getByText(/治疗任务 TASK-A/)).toBeVisible();
+  await page.getByRole('button', { name: '重新核对余量' }).click();
+  await page.getByRole('button', { name: /继续预约本医嘱/ }).click();
+  expect(onContinue).toHaveBeenCalledWith(fresh);
+  expect(
+    request.mock.calls.every(([url]) => url.endsWith('.pending_orders')),
+  ).toBe(true);
+});
+it('does not offer follow-up for a different order or a blocked one', async () => {
+  request.mockReset().mockResolvedValueOnce({
+    message: {
+      data: [
+        { ...order, booking_stage: 'followup', name: 'ORDER-0011' },
+        { ...order, booking_stage: 'blocked', reason: '待复核' },
+      ],
+    },
+  });
+  await render(
+    <ConfirmedBooking
+      receipt={{ ...receipt, reused: true }}
+      onClose={vi.fn()}
+      onView={vi.fn()}
+      onContinue={vi.fn()}
+    />,
+  );
+  await expect.element(page.getByText(/未重复创建任务/)).toBeVisible();
+  expect(
+    page.getByRole('button', { name: /继续预约本医嘱/ }).elements(),
+  ).toHaveLength(0);
 });

@@ -69,6 +69,35 @@ export type Row = {
   can_withdraw: boolean;
   can_enqueue: boolean;
   can_book: boolean;
+  booking_stage?:
+    | 'first'
+    | 'followup'
+    | 'blocked'
+    | 'reserved'
+    | 'completed'
+    | 'verify';
+  booking_notice?: string;
+  booking_date?: string;
+};
+export type Handoff = Pick<
+  Row,
+  | 'name'
+  | 'booking_stage'
+  | 'booking_notice'
+  | 'booking_date'
+  | 'can_book'
+  | 'responsibility'
+  | 'counts'
+  | 'starts_on'
+  | 'effective_from'
+>;
+export const bookingStages = {
+  first: '待首约',
+  followup: '待续约',
+  blocked: '暂不可约',
+  reserved: '已约满',
+  completed: '已完成',
+  verify: '次数待核对',
 };
 export type Detail = {
   row: Row;

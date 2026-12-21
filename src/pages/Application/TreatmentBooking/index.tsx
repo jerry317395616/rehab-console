@@ -32,9 +32,11 @@ import {
 } from '../TherapyCatalog/taskService';
 import BookingPanel from './BookingPanel';
 import CalendarToolbar from './CalendarToolbar';
+import { ConfirmedBooking } from './ConfirmedBooking';
 import OrderQueue from './OrderQueue';
 import type {
   Booking,
+  BookingReceipt,
   Choice,
   Day,
   Draft,
@@ -92,7 +94,7 @@ export default function TreatmentBooking({
   const [verified, setVerified] = useState<Slot[]>([]);
   const [pickedSlot, setPickedSlot] = useState<Slot>();
   const [saving, setSaving] = useState(false);
-  const [booked, setBooked] = useState<string>();
+  const [booked, setBooked] = useState<BookingReceipt>();
   const [dayResult, setDayResult] = useState<DayResult>();
   const [detailName, setDetailName] = useState<string>();
   const [detail, setDetail] = useState<TaskDetail>();
@@ -266,6 +268,7 @@ export default function TreatmentBooking({
 
   function applyScope(next: Scope) {
     closeBooking();
+    setBooked(undefined);
     setScope(next);
   }
 
@@ -420,16 +423,15 @@ export default function TreatmentBooking({
   return (
     <Flex vertical gap={8} className="rehab-booking-page">
       {booked && (
-        <Alert
-          type="success"
-          showIcon
-          title="治疗预约已确认"
-          action={
-            <Button size="small" onClick={() => showDetail(booked)}>
-              查看预约
-            </Button>
-          }
-          closable={{ onClose: () => setBooked(undefined) }}
+        <ConfirmedBooking
+          key={booked.name}
+          receipt={booked}
+          onClose={() => setBooked(undefined)}
+          onView={() => showDetail(booked.name)}
+          onContinue={(order) => {
+            setTab('workbench');
+            selectOrder(order);
+          }}
         />
       )}
       {!options ? (
@@ -444,7 +446,9 @@ export default function TreatmentBooking({
             right: scopeControls,
           }}
           onChange={(value) => {
-            if (!saving) setTab(value);
+            if (saving) return;
+            if (value === 'records') setBooked(undefined);
+            setTab(value);
           }}
           items={[
             {
@@ -511,11 +515,12 @@ export default function TreatmentBooking({
                           onDurationChange={setDuration}
                           onSavingChange={setSaving}
                           onClose={closeBooking}
-                          onBooked={(name, bookedDate) => {
+                          onBooked={(receipt) => {
+                            const bookedDate = receipt.starts_at.slice(0, 10);
                             closeBooking();
                             setDate(bookedDate);
                             setRecordsDate(bookedDate);
-                            setBooked(name);
+                            setBooked(receipt);
                             refresh();
                           }}
                           onReschedule={(slot) => {
@@ -768,6 +773,7 @@ export default function TreatmentBooking({
             }
             setChange(undefined);
             closeBooking();
+            setBooked(undefined);
             refresh();
             showDetail(change.task.name);
           }}

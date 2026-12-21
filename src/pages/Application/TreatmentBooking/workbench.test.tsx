@@ -19,6 +19,9 @@ const order = {
   start_date: '2026-12-02',
   end_date: '2026-12-06',
   starts_in_future: true,
+  booking_stage: 'first',
+  assignment_from: '2026-12-02 09:00:00',
+  duration: 30,
   counts: { remaining: 2, reserved: 0, completed: 0, planned: 2 },
 };
 
@@ -49,7 +52,13 @@ function backend(canBook: boolean, busyDay = false, blocked = false) {
             }))
           : [order];
         return {
-          message: { data, total: data.length, therapists: [], success: true },
+          message: {
+            data,
+            total: data.length,
+            therapists: [],
+            success: true,
+            stage_counts: { first: data.length, followup: 0, blocked: 0 },
+          },
         };
       }
       case 'day':

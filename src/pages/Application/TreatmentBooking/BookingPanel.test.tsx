@@ -104,7 +104,17 @@ it('requires a verified slot and acknowledgement, and revalidates an unsuccessfu
   await expect.element(risk).not.toBeChecked();
   await risk.click();
   await submit.click();
-  await vi.waitFor(() => expect(onBooked).toHaveBeenCalledWith('T-0001', date));
+  await vi.waitFor(() =>
+    expect(onBooked).toHaveBeenCalledWith(
+      expect.objectContaining({
+        name: 'T-0001',
+        order: 'O1',
+        starts_at: slot.starts_at,
+        ends_at: slot.ends_at,
+        reused: false,
+      }),
+    ),
+  );
   const payload = api.create.mock.calls[0][0];
   expect(payload).toMatchObject({
     risk_acknowledged: true,

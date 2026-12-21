@@ -71,9 +71,14 @@ export type Order = {
   end_date?: string | null;
   first_date: string;
   starts_in_future: boolean;
+  booking_stage?: 'first' | 'followup' | 'blocked';
+  assignment_from?: string;
+  duration?: number;
   assigned_to?: string;
   reason?: string;
-  counts: Counts;
+  counts:
+    | Counts
+    | { planned: number; completed: null; reserved: null; remaining: null };
 };
 export type OrderPlanning = Planning & {
   room_notice?: string;
@@ -92,6 +97,14 @@ export type Slot = Period & {
   assigned_to: string;
   therapist_label: string;
   therapy_team?: string;
+};
+export type BookingReceipt = Pick<
+  Slot,
+  'therapist_label' | 'starts_at' | 'ends_at'
+> & {
+  name: string;
+  order: string;
+  reused: boolean;
 };
 export type SlotResult = {
   slots: Slot[];
@@ -129,7 +142,7 @@ export const slots = (data: Record<string, unknown>) =>
   post<SlotResult>('booking_console', 'slots', data);
 
 export const create = (data: Record<string, unknown>) =>
-  post<{ task: Task }>('booking_console', 'create', data);
+  post<{ task: Task; reused?: boolean }>('booking_console', 'create', data);
 
 export function slotKey(slot: Slot) {
   return `${slot.starts_at} ${slot.assigned_to}`;

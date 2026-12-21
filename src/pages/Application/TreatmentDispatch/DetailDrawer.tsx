@@ -15,6 +15,7 @@ import {
 import { useEffect, useState } from 'react';
 import { OpsDetailTable, OpsSection } from '../OpsWorkspace';
 import TreatmentTasks from '../TherapyCatalog/TreatmentTasks';
+import { HandoffNote } from './AssignmentReceipt';
 import { bookingPath } from './bookingRoute';
 import styles from './dispatch.module.css';
 import {
@@ -123,7 +124,10 @@ export default function DetailDrawer({
               </Typography.Text>
             </Flex>
           </ProCard>
-          {row.notice && <Alert type="warning" showIcon title={row.notice} />}
+          {row.booking_stage && <HandoffNote row={row} />}
+          {row.notice && row.notice !== row.booking_notice && (
+            <Alert type="warning" showIcon title={row.notice} />
+          )}
           <Tabs
             tabBarGutter={14}
             items={[

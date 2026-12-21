@@ -3,6 +3,7 @@ import { App } from 'antd';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { page } from 'vitest/browser';
 import { render } from 'vitest-browser-react';
+import { AssignmentReceipt } from './AssignmentReceipt';
 import TreatmentDispatch from './index';
 import type { Row } from './service';
 
@@ -430,4 +431,77 @@ it('retains the applied search when switching queues and resets the server filte
   await expect
     .poll(lastOrderQuery)
     .toEqual({ view: 'all', current: 1, page_size: 20 });
+});
+
+it('uses the server handoff date and requires booking access on the fresh assignment', async () => {
+  const row = {
+    ...sample,
+    booking_stage: 'first',
+    booking_date: '2026-12-07',
+    responsibility: '王治疗师',
+  };
+  server.get.mockResolvedValueOnce(row);
+  const view = await render(
+    <AssignmentReceipt
+      name={row.name}
+      action="assign"
+      bookingRoute="/booking?node=allow"
+      onDetail={vi.fn()}
+      onClose={vi.fn()}
+    />,
+  );
+  await expect.element(page.getByText(/请由登记与预约员/)).toBeVisible();
+  expect(
+    page.getByRole('button', { name: '办理本单预约' }).elements(),
+  ).toHaveLength(0);
+  expect(server.get).toHaveBeenCalledWith(
+    'dispatch_console',
+    'get_booking_handoff',
+    { name: row.name },
+  );
+  await view.unmount();
+  server.get.mockResolvedValueOnce({ ...row, can_book: true });
+  await render(
+    <AssignmentReceipt
+      name={row.name}
+      action="adjust"
+      bookingRoute="/booking?node=allow"
+      onDetail={vi.fn()}
+      onClose={vi.fn()}
+    />,
+  );
+  await page.getByRole('button', { name: '办理本单预约' }).click();
+  expect(history.push).toHaveBeenCalledWith(
+    '/booking?node=allow&order=' + row.name + '&date=2026-12-07',
+  );
+  expect(server.post).not.toHaveBeenCalled();
+});
+it('will not route to another order from a delayed response or submit the change twice', async () => {
+  server.get
+    .mockResolvedValueOnce({
+      ...sample,
+      booking_stage: 'followup',
+      can_book: true,
+      name: 'other',
+    })
+    .mockResolvedValueOnce({
+      ...sample,
+      booking_stage: 'blocked',
+      booking_notice: '需要重新核对分派',
+    });
+  await render(
+    <AssignmentReceipt
+      name={sample.name}
+      action="assign"
+      bookingRoute="/booking"
+      onDetail={vi.fn()}
+      onClose={vi.fn()}
+    />,
+  );
+  await page.getByRole('button', { name: '重新核对' }).click();
+  await expect.element(page.getByText('需要重新核对分派')).toBeVisible();
+  expect(
+    page.getByRole('button', { name: '办理本单预约' }).elements(),
+  ).toHaveLength(0);
+  expect(server.post).not.toHaveBeenCalled();
 });
