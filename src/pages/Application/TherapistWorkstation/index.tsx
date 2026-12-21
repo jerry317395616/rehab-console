@@ -22,6 +22,7 @@ import {
 import dayjs from 'dayjs';
 import { useEffect, useState } from 'react';
 import { errorMessage } from '../ChargeCatalog/feedback';
+import PlanConsult from '../DoctorWorkstation/PlanConsult';
 import panel from '../QueueWorkspace.module.css';
 import { load, type Options, phases, type TaskRow } from './service';
 import TaskDrawer from './TaskDrawer';
@@ -274,7 +275,10 @@ export default function TherapistWorkstation({
         tabBarExtraContent={{
           left: (
             <div className={styles.heading}>
-              <h1>治疗师工作站</h1>
+              <Space size={4}>
+                <h1>治疗师工作站</h1>
+                <PlanConsult compact={compact} />
+              </Space>
               {compact && (
                 <span className={styles.zone}>{options.timezone}</span>
               )}

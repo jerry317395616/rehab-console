@@ -13,9 +13,11 @@ import { useEffect, useRef, useState } from 'react';
 import { errorMessage } from '../ChargeCatalog/feedback';
 import { confirmProps } from './ClinicalSurface';
 import CourseJourney from './CourseJourney';
+import GoalAnalysis from './GoalAnalysis';
 import { HistoryButton, Indicator } from './GoalProgress';
 import styles from './Pathway.module.css';
 import PlanComparison, { DraftComparison } from './PlanComparison';
+import PlanConsult from './PlanConsult';
 import PlanControl, { History, planState } from './PlanControl';
 import PlanLibrary from './PlanLibrary';
 import timing from './PlanLibrary.module.css';
@@ -271,6 +273,7 @@ export function Goals({
 type Mode = {
   kind: 'new' | 'edit' | 'revise' | 'send' | 'review';
   plan?: P.Plan;
+  reason?: string;
   chosen?: { template: Preset; date: string };
 };
 function EditPlan({
@@ -318,7 +321,7 @@ function EditPlan({
   const initialValues = plan
     ? {
         ...plan.content,
-        reason: kind === 'revise' ? '' : plan.content.reason,
+        reason: kind === 'revise' ? mode.reason || '' : plan.content.reason,
         items: plan.content.items.map((item) => ({
           ...item,
           goal_ids: item.goal_ids || plan.content.goals,
@@ -1296,6 +1299,58 @@ export default function PlanPanel({
                         );
                       })}
                     <History plan={p} />
+                    {!mode && course && (
+                      <Space wrap>
+                        <GoalAnalysis
+                          scope={`${p.title} · V${p.revision} 关联目标`}
+                          today={data.now.slice(0, 10)}
+                          goals={data.goals.filter((g) =>
+                            c.goals.includes(g.name),
+                          )}
+                          missing={
+                            c.goals.filter(
+                              (id) => !data.goals.some((g) => g.name === id),
+                            ).length
+                          }
+                        />
+                        {[
+                          'Effective',
+                          'Suspended',
+                          'Superseded',
+                          'Completed',
+                          'Exited',
+                        ].includes(p.status) && (
+                          <PlanConsult
+                            disabled={activity === 'saving'}
+                            target={{
+                              scope: {
+                                ...bound,
+                                episode: course.name,
+                                plan: p.name,
+                              },
+                              patientName: context.visit.row.patient_name,
+                              plan: p,
+                              canOpen:
+                                data.editable &&
+                                p.own &&
+                                (effective || p.status === 'Suspended'),
+                              revise:
+                                p.can_revise &&
+                                effective &&
+                                canWrite &&
+                                !changed
+                                  ? (reason) =>
+                                      setMode({
+                                        kind: 'revise',
+                                        plan: p,
+                                        reason,
+                                      })
+                                  : undefined,
+                            }}
+                          />
+                        )}
+                      </Space>
+                    )}
                     {mode ? (
                       <Decision
                         plan={p}

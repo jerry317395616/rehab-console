@@ -73,6 +73,7 @@ import {
 import PatientPicker from './PatientPicker';
 // Opening a chart must not trigger a second stylesheet or route chunk.
 import PhysicianChart from './PhysicianChart';
+import PlanConsult from './PlanConsult';
 import type { Seed, Stage } from './pathway';
 import Reception from './Reception';
 import { ReviewInbox } from './ReportHistory';
@@ -889,6 +890,10 @@ export default function DoctorWorkstation({
     <section className={layout.workspace} aria-label="医生工作站">
       <div className={layout.heading}>
         <h1>医生工作站</h1>
+        <PlanConsult
+          compact={!screens.sm}
+          disabled={locked || contextLoading}
+        />
         {options.can_review && (
           <ReviewInbox disabled={locked || contextLoading} />
         )}

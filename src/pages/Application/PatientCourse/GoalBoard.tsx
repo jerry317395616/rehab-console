@@ -11,6 +11,7 @@ import {
   Tag,
 } from 'antd';
 import { useState } from 'react';
+import GoalAnalysis from '../DoctorWorkstation/GoalAnalysis';
 import { HistoryButton, Indicator } from '../DoctorWorkstation/GoalProgress';
 import ui from '../DoctorWorkstation/ProgressPanel.module.css';
 import * as P from '../DoctorWorkstation/pathway';
@@ -117,11 +118,13 @@ export default function GoalBoard({
     g.due_on < today &&
     g.outcome !== 'Achieved' &&
     !g.evaluation_restricted;
-  const done = goals.filter((g) => g.outcome === 'Achieved').length;
+  const done = goals.filter(
+    (g) => !g.evaluation_restricted && g.outcome === 'Achieved',
+  ).length;
   const matches = (g: Goal) =>
     filter === '全部' ||
     (filter === '已达成'
-      ? g.outcome === 'Achieved'
+      ? !g.evaluation_restricted && g.outcome === 'Achieved'
       : filter === '已到期'
         ? late(g)
         : !g.outcome && !g.evaluation_restricted);
@@ -196,8 +199,13 @@ export default function GoalBoard({
         </div>
         {!!subs.length && (
           <div className={ui.muted}>
-            短期目标达成 {subs.filter((s) => s.outcome === 'Achieved').length} /{' '}
-            {subs.length}
+            短期目标达成{' '}
+            {
+              subs.filter(
+                (s) => !s.evaluation_restricted && s.outcome === 'Achieved',
+              ).length
+            }{' '}
+            / {subs.length}
           </div>
         )}
       </div>
@@ -207,6 +215,11 @@ export default function GoalBoard({
     <ProCard size="small" ghost>
       <div className={ui.header}>
         <Space wrap>
+          <GoalAnalysis
+            goals={goals}
+            today={today}
+            scope={`当前疗程 · ${episode}`}
+          />
           <b>
             已达成 {done} / {goals.length} 项
           </b>
