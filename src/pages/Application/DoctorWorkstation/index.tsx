@@ -309,6 +309,7 @@ export default function DoctorWorkstation({
     initialPicker && !initialEncounter,
   );
   const [referenceOpen, setReferenceOpen] = useState(false);
+  const [summaryReport, setSummaryReport] = useState<string>();
   const [clinicalTool, setClinicalTool] =
     useState<keyof typeof clinicalTools>();
   const [clinicalActivity, setClinicalActivity] = useState<
@@ -498,6 +499,7 @@ export default function DoctorWorkstation({
     setPatientPicker(false);
     setReferenceOpen(false);
     setClinicalTool(undefined);
+    setSummaryReport(undefined);
     setClinicalActivity('idle');
     setContext(value);
     setHandoffError('');
@@ -577,6 +579,7 @@ export default function DoctorWorkstation({
     if (clinicalActivity === 'saving') return;
     const close = () => {
       setClinicalTool(undefined);
+      setSummaryReport(undefined);
       setClinicalActivity('idle');
       refreshContext().catch(fail);
     };
@@ -860,6 +863,7 @@ export default function DoctorWorkstation({
       return;
     }
     setClinicalTool(undefined);
+    setSummaryReport(undefined);
     setClinicalActivity('idle');
     setStagePreset(undefined);
     setSeed(source);
@@ -1132,7 +1136,8 @@ export default function DoctorWorkstation({
                     onCompleted={() => displayVisit()}
                     onAssess={openAssessment}
                     onOpen={openOrder}
-                    onJump={(target, source) => {
+                    onJump={(target, source, assessment) => {
+                      setSummaryReport(assessment);
                       if (target === 'Treatment' && source) {
                         fromPlan(source);
                         return;
@@ -1412,6 +1417,9 @@ export default function DoctorWorkstation({
               />
             ) : (
               <PatientOutcome
+                initialAssessment={
+                  clinicalTool === 'summary' ? summaryReport : undefined
+                }
                 visitStatus={context.visit.row.status}
                 initialSection={clinicalTool}
                 initialEpisode={episode}

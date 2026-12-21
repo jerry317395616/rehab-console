@@ -151,7 +151,7 @@ export function Tracking({
 }
 export function Closure({ actions }: { actions: P.Actions }) {
   const { data, jump, panel } = actions;
-  const { course, summary, linked, submitted } = P.status(data);
+  const { course, summary, linked } = P.status(data);
   if (!course)
     return (
       <Alert
@@ -165,7 +165,9 @@ export function Closure({ actions }: { actions: P.Actions }) {
   );
   const waiting = data.reports?.filter((r) => r.status !== 'Completed');
   const closed = course.status === 'Closed';
-  const final = !!submitted?.some((r) => r.stage === 'Final');
+  const final = !!data.reports?.some(
+    (r) => r.stage === 'Final' && r.status === 'Completed',
+  );
   return (
     <>
       <Alert
@@ -196,7 +198,7 @@ export function Closure({ actions }: { actions: P.Actions }) {
         </div>
         <div className={styles.heading}>
           <span>
-            康复目标　{data.goals.filter((g) => g.outcome).length} /{' '}
+            康复目标（最近评价）　{data.goals.filter((g) => g.outcome).length} /{' '}
             {data.goals.length} 项已评价
           </span>
           <Button onClick={() => panel('plans')}>核对方案</Button>

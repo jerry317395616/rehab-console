@@ -22,7 +22,12 @@ export type CaseNote = {
   status: string;
   revision: number;
   can_edit: boolean;
-  payload: { title: string; summary: Summary; participants: string[] };
+  payload: {
+    title: string;
+    summary: Summary;
+    participants: string[];
+    sources?: { name: string; section: string }[];
+  };
 };
 export type ChartText = {
   communication_target: string;
@@ -105,12 +110,16 @@ export const apply = (
   payload: Record<string, unknown>,
   id: string,
 ) =>
-  post<{ name?: string; status?: string; message?: string }>(api, 'apply', {
-    ...ctx,
-    ...payload,
-    action,
-    request: id,
-  });
+  post<{ name?: string; status?: string; message?: string; episode?: Episode }>(
+    api,
+    'apply',
+    {
+      ...ctx,
+      ...payload,
+      action,
+      request: id,
+    },
+  );
 export const renderTemplate = (ctx: Context, template: string) =>
   get<{ rendered: string }>('medical_templates', 'document_options', {
     ...ctx,
@@ -158,3 +167,42 @@ export const summaryLabels: Record<keyof Summary, string> = {
   outcome: '疗效与当前功能',
   followup: '后续安排与随访交接',
 };
+
+export type Reference = { name: string; stamp: string };
+type Point = { name: string; at: string; score: number };
+export type Facts = {
+  patient: string;
+  key: string;
+  episode: string;
+  assessment: string;
+  stamp: string;
+  comparison: {
+    title: string;
+    current: Point;
+    previous: Point | null;
+    baseline: Point | null;
+  };
+  goals: {
+    name: string;
+    title: string;
+    restricted: boolean;
+    reading?: { assessment: string; outcome: string } | null;
+  }[];
+  sessions: { at: string; name: string; project: string }[];
+  limited: boolean;
+};
+export type Check = Context & {
+  stamp: string;
+  modified: string;
+  checked_at: string;
+  ready: boolean;
+  required: boolean;
+  orders: number;
+  finals: number;
+  summaries: number;
+  issues: { code: string; message: string }[];
+};
+export const facts = (ctx: Context, assessment: string) =>
+  get<Facts>('course_closure', 'facts', { ...ctx, assessment });
+export const preview = (ctx: Context) =>
+  get<Check>('course_closure', 'preview', ctx);

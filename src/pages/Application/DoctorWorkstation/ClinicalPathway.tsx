@@ -12,7 +12,7 @@ import InterimReview, { reviewHint } from './InterimReview';
 import type { ListedOrder } from './OrderTables';
 import styles from './Pathway.module.css';
 import { Closure, Completion, Tracking } from './PathwayFollowThrough';
-import PlanPanel, { Goals } from './PlanPanel';
+import PlanPanel from './PlanPanel';
 import * as P from './pathway';
 import ReassessmentLink from './ReassessmentLink';
 import type { Context, OrderRow } from './service';
@@ -57,12 +57,16 @@ function StagePanel({
 }) {
   const { data, jump, panel, assess } = actions;
   const interim = step === 'Interim';
+  const eligible = interim
+    ? data.interim?.reports
+    : step === 'Final'
+      ? data.finals
+      : undefined;
   const reports = data.reports?.filter(
-    (r) =>
-      r.stage === step && (!interim || !data.interim?.reports.includes(r.name)),
+    (r) => r.stage === step && !eligible?.includes(r.name),
   );
   const pending = reports?.some((r) => r.status !== 'Completed');
-  const completed = reports?.some((r) => r.status === 'Completed');
+
   return (
     <>
       <div className={styles.heading}>
@@ -91,8 +95,9 @@ function StagePanel({
           }
         />
       )}
-      {interim && (
+      {step !== 'Initial' && (
         <InterimReview
+          stage={step}
           actions={actions}
           selected={selected}
           choose={choose}
@@ -133,16 +138,13 @@ function StagePanel({
             )}
           </section>
         ))
-      ) : interim ? null : (
+      ) : step !== 'Initial' ? null : (
         <Empty
           image={Empty.PRESENTED_IMAGE_SIMPLE}
           description={`本次就诊暂无可见的${P.stages[step]}`}
         />
       )}
-      {step === 'Final' && completed && (
-        <Goals actions={actions} stage={step} />
-      )}
-      {!interim && (
+      {!interim && !eligible?.length && (
         <Space wrap>
           {step === 'Initial' ? (
             <Button onClick={() => jump('course')}>建立疗程与目标</Button>
@@ -261,10 +263,11 @@ export default function ClinicalPathway({
       }
     });
   }
-  const jump: P.Actions['jump'] = (target, seed) =>
+  const jump: P.Actions['jump'] = (target, seed, assessment) =>
     leave(() => {
       if (data?.focus) selectEpisode(data.focus);
-      onJump(target, seed);
+      if (assessment) onJump(target, seed, assessment);
+      else onJump(target, seed);
     });
   const actions = data
     ? {
@@ -345,7 +348,15 @@ export default function ClinicalPathway({
       () => setPanel('Interim'),
       review?.urgent,
     ],
-    ['终期评估', reportHint('Final'), () => setPanel('Final')],
+    [
+      '终期评估',
+      data?.finals?.length
+        ? `${data.finals.length} 份终评结果`
+        : verified && course
+          ? '核对终评关联'
+          : reportHint('Final'),
+      () => setPanel('Final'),
+    ],
     [
       '小结结案',
       course?.status === 'Closed'
@@ -465,7 +476,7 @@ export default function ClinicalPathway({
           open
           title={titles[panel]}
           size={
-            panel === 'plans' || panel === 'Interim'
+            panel === 'plans' || panel === 'Interim' || panel === 'Final'
               ? 'min(920px,100vw)'
               : 'min(760px,100vw)'
           }

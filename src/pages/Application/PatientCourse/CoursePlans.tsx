@@ -115,15 +115,14 @@ export default function CoursePlans({
     (data.reports?.some((r) => r.status === 'Completed' && r.stage === 'Final')
       ? 'Final'
       : 'Interim');
-  const candidates =
-    active === 'Interim'
-      ? data.reports?.filter(
-          (r) =>
-            r.stage === 'Interim' &&
-            r.status === 'Completed' &&
-            !data.interim?.reports.includes(r.name),
-        )
-      : undefined;
+  const eligible = active === 'Interim' ? data.interim?.reports : data.finals;
+  const candidates = data.reports?.filter(
+    (r) =>
+      r.stage === active &&
+      r.status === 'Completed' &&
+      !eligible?.includes(r.name),
+  );
+  const evaluation = active === 'Interim' ? '中评' : '终评';
   return (
     <div className={styles.body}>
       <div className={styles.heading}>
@@ -159,20 +158,20 @@ export default function CoursePlans({
             />
           ) : !data.reports ? (
             <Alert type="warning" title="无法读取评价依据，请核对评估权限。" />
-          ) : active === 'Interim' && !data.interim ? (
+          ) : !eligible ? (
             <Alert
               showIcon
               type="warning"
-              title="无法核对中评与疗程的关联，请核对权限或刷新。"
+              title={`无法核对${evaluation}与疗程的关联，请核对权限或刷新。`}
               action={<Button onClick={reload}>刷新</Button>}
             />
           ) : (
             <>
               {!!candidates?.length && (
                 <div className={styles.entry}>
-                  <strong>待核对的中期评估</strong>
+                  <strong>待核对的{P.stages[active]}</strong>
                   <p className={styles.meta}>
-                    请确认报告属于当前疗程。关联后才能用作中评依据。
+                    请确认报告属于当前疗程。关联后才能用作{evaluation}依据。
                   </p>
                   {candidates.map((report) => (
                     <div className={styles.heading} key={report.name}>

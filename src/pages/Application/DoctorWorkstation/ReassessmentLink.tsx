@@ -18,16 +18,17 @@ export default function ReassessmentLink({
   const [error, setError] = useState('');
   if (data.closure?.assessments.includes(report.name)) {
     if (
-      report.stage === 'Interim' &&
       report.status === 'Completed' &&
-      !data.interim?.reports.includes(report.name)
+      ((report.stage === 'Interim' &&
+        !data.interim?.reports.includes(report.name)) ||
+        (report.stage === 'Final' && !data.finals?.includes(report.name)))
     )
       return <Tag color="warning">已关联，请核对评估日期与疗程范围</Tag>;
     return <Tag color="success">已关联当前疗程</Tag>;
   }
   const completed = report.status === 'Completed';
   if (
-    (completed ? report.stage !== 'Interim' : !bound.key.startsWith('pe:')) ||
+    (!completed && !bound.key.startsWith('pe:')) ||
     report.stage === 'Initial'
   )
     return null;
@@ -43,7 +44,11 @@ export default function ReassessmentLink({
       (course.ends_on && day > course.ends_on) ||
       day > data.now.slice(0, 10))
   )
-    return <Tag color="warning">请核对中评日期及疗程范围</Tag>;
+    return (
+      <Tag color="warning">
+        请核对{report.stage === 'Final' ? '终评' : '中评'}日期及疗程范围
+      </Tag>
+    );
   const busy = activity !== 'idle';
   async function link() {
     if (!course || busy) return;

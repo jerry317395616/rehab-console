@@ -1,0 +1,60 @@
+.card[class] {
+  margin: 10px 0 16px;
+  border: 1px solid #dce8ec;
+  border-radius: 10px;
+  overflow-wrap: anywhere;
+  color: #183449;
+}
+.card [class~="ant-pro-card-header"] {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.header,
+.tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.header,
+.hint,
+.issue {
+  font-size: 13px;
+  line-height: 1.65;
+  color: #50697a;
+}
+.header strong {
+  color: #183449;
+}
+.hint {
+  margin-top: 8px;
+}
+.select {
+  min-width: 0;
+  flex: 1 1 230px;
+}
+.excerpts {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 6px 16px;
+  margin: 12px 0;
+  padding: 12px;
+  background: #f4f9f9;
+  border-radius: 8px;
+  max-height: 210px;
+  overflow: auto;
+}
+.excerpts span {
+  color: #346a66;
+}
+.issue {
+  background: #fffaef;
+  border-inline-start: 3px solid #e5a038;
+  padding: 8px 12px;
+  border-radius: 4px;
+  margin-top: 8px;
+}
+.issue strong {
+  color: #71400b;
+}

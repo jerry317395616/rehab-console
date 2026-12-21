@@ -30,7 +30,9 @@ import type { Target } from '../Followup/service';
 import { ClinicalRows } from '../PatientIntake/ClinicalRows';
 import { ClinicalSection } from '../PatientIntake/ClinicalSection';
 import styles from '../PatientIntake/clinical.module.css';
+import ClosureCheck from './ClosureCheck';
 import { compareAssessments } from './comparisons';
+import SummaryEvidence from './SummaryEvidence';
 import * as S from './service';
 
 const Followup = lazy(() => import('../Followup'));
@@ -38,6 +40,7 @@ export type OutcomeProps = {
   visitStatus?: string | null;
   initialSection?: 'chart' | 'close' | 'compare' | 'summary' | 'handoff';
   initialEpisode?: string;
+  initialAssessment?: string;
   patient: string;
   encounterKey: string;
   onActivityChange?: (state: S.Activity) => void;
@@ -102,6 +105,7 @@ export default function PatientOutcome(props: OutcomeProps) {
 function EpisodePicker({
   visitStatus,
   initialEpisode,
+  initialAssessment,
   initialSection,
   patient,
   encounterKey,
@@ -186,6 +190,9 @@ function EpisodePicker({
       </ClinicalSection>
       {selected && (
         <Work
+          initialAssessment={
+            selected === initialEpisode ? initialAssessment : undefined
+          }
           visitStatus={visitStatus}
           initialSection={initialSection}
           key={selected}
@@ -202,6 +209,7 @@ function EpisodePicker({
 }
 
 type WorkProps = S.Context & {
+  initialAssessment?: string;
   visitStatus?: string | null;
   initialSection?: OutcomeProps['initialSection'];
   activity: S.Activity;
@@ -209,6 +217,7 @@ type WorkProps = S.Context & {
   switchTo: (fn: () => void) => void;
 };
 function Work({
+  initialAssessment,
   visitStatus,
   initialSection,
   patient,
@@ -230,7 +239,7 @@ function Work({
   const [recipients, setRecipients] = useState<S.Option[]>();
   const [text, setText] = useState<S.ChartText>(S.emptyChart);
   const [template, setTemplate] = useState('');
-  const [reason, setReason] = useState('');
+  const [reference, setReference] = useState<S.Reference>();
   const [verified, verify] = useState(false);
   const [follow, setFollow] = useState<S.Followup>();
   const [followForm, setFollowForm] = useState({
@@ -255,6 +264,8 @@ function Work({
     setError('');
     S.workspace({ patient, encounter, episode })
       .then((v) => {
+        if (v?.episode?.name !== episode)
+          throw new Error('疗程信息已变化，请刷新。');
         if (active) setValue(v);
       })
       .catch((e) => {
@@ -347,7 +358,7 @@ function Work({
     setId(key);
     verify(false);
     setTemplate('');
-    setReason('');
+    setReference(undefined);
     setFollowForm({
       title: '',
       template: '',
@@ -362,7 +373,10 @@ function Work({
     }
     setError('');
   }
-  async function submit(action: string, data: Record<string, unknown>) {
+  async function submit(
+    action: string,
+    data: Record<string, unknown>,
+  ): Promise<boolean | undefined> {
     if (busy.current) return;
     const previous = activity;
     busy.current = true;
@@ -377,6 +391,12 @@ function Work({
         setFollowReceipt(result.message || '随访交接已保存');
       } else {
         const result = await S.apply(scope, action, data, last.current.uuid);
+        if (
+          action === 'close' &&
+          (result?.episode?.name !== episode ||
+            result.episode.status !== 'Closed')
+        )
+          throw new Error('未能核实结案回执，请刷新后核对疗程。');
         if (result.message) message.info(result.message);
         if (
           result.name &&
@@ -386,14 +406,16 @@ function Work({
       }
       setTemplate('');
       verify(false);
-      setReason('');
+      setReference(undefined);
       last.current = undefined;
       message.success('已保存');
       report('idle');
       reload((v) => v + 1);
+      return true;
     } catch (e) {
       setError(errorMessage(e));
       report(previous);
+      return false;
     } finally {
       busy.current = false;
     }
@@ -798,6 +820,27 @@ function Work({
               )}
               {note || noteEdit ? (
                 <>
+                  {note?.payload.sources
+                    ?.filter((r) => r.section === 'assessments')
+                    .map((r) => (
+                      <Tag key={r.name}>已引用评估 · {r.name}</Tag>
+                    ))}
+                  {noteEdit && (
+                    <SummaryEvidence
+                      key={id}
+                      scope={scope}
+                      value={value}
+                      initialAssessment={initialAssessment}
+                      disabled={disabled}
+                      draft={draft}
+                      reference={reference}
+                      append={(parts, ref) => {
+                        setDraft({ ...draft, ...parts });
+                        setReference(ref);
+                        dirty();
+                      }}
+                    />
+                  )}
                   {noteEdit && (
                     <ProgressButton
                       label="引用疗效分析"
@@ -887,6 +930,7 @@ function Work({
                             revision: note?.revision,
                             title,
                             summary,
+                            reference,
                             participants: Array.from(
                               new Set([value.actor, ...participants]),
                             ),
@@ -921,100 +965,29 @@ function Work({
               )}
             </>
           )}
-          {tab === 'close' &&
-            (value.can_manage ? (
-              <>
-                <div className={ui.facts}>
-                  <div>
-                    <span>待结案疗程</span>
-                    <strong>{value.episode.title}</strong>
-                  </div>
-                  <div
-                    data-ready={Boolean(
-                      value.assessments?.some(
-                        (a) =>
-                          a.linked &&
-                          a.stage === 'Final' &&
-                          a.validity === 'Current',
-                      ),
-                    )}
-                  >
-                    <span>已关联的现行终评</span>
-                    <strong>
-                      {value.assessments
-                        ? `${value.assessments.filter((a) => a.linked && a.stage === 'Final' && a.validity === 'Current').length} 份`
-                        : '无权读取'}
-                    </strong>
-                  </div>
-                  <div
-                    data-ready={value.summaries.some(
-                      (n) => n.status === 'Archived',
-                    )}
-                  >
-                    <span>已归档小结</span>
-                    <strong>
-                      {
-                        value.summaries.filter((n) => n.status === 'Archived')
-                          .length
-                      }{' '}
-                      份
-                    </strong>
-                  </div>
-                </div>
-                <div className={ui.note}>
-                  以上仅显示有权查看的资料。提交时系统会核验关联医嘱、未完成任务和结案材料。
-                </div>
-                <Form.Item label="结案原因" required>
-                  <Input.TextArea
-                    aria-label="结案原因"
-                    placeholder="记录本次结案的原因和后续安排"
-                    rows={3}
-                    value={reason}
-                    onChange={(e) => {
-                      setReason(e.target.value);
-                      dirty();
-                    }}
-                  />
-                </Form.Item>
-                <Space wrap className={ui.actions}>
-                  <Checkbox
-                    checked={verified}
-                    onChange={(e) => verify(e.target.checked)}
-                  >
-                    已核对关联医嘱、治疗任务、末评和归档小结
-                  </Checkbox>
-                  <Popconfirm
-                    {...popProps}
-                    title="确认结束本次康复疗程？"
-                    description={`${value.episode.title} · 结案后不能再向本疗程添加评估和治疗记录。`}
-                    okText="确认结案"
-                    onConfirm={() =>
-                      submit('close', {
-                        expected: value.episode.modified,
-                        reason,
-                        confirmed: verified,
-                      })
-                    }
-                  >
-                    <Button
-                      type="primary"
-                      disabled={disabled || !reason.trim() || !verified}
-                    >
-                      确认结案
-                    </Button>
-                  </Popconfirm>
-                </Space>
-              </>
-            ) : (
-              <Alert
-                type="info"
-                title={
-                  value.episode.status === 'Closed'
-                    ? '本疗程已结案'
-                    : '当前账号无结案权限'
-                }
-              />
-            ))}
+          {tab === 'close' && (
+            <ClosureCheck
+              scope={scope}
+              value={value}
+              disabled={disabled}
+              dirty={dirty}
+              go={(next) =>
+                switchTo(() => {
+                  select('');
+                  setTab(next);
+                })
+              }
+              refresh={() => reload((v) => v + 1)}
+              close={(check, reason) =>
+                submit('close', {
+                  expected: check.modified,
+                  stamp: check.stamp,
+                  reason,
+                  confirmed: true,
+                })
+              }
+            />
+          )}
           {tab === 'handoff' &&
             (!encounter.startsWith('ip:') ? (
               <Alert

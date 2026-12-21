@@ -139,6 +139,7 @@ export type Revision = Bound & {
   report: string;
 };
 export type Pathway = Bound & {
+  finals?: string[] | null;
   interim?: InterimAgenda | null;
   now: string;
   chart?: { drafts: number; completed: number } | null;
@@ -226,7 +227,7 @@ export type Actions = {
   activity: Activity;
   onActivity: (state: Activity) => void;
   reload: () => void;
-  jump: (action: Launch, seed?: Seed) => void;
+  jump: (action: Launch, seed?: Seed, assessment?: string) => void;
   panel: (key: Panel) => void;
   assess: (name: string) => void;
 };
@@ -338,7 +339,8 @@ export function status(data?: Pathway) {
   const submitted = data?.reports?.filter(
     (r) =>
       r.status === 'Completed' &&
-      (r.stage !== 'Interim' || data.interim?.reports.includes(r.name)),
+      (r.stage !== 'Interim' || data.interim?.reports.includes(r.name)) &&
+      (r.stage !== 'Final' || data.finals?.includes(r.name)),
   );
   const finals = submitted?.filter((r) => r.stage === 'Final') ?? [];
   const linked = finals.some((r) =>

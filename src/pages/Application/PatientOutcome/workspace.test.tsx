@@ -111,3 +111,217 @@ it.each(['Admitted', 'Discharged'])(
       .not.toBeInTheDocument();
   },
 );
+
+const context = { patient: 'P-03', encounter: 'pe:ENC-1', episode: 'EP-1' };
+const ready = {
+  ...context,
+  modified: 'v1',
+  stamp: 'check-1',
+  checked_at: '2026-12-20 15:00:00',
+  required: true,
+  orders: 1,
+  finals: 1,
+  summaries: 1,
+  ready: true,
+  issues: [],
+};
+const finalFacts = {
+  patient: context.patient,
+  key: context.encounter,
+  episode: context.episode,
+  assessment: 'f',
+  stamp: 'source-1',
+  limited: false,
+  comparison: {
+    title: '功能量表',
+    current: { name: 'f', at: '2026-12-20 14:00:00', score: 0 },
+    baseline: { name: 'i', at: '2026-12-10 10:00:00', score: 6 },
+    previous: null,
+  },
+  goals: [
+    {
+      name: 'g',
+      title: '目标甲',
+      reading: { assessment: 'f', outcome: 'Achieved' },
+    },
+  ],
+  sessions: [
+    { name: 't1', at: '2026-12-14', project: '训练甲' },
+    { name: 't2', at: '2026-12-15', project: '训练甲' },
+  ],
+};
+const btn = (name: string) => page.getByRole('button', { name, exact: true });
+const startOutcome = async (
+  section: 'summary' | 'close',
+  read: () => unknown,
+) => {
+  let episode = {
+    name: context.episode,
+    title: '本次康复疗程',
+    modified: 'v1',
+    status: 'Active',
+  };
+  const applied = vi.fn();
+  api.mockReset().mockImplementation(async (url, config) => {
+    if (url.endsWith('.episodes')) return { message: [episode] };
+    if (url.endsWith('.apply')) {
+      const fields = config.data.data;
+      applied(fields);
+      if (fields.action === 'close') episode = { ...episode, status: 'Closed' };
+      return { message: { episode, name: 'saved' } };
+    }
+    expect(config.params).toMatchObject(context);
+    if (url.endsWith('.participants')) return { message: [] };
+    if (url.endsWith('.workspace'))
+      return {
+        message: {
+          episode,
+          actor: 'doctor',
+          can_manage: true,
+          can_write_summary: true,
+          assessments: [
+            {
+              name: 'f',
+              stage: 'Final',
+              validity: 'Current',
+              linked: true,
+              total_score: 0,
+              template_name_snapshot: '功能量表',
+            },
+          ],
+          summaries: [],
+          documents: [],
+          templates: [],
+        },
+      };
+    if (url.endsWith('.facts') || url.endsWith('.preview'))
+      return { message: read() };
+    throw Error(url);
+  });
+  await page.viewport(920, 830);
+  await render(
+    <ConfigProvider theme={{ token: { motion: false } }}>
+      <App>
+        <PatientOutcome
+          patient={context.patient}
+          encounterKey={context.encounter}
+          initialSection={section}
+          initialEpisode={context.episode}
+          initialAssessment="f"
+        />
+      </App>
+    </ConfigProvider>,
+  );
+  return applied;
+};
+it('keeps manual notes and zero scores, and requires an explicit inclusion and save', async () => {
+  const save = await startOutcome('summary', () => finalFacts);
+  await expect.element(btn('追加到小结')).toBeVisible();
+  const field = page.getByRole('textbox', { name: '评估发现' });
+  await expect.element(field).toHaveValue('');
+  await field.fill('原有内容');
+  await page.getByRole('textbox', { name: '小结标题' }).fill('结案小结');
+  await btn('追加到小结').click();
+  await expect.element(btn('已加入本次草稿')).toBeDisabled();
+  expect(save).not.toHaveBeenCalled();
+  await btn('保存至当前疗程').click();
+  await expect.poll(() => save.mock.calls.length).toBe(1);
+  expect(save.mock.calls[0][0]).toMatchObject({
+    ...context,
+    action: 'save_summary',
+    reference: { name: 'f', stamp: 'source-1' },
+    summary: {
+      assessment: expect.stringMatching(/原有内容\n功能量表.*0 分.*6 分/),
+      treatment: expect.stringMatching(/训练甲 2 次/),
+      goals: expect.stringMatching(/目标甲 · 已达成/),
+      outcome: '',
+      followup: '',
+    },
+  });
+});
+it('never presents facts from another course and retains manually entered content across source refresh', async () => {
+  let stale = true;
+  await startOutcome('summary', () =>
+    stale ? { ...finalFacts, episode: 'other' } : finalFacts,
+  );
+  await expect
+    .element(page.getByText('暂时无法引用，请重新核对终评和疗程'))
+    .toBeVisible();
+  expect(btn('追加到小结').elements()).toHaveLength(0);
+  const field = page.getByRole('textbox', { name: '评估发现' });
+  await field.fill('手动记录');
+  stale = false;
+  await btn('刷新来源').click();
+  await expect.element(btn('追加到小结')).toBeVisible();
+  await expect.element(field).toHaveValue('手动记录');
+});
+it('lists all blocking tasks then rechecks before closing with explicit confirmation and the latest stamp', async () => {
+  let open = true;
+  const submit = await startOutcome('close', () =>
+    open
+      ? {
+          ...ready,
+          stamp: 'bad',
+          ready: false,
+          issues: [
+            { code: 'therapy', message: '有未完成治疗' },
+            { code: 'nursing', message: '有待处理护理任务' },
+          ],
+        }
+      : ready,
+  );
+  await expect.element(page.getByText('有未完成治疗')).toBeVisible();
+  await expect.element(page.getByText('有待处理护理任务')).toBeVisible();
+  const reason = page.getByRole('textbox', { name: '结案原因' });
+  await reason.fill('已完成疗程');
+  await expect.element(btn('确认结案')).toBeDisabled();
+  open = false;
+  await btn('重新核对').click();
+  await expect.element(page.getByText('预检通过')).toBeVisible();
+  await expect.element(reason).toHaveValue('已完成疗程');
+  await expect.element(btn('确认结案')).toBeDisabled();
+  await page.getByRole('checkbox', { name: /已核对患者/ }).click();
+  await btn('确认结案').click();
+  expect(submit).not.toHaveBeenCalled();
+  await expect.element(page.getByText('确认结束本次康复疗程？')).toBeVisible();
+  await btn('确认结案').last().click();
+  await expect.element(page.getByText('本疗程已结案')).toBeVisible();
+  expect(submit).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({
+      ...context,
+      action: 'close',
+      stamp: 'check-1',
+      expected: 'v1',
+      confirmed: true,
+      reason: '已完成疗程',
+    }),
+  );
+});
+it('rejects a preview against a superseded episode version', async () => {
+  const submit = await startOutcome('close', () => ({
+    ...ready,
+    modified: 'v2',
+  }));
+  await expect.element(btn('刷新疗程')).toBeVisible();
+  await expect.element(btn('确认结案')).toBeDisabled();
+  expect(submit).not.toHaveBeenCalled();
+});
+
+it('allows rechecking a changed source and undoing only untouched excerpts', async () => {
+  let stamp = 'original';
+  const save = await startOutcome('summary', () => ({ ...finalFacts, stamp }));
+  const assessment = page.getByRole('textbox', { name: '评估发现' });
+  await assessment.fill('医生原文');
+  await btn('追加到小结').click();
+  const treatment = page.getByRole('textbox', { name: '治疗经过' });
+  await treatment.fill('医生补充');
+  stamp = 'latest';
+  await btn('刷新来源').click();
+  await btn('已修订，更新引用依据').click();
+  await btn('撤回本次追加').click();
+  await btn('确认撤回').click();
+  await expect.element(assessment).toHaveValue('医生原文');
+  await expect.element(treatment).toHaveValue('医生补充');
+  await expect.element(btn('追加到小结')).toBeEnabled();
+  expect(save).not.toHaveBeenCalled();
+});

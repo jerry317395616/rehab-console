@@ -54,6 +54,7 @@ export function reviewHint(data?: P.Pathway) {
 }
 
 type Props = {
+  stage?: 'Interim' | 'Final';
   actions: P.Actions;
   selected?: string;
   choose: (id: string) => void;
@@ -222,8 +223,10 @@ function compareGoals(result: Detail, data: P.Pathway, report: P.Report) {
 
 function ScoreCard({
   detail,
+  final,
   actions,
 }: {
+  final: boolean;
   detail: Detail;
   actions: P.Actions;
 }) {
@@ -231,7 +234,7 @@ function ScoreCard({
   const scores: [string, Point | null][] = [
     ['初期评估', c.baseline],
     ['上次中评', c.previous],
-    ['本次中评', c.current],
+    [final ? '本次终评' : '本次中评', c.current],
   ];
   return (
     <section className={styles.entry}>
@@ -292,17 +295,22 @@ function Review({
 }) {
   const { data, bound, activity } = actions;
   const { focus: episode } = data;
+  const final = report.stage === 'Final';
   const [view, set] = useState<{ detail: Detail; goals: P.Goal[] }>();
   const [error, fail] = useState('');
   useEffect(() => {
     if (!episode) return;
     let live = true;
-    get<Detail>('interim_review', 'view', {
-      patient: data.patient,
-      key: data.key,
-      episode,
-      assessment: report.name,
-    })
+    get<Detail>(
+      final ? 'course_closure' : 'interim_review',
+      final ? 'final_result' : 'view',
+      {
+        patient: data.patient,
+        key: data.key,
+        episode,
+        assessment: report.name,
+      },
+    )
       .then((detail) => {
         if (!live) return;
         const goals = compareGoals(detail, data, report);
@@ -318,13 +326,13 @@ function Review({
     return () => {
       live = false;
     };
-  }, [data, episode, report]);
+  }, [data, episode, report, final]);
   if (error)
     return (
       <Alert
         type="warning"
         showIcon
-        title="暂时无法核对本次复评"
+        title={final ? '暂时无法核对本次终评' : '暂时无法核对本次复评'}
         description={error}
         action={<Button onClick={actions.reload}>刷新进程</Button>}
       />
@@ -335,7 +343,7 @@ function Review({
   const { signed } = P.status(data);
   return (
     <>
-      <ScoreCard actions={actions} detail={detail} />
+      <ScoreCard final={final} actions={actions} detail={detail} />
       {goals.length > 0 && (
         <div className={ui.summary}>
           <div className={styles.heading}>
@@ -345,7 +353,7 @@ function Review({
             <GoalAnalysis
               goals={goals}
               today={detail.comparison.current.at.slice(0, 10)}
-              scope={`中评 · ${detail.comparison.current.at.slice(0, 16)} · ${detail.assessment}`}
+              scope={`${final ? '终评' : '中评'} · ${detail.comparison.current.at.slice(0, 16)} · ${detail.assessment}`}
             />
           </div>
           <div className={ui.counts}>
@@ -358,71 +366,92 @@ function Review({
             )}
           </div>
           <div className={styles.meta}>
-            仅统计引用所选中评的最新可见评价。量化进度供参考。
+            仅统计引用所选{final ? '终评' : '中评'}
+            的最新可见评价。量化进度供参考。
           </div>
         </div>
       )}
       <Goals
         key={report.name}
-        stage="Interim"
+        stage={final ? 'Final' : 'Interim'}
         source={report.name}
         actions={{ ...actions, data: { ...data, goals } }}
       />
-      <ProCard
-        variant="outlined"
-        title="治疗方案调整"
-        extra={
+      {final ? (
+        <div className={styles.footer}>
           <Button
-            onClick={() => actions.panel('plans')}
-            disabled={activity === 'saving'}
+            disabled={activity !== 'idle'}
+            onClick={() => actions.panel('closure')}
           >
-            查看与调整治疗方案
+            核对结案条件
           </Button>
-        }
-      >
-        {signed.length ? (
-          signed.map((p) => (
-            <div key={p.name} className={styles.heading}>
-              <div>
-                <strong>
-                  {p.title} · V{p.revision}
-                </strong>
-                <div className={styles.meta}>
-                  {p.content.starts_on} 至 {p.content.ends_on} ·{' '}
-                  {p.content.items.length} 项治疗
-                </div>
-              </div>
-              {P.canRevise(data, p) ? (
-                <Button
-                  type="primary"
-                  icon={<EditOutlined aria-hidden />}
-                  disabled={activity !== 'idle'}
-                  onClick={() =>
-                    revise({
-                      ...bound,
-                      episode,
-                      plan: p.name,
-                      modified: p.modified,
-                      report: report.name,
-                    })
-                  }
-                >
-                  按本次复评调整
-                </Button>
-              ) : (
-                <Tag>
-                  {P.hasSuccessor(data, p) ? '已有调整版本' : '请在方案中核对'}
-                </Tag>
-              )}
-            </div>
-          ))
-        ) : (
-          <span>本疗程暂无可见的生效方案。</span>
-        )}
-        <div className={styles.meta}>
-          调整时带入评估依据，保存草稿并复核通过后生效。原医嘱与预约需单独处理。
+          <Button
+            type="primary"
+            disabled={activity !== 'idle'}
+            onClick={() => actions.jump('summary', undefined, report.name)}
+          >
+            {data.editable ? '撰写康复小结' : '查看康复小结'}
+          </Button>
         </div>
-      </ProCard>
+      ) : (
+        <ProCard
+          variant="outlined"
+          title="治疗方案调整"
+          extra={
+            <Button
+              onClick={() => actions.panel('plans')}
+              disabled={activity === 'saving'}
+            >
+              查看与调整治疗方案
+            </Button>
+          }
+        >
+          {signed.length ? (
+            signed.map((p) => (
+              <div key={p.name} className={styles.heading}>
+                <div>
+                  <strong>
+                    {p.title} · V{p.revision}
+                  </strong>
+                  <div className={styles.meta}>
+                    {p.content.starts_on} 至 {p.content.ends_on} ·{' '}
+                    {p.content.items.length} 项治疗
+                  </div>
+                </div>
+                {P.canRevise(data, p) ? (
+                  <Button
+                    type="primary"
+                    icon={<EditOutlined aria-hidden />}
+                    disabled={activity !== 'idle'}
+                    onClick={() =>
+                      revise({
+                        ...bound,
+                        episode,
+                        plan: p.name,
+                        modified: p.modified,
+                        report: report.name,
+                      })
+                    }
+                  >
+                    按本次复评调整
+                  </Button>
+                ) : (
+                  <Tag>
+                    {P.hasSuccessor(data, p)
+                      ? '已有调整版本'
+                      : '请在方案中核对'}
+                  </Tag>
+                )}
+              </div>
+            ))
+          ) : (
+            <span>本疗程暂无可见的生效方案。</span>
+          )}
+          <div className={styles.meta}>
+            调整时带入评估依据，保存草稿并复核通过后生效。原医嘱与预约需单独处理。
+          </div>
+        </ProCard>
+      )}
     </>
   );
 }
@@ -431,23 +460,27 @@ export default function InterimReview(props: Props) {
   const { actions, choose, revise } = props;
   const { data, activity } = actions;
   const agenda = data.interim;
-  const ids = agenda?.reports || [];
+  const final = props.stage === 'Final';
+  const ids = (final ? data.finals : agenda?.reports) || [];
   const id =
     props.selected && ids.includes(props.selected) ? props.selected : ids[0];
   const report = data.reports?.find(
-    (r) => r.name === id && r.stage === 'Interim' && r.status === 'Completed',
+    (r) =>
+      r.name === id &&
+      r.stage === (props.stage || 'Interim') &&
+      r.status === 'Completed',
   );
   return (
     <>
-      <Checkpoints {...props} selected={id} />
+      {!final && <Checkpoints {...props} selected={id} />}
       {report ? (
         <>
           <div className={styles.entry}>
             <div className={styles.heading}>
-              <strong>复评依据</strong>
+              <strong>{final ? '终评依据' : '复评依据'}</strong>
               <Select
                 className={ui.picker}
-                aria-label="选择中期评估结果"
+                aria-label={final ? '选择终期评估结果' : '选择中期评估结果'}
                 value={id}
                 onChange={choose}
                 disabled={activity !== 'idle'}
@@ -471,6 +504,22 @@ export default function InterimReview(props: Props) {
           </div>
           <Review key={id} actions={actions} report={report} revise={revise} />
         </>
+      ) : final ? (
+        <Alert
+          showIcon
+          type="info"
+          title={
+            data.focus
+              ? '本疗程暂无可核对的终评结果'
+              : '请选择本次就诊的康复疗程'
+          }
+          description="请先完成终期评估并关联本疗程。仅显示疗程日期范围内的有效结果。"
+          action={
+            !data.focus && (
+              <Button onClick={() => actions.jump('course')}>疗程与目标</Button>
+            )
+          }
+        />
       ) : (
         <>
           {agenda && (

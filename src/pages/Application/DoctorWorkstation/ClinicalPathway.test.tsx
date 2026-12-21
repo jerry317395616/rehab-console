@@ -1258,3 +1258,42 @@ it('does not offer to associate a report from outside the episode dates', async 
   expect(button('关联当前疗程').elements()).toHaveLength(0);
   expect(change).not.toHaveBeenCalled();
 });
+
+it('shows the linked final against the same scale and carries only that report to the summary', async () => {
+  await start({
+    ...withReview,
+    finals: ['report'],
+    reports: [{ ...withReview.reports[0], stage: 'Final' }],
+    goals: [
+      {
+        ...snapshot.goals[0],
+        outcome: 'Achieved',
+        evaluation: { assessment: 'old', observation: '上次已达成' },
+      },
+    ],
+  });
+  change.mockResolvedValueOnce(reviewResult);
+  await step('终期评估').click();
+  await expect.element(page.getByText('本次终评')).toBeVisible();
+  await expect.element(page.getByText('0 分', { exact: true })).toBeVisible();
+  await expect.element(page.getByText('本次已评价 0 / 1 项')).toBeVisible();
+  expect(page.getByText('上次已达成').elements()).toHaveLength(0);
+  expect(change.mock.calls[0]).toMatchObject([
+    'final_result',
+    { ...bound, episode: 'ep', assessment: 'report' },
+  ]);
+  expect(button('按本次复评调整').elements()).toHaveLength(0);
+  await button('撰写康复小结').click();
+  expect(jump).toHaveBeenCalledWith('summary', undefined, 'report');
+});
+it('keeps unrelated finals out of goal decisions and offers explicit linking', async () => {
+  await start({
+    finals: [],
+    reports: [{ ...withReview.reports[0], stage: 'Final' }],
+  });
+  await step('终期评估').click();
+  await expect.element(button('关联当前疗程')).toBeVisible();
+  expect(button('评价目标').elements()).toHaveLength(0);
+  expect(button('撰写康复小结').elements()).toHaveLength(0);
+  expect(change).not.toHaveBeenCalled();
+});
