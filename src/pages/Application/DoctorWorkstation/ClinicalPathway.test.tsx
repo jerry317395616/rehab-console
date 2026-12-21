@@ -998,3 +998,37 @@ it('distinguishes reordered identical lines, new projects and ambiguous duplicat
   );
   expect(swapped.items.map((r) => r.action)).toEqual(['新增', '移除']);
 });
+
+it('allows prescribing only selected eligible lines and preserves their positions', async () => {
+  const line = plan.content.items[0];
+  await start({
+    plans: [
+      {
+        ...plan,
+        content: {
+          ...plan.content,
+          items: [
+            line,
+            { ...line, ends_on: '2026-12-14' },
+            { ...line, purpose: '单独处理第三项' },
+          ],
+        },
+      },
+    ],
+  });
+  await step('治疗方案').click();
+  await page.getByRole('button', { name: /门诊 · 选择项目/ }).click();
+  await expect
+    .element(page.getByRole('checkbox', { name: /第 2 项/ }))
+    .toBeDisabled();
+  await expect
+    .element(page.getByText('有效期已过', { exact: true }))
+    .toBeVisible();
+  await page.getByRole('checkbox', { name: /第 1 项/ }).click();
+  await button('批量开立 · 1 项').click();
+  await expect.poll(() => jump.mock.calls.length).toBe(1);
+  expect(jump.mock.calls[0][1]).toMatchObject({
+    ref: { plan: 'plan1', line: 3 },
+    rest: [],
+  });
+});

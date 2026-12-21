@@ -3,6 +3,8 @@ import { expect, it, vi } from 'vitest';
 import { page } from 'vitest/browser';
 import { render } from 'vitest-browser-react';
 import DoctorWorkstation from './index';
+import OrderJourney from './OrderJourney';
+import type { OrderDetail } from './service';
 
 const api = vi.hoisted(() => vi.fn());
 const outpatientSources = [{ kind: 'outpatient', today: true }];
@@ -64,6 +66,17 @@ it('opens the original submission sheet from a formal order and returns to the o
     name: 'SHEET-1',
     doctype: 'Rehab Clinical Workspace',
     creation: '2026-12-03 09:00:00',
+    positions: [2],
+    plans: [
+      {
+        name: 'PL1',
+        title: '训练方案',
+        revision: 3,
+        line: 4,
+        status: 'Effective',
+        episode: 'E1',
+      },
+    ],
   };
   api.mockImplementation(async (url, config) => {
     if (url.endsWith('.get_options'))
@@ -76,6 +89,32 @@ it('opens the original submission sheet from a formal order and returns to the o
           records: [order],
         },
       };
+    if (url.endsWith('.tracking')) {
+      expect(config.params).toMatchObject({
+        patient: 'P1',
+        key: 'pe:V7',
+        name: order.name,
+      });
+      return {
+        message: {
+          patient: 'P1',
+          key: 'pe:V7',
+          name: order.name,
+          assignments: null,
+          tasks: [
+            { name: 'T1', starts: '2026-12-04 11:00:00', status: 'Completed' },
+          ],
+          sessions: [
+            {
+              name: 'S1',
+              starts: '2026-12-04 11:05:00',
+              title: '治疗完成',
+              body: '不应展示治疗记录全文',
+            },
+          ],
+        },
+      };
+    }
     expect(url).toMatch(/\.get_order$/);
     if (config.params.name === source.name) {
       expect(config.params.doctype).toBe(source.doctype);
@@ -102,7 +141,17 @@ it('opens the original submission sheet from a formal order and returns to the o
     </App>,
   );
   await page.getByRole('button', { name: 'YZ-1', exact: true }).click();
+  await page.getByRole('tab', { name: '医嘱时间线' }).click();
+  await expect
+    .element(page.getByText('2026-12-04 11:00 · 预约时段'))
+    .toBeVisible();
+  await expect
+    .element(page.getByText('2026-12-04 11:05 · 实际治疗 · 已提交'))
+    .toBeVisible();
+  await expect.element(page.getByText(/责任分派可能不完整/)).toBeVisible();
+  expect(page.getByText('不应展示治疗记录全文').query()).toBeNull();
   await page.getByRole('tab', { name: '开单来源' }).click();
+  await expect.element(page.getByText('训练方案 · V3 · 第 4 项')).toBeVisible();
   await page.getByRole('button', { name: 'SHEET-1' }).click();
   await expect.element(page.getByText('开单清单已处理')).toBeVisible();
   await page.getByRole('button', { name: '返回正式医嘱' }).click();
@@ -302,4 +351,44 @@ it('keeps both clinical tools on the selected visit and protects an unsaved cour
   await expect
     .element(page.getByText(/本次就诊尚无可查看的康复疗程/))
     .toBeVisible();
+});
+
+it('does not project treatment sessions across encounters and restores the trace on retry', async () => {
+  const bound = { patient: 'P1', key: 'pe:V1' };
+  const base = { ...bound, name: 'order-1', assignments: [], tasks: [] };
+  const session = {
+    name: 's1',
+    starts: '2026-12-03 12:30:00',
+    title: '来自其他就诊',
+  };
+  api
+    .mockResolvedValueOnce({
+      message: { ...base, key: 'pe:other', sessions: [session] },
+    })
+    .mockResolvedValueOnce({ message: { ...base, sessions: [] } });
+  const record = {
+    row: {
+      name: 'order-1',
+      doctype: 'Rehab Order',
+      kind: 'Treatment',
+      status: 'Authorized',
+      title: '康复训练',
+      modified: '1',
+      author: '医师',
+      reviewer: '',
+      can_edit: false,
+      can_cancel: false,
+      can_review: false,
+      can_stop: false,
+      stop_state: 'Scheduled',
+      stop_at: '2026-12-05 11:20:00',
+    },
+    content: { sessions_planned: 3 },
+  } satisfies OrderDetail;
+  await render(<OrderJourney bound={bound} record={record} />);
+  await expect.element(page.getByText('无法补充执行轨迹')).toBeVisible();
+  expect(page.getByText(/来自其他就诊/).query()).toBeNull();
+  await page.getByRole('button', { name: '重新加载' }).click();
+  await expect.element(page.getByText('已提交治疗记录 0 条')).toBeVisible();
+  await expect.element(page.getByText(/计划停止 · 尚未生效/)).toBeVisible();
 });

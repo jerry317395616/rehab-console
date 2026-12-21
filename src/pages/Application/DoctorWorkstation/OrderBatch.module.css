@@ -1,0 +1,79 @@
+.batch {
+  background: #f2f9f8;
+  border: 1px solid #d2e6e2;
+  border-radius: 9px;
+  padding: 12px 14px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+.bar,
+.line,
+.metrics {
+  display: flex;
+  align-items: center;
+  gap: 6px 12px;
+  flex-wrap: wrap;
+}
+.bar {
+  justify-content: space-between;
+}
+.bar > button:first-child {
+  padding-inline: 3px;
+  color: #146a63;
+  font-weight: 600;
+}
+.hint,
+.line small {
+  color: #4b6577;
+  font-size: 13px;
+  line-height: 1.6;
+}
+.lines {
+  max-height: min(340px, 40vh);
+  overflow: auto;
+  border: 1px solid #dfebec;
+  border-radius: 6px;
+  background: #fff;
+}
+.line {
+  padding: 10px 12px;
+  overflow-wrap: anywhere;
+}
+.line + .line {
+  border-top: 1px solid #e5edf0;
+}
+.line small {
+  flex: 1 0 100%;
+  padding-inline-start: 24px;
+}
+.metrics {
+  font-size: 13px;
+  line-height: 1.7;
+}
+.metrics strong {
+  color: #0a695f;
+}
+.caution {
+  color: #92470f;
+  font-size: 13px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.meta {
+  display: grid;
+  gap: 4px;
+  overflow-wrap: anywhere;
+}
+.meta small {
+  color: #486476;
+  font-size: 13px;
+}
+@media (max-width: 520px) {
+  .batch {
+    padding: 10px;
+  }
+  .bar > button:first-child {
+    font-size: 13px;
+  }
+}

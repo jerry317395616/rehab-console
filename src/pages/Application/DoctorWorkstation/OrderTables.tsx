@@ -20,6 +20,8 @@ import {
 } from 'antd';
 import { useState } from 'react';
 import { popProps } from './ClinicalSurface';
+import ui from './OrderBatch.module.css';
+import { queueChecks } from './orderChecks';
 import * as S from './service';
 import { stopLabel, stopNotice } from './stopStatus';
 import styles from './Workstation.module.css';
@@ -425,6 +427,7 @@ export function OrderTable({
 
 export function PendingOrders({
   rows,
+  records,
   draft,
   changed,
   locked,
@@ -434,6 +437,7 @@ export function PendingOrders({
   onSave,
 }: {
   rows: PendingItem[];
+  records?: S.OrderRow[];
   draft?: S.Draft;
   changed: boolean;
   locked: boolean;
@@ -443,6 +447,11 @@ export function PendingOrders({
   onSave: (preview: boolean) => void;
 }) {
   const [expanded, setExpanded] = useState(!Grid.useBreakpoint().md);
+  const checks = queueChecks(
+    rows.map((r) => r.item),
+    records,
+  );
+  const blocked = checks.filter((r) => r?.block).length;
   const treatment = rows.filter((row) => row.item.kind === 'Treatment').length;
   return (
     <section aria-label="本次待开清单" className={styles.pending}>
@@ -460,6 +469,16 @@ export function PendingOrders({
           <span>
             康复 {treatment} 条 · 评估 {rows.length - treatment} 条
           </span>
+          {blocked > 0 && (
+            <Button
+              type="link"
+              size="small"
+              danger
+              onClick={() => setExpanded(true)}
+            >
+              {blocked} 项需处理
+            </Button>
+          )}
           {draft && (
             <small>
               草稿 {draft.name}
@@ -495,7 +514,7 @@ export function PendingOrders({
           <Button
             type="primary"
             loading={busy}
-            disabled={locked}
+            disabled={locked || blocked > 0}
             onClick={() => onSave(true)}
           >
             核对待开清单
@@ -504,12 +523,16 @@ export function PendingOrders({
       </div>
       {expanded && (
         <div className={styles.pendingItems}>
-          {rows.map((r) => (
+          {rows.map((r, i) => (
             <div key={r.id} className={styles.pendingRow}>
               <div className={styles.cell}>
                 <Typography.Text strong>
-                  {r.item.therapy_type || itemTitle(r.item)}
+                  <span>{i + 1}. </span>
+                  <span>{r.item.therapy_type || itemTitle(r.item)}</span>
                 </Typography.Text>
+                {checks[i] && (
+                  <div className={ui.caution}>{checks[i]?.note}</div>
+                )}
                 <small>
                   {r.item.kind === 'Treatment'
                     ? `${r.item.order_item || '康复'} · ${r.item.sessions} 次`

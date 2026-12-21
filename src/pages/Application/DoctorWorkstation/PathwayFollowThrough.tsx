@@ -1,7 +1,7 @@
 import { ProCard, ProForm, ProFormTextArea } from '@ant-design/pro-components';
 import { Alert, App, Button, Empty, Select, Space, Tag } from 'antd';
 import type { ReactNode } from 'react';
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { errorMessage } from '../ChargeCatalog/feedback';
 import {
   CompletionChecks,
@@ -11,21 +11,8 @@ import * as V from '../PatientVisits/service';
 import { ExecutionProgress, execution, type ListedOrder } from './OrderTables';
 import styles from './Pathway.module.css';
 import * as P from './pathway';
-import { states } from './service';
+import { taskLabels, useOrderTrace } from './useOrderTrace';
 
-const taskLabels: Record<string, string> = {
-  ...states,
-  Running: '执行中',
-  Interrupted: '已中断',
-  Ended: '待提交',
-  Reserved: '已预约',
-  Started: '已开始',
-  Booked: '已预约',
-  'No Show': '未到诊',
-  Submitted: '已提交',
-  Pending: '待处理',
-  Missed: '未到诊',
-};
 function section<T>(
   title: string,
   rows: T[] | null,
@@ -61,37 +48,13 @@ export function Details({
   actions: Pick<P.Actions, 'bound'>;
   row: Pick<ListedOrder, 'name'>;
 }) {
-  const { patient, key } = actions.bound;
-  const [detail, setDetail] = useState<P.Trace>();
-  const [error, setError] = useState('');
-  const [attempt, retry] = useState(0);
-  useEffect(() => {
-    let active = true;
-    setError('');
-    P.tracking({ patient, key }, row.name)
-      .then((result) => {
-        if (!active) return;
-        if (
-          result.name !== row.name ||
-          result.patient !== patient ||
-          result.key !== key
-        )
-          throw new Error('医嘱不匹配');
-        setDetail(result);
-      })
-      .catch((e) => {
-        if (active) setError(errorMessage(e));
-      });
-    return () => {
-      active = false;
-    };
-  }, [patient, key, row.name, attempt]);
+  const { detail, error, retry } = useOrderTrace(actions.bound, row.name);
   if (error)
     return (
       <Alert
         type="warning"
         title={error}
-        action={<Button onClick={() => retry((a) => a + 1)}>重试</Button>}
+        action={<Button onClick={retry}>重试</Button>}
       />
     );
   if (!detail) return <ProCard loading />;

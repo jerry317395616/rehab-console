@@ -103,6 +103,7 @@ export default function OrderEditor({
   timezone,
   siteNow,
   pending = [],
+  editingIndex,
   disabled,
   onClose,
   onAdd,
@@ -116,6 +117,7 @@ export default function OrderEditor({
   timezone: string;
   siteNow?: string;
   pending?: S.OrderItem[];
+  editingIndex?: number;
   disabled: boolean;
   onClose: () => void;
   onAdd: (item: S.OrderItem, again?: boolean) => void;
@@ -297,6 +299,7 @@ export default function OrderEditor({
     },
     pending,
     context.records,
+    editingIndex,
   );
   const full = !initial && pending.length >= 30;
   const blocker = full
@@ -308,7 +311,7 @@ export default function OrderEditor({
         : undefined;
   const needsReason = !!(
     treatment &&
-    conflicts.length &&
+    conflicts.some((r) => !r.later) &&
     !blocker &&
     !initial?.reuse_order
   );
@@ -327,6 +330,7 @@ export default function OrderEditor({
           description={conflicts.map((hit) => (
             <div key={hit.source}>
               {hit.source} · {hit.detail}
+              {hit.later && !hit.exact && ' · 请在该行核对新开依据'}
             </div>
           ))}
         />

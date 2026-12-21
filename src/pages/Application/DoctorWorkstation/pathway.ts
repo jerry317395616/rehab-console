@@ -177,7 +177,9 @@ export type Trace = Bound & {
         therapist: string;
       }[]
     | null;
-  sessions: { name: string; body: string; title: string }[] | null;
+  sessions:
+    | { name: string; body: string; title: string; starts?: string }[]
+    | null;
 };
 export type Launch =
   | 'initialReport'

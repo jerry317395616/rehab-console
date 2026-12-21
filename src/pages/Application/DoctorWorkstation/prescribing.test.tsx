@@ -3,7 +3,7 @@ import { expect, it, vi } from 'vitest';
 import { page } from 'vitest/browser';
 import { render } from 'vitest-browser-react';
 import OrderEditor from './OrderEditor';
-import { checkOrders } from './orderChecks';
+import { checkOrders, queueChecks } from './orderChecks';
 import type * as S from './service';
 
 const request = vi.hoisted(() => vi.fn());
@@ -410,4 +410,33 @@ it('carries reviewed rolling limits and non-default duration through clinical ve
   await expect
     .poll(() => added.mock.calls[0]?.[0])
     .toMatchObject({ prescription: schedule });
+});
+
+it('checks later lines before submission and keeps visible row numbers while editing', () => {
+  const other = { ...first, order_item: 'YZ-2', start_date: first.end_date };
+  const different = { ...first, therapy_type: 'other' };
+  expect(queueChecks([first, different, other])).toEqual([
+    null,
+    null,
+    { block: true, note: expect.stringContaining('待开清单第 1 项') },
+  ]);
+  expect(
+    queueChecks([first, { ...other, overlap_reason: '不同目标' }])[1]?.block,
+  ).toBe(false);
+  expect(
+    queueChecks([
+      first,
+      { ...first, notes: '仅改说明', overlap_reason: '已核对' },
+    ])[1]?.block,
+  ).toBe(true);
+  expect(checkOrders(first, [different, other], [], 1)[0].source).toBe(
+    '待开清单第 3 项',
+  );
+  const plan_ref = { plan: 'plan1', episode: 'ep', line: 1, modified: 'm1' };
+  expect(
+    queueChecks([
+      { ...first, plan_ref },
+      { ...different, plan_ref },
+    ])[1]?.note,
+  ).toContain('同一方案行');
 });

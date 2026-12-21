@@ -16,6 +16,7 @@ import CourseJourney from './CourseJourney';
 import GoalAnalysis from './GoalAnalysis';
 import { HistoryButton, Indicator } from './GoalProgress';
 import styles from './Pathway.module.css';
+import PlanBatch from './PlanBatch';
 import PlanComparison, { DraftComparison } from './PlanComparison';
 import PlanConsult from './PlanConsult';
 import PlanControl, { History, planState } from './PlanControl';
@@ -979,7 +980,9 @@ export default function PlanPanel({
           fresh.therapy_type !== line.therapy_type ||
           fresh.ends_on < current.now.slice(0, 10)
         ) {
-          message.warning('项目已过期、不可用或已有医嘱，请刷新方案。');
+          message.warning(
+            `第 ${index + 1} 项已过期、不可用或已有医嘱，请刷新方案。`,
+          );
           return;
         }
         seeds.push({
@@ -1186,30 +1189,18 @@ export default function PlanPanel({
                       effective &&
                       data.editable &&
                       context.can_open &&
-                      choicesByCare?.map(({ choice, care }) => {
-                        const lines = c.items.filter(
-                          (line) =>
-                            !line.linked &&
-                            !line.reuse_order &&
-                            line.ends_on >= data.now.slice(0, 10) &&
-                            choice.some((o) => o.value === line.therapy_type),
-                        );
-                        return lines.length > 1 ? (
-                          <Button
-                            key={care}
-                            type="primary"
-                            disabled={activity === 'saving'}
-                            onClick={() => open(p, lines.slice(0, 30), care)}
-                          >
-                            {care === 'Bedside'
-                              ? '床旁'
-                              : care === 'Inpatient'
-                                ? '住院'
-                                : ''}
-                            批量开立 · {Math.min(lines.length, 30)} 项
-                          </Button>
-                        ) : null;
-                      })}
+                      choicesByCare?.map(({ choice, care }) => (
+                        <PlanBatch
+                          key={[p.name, p.modified, care].join(':')}
+                          plan={p}
+                          choices={choice}
+                          today={data.now.slice(0, 10)}
+                          records={context.records}
+                          care={care}
+                          busy={activity === 'saving'}
+                          issue={(lines) => open(p, lines, care)}
+                        />
+                      ))}
                     {c.items
                       .map((line, i) => ({
                         line,

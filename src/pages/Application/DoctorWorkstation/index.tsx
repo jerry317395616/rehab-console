@@ -34,10 +34,8 @@ import {
   Table,
   Tabs,
   Tag,
-  Timeline,
   Typography,
 } from 'antd';
-import dayjs from 'dayjs';
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { MyEvaluations } from '../AssessmentWorkstation/Assignments';
 import { TeamInbox } from '../AssessmentWorkstation/Coordination';
@@ -62,7 +60,9 @@ import {
 } from './ClinicalSurface';
 import ui from './ClinicalSurface.module.css';
 import IntakeRisk from './IntakeRisk';
+import batch from './OrderBatch.module.css';
 import OrderEditor from './OrderEditor';
+import OrderJourney from './OrderJourney';
 import {
   type ListedOrder,
   OrderTable,
@@ -73,8 +73,10 @@ import {
 import PatientPicker from './PatientPicker';
 // Opening a chart must not trigger a second stylesheet or route chunk.
 import PhysicianChart from './PhysicianChart';
+import { PendingPrescription } from './PlanBatch';
 import PlanConsult from './PlanConsult';
-import type { Seed, Stage } from './pathway';
+import { planState } from './PlanControl';
+import type { Bound, Seed, Stage } from './pathway';
 import Reception from './Reception';
 import { ReviewInbox } from './ReportHistory';
 import * as reception from './receptionApi';
@@ -1076,47 +1078,49 @@ export default function DoctorWorkstation({
             <ClinicalOverview
               key={selectedKey}
               pathway={(onGoals) => (
-                <ClinicalPathway
-                  onGoals={onGoals}
-                  context={context}
-                  orders={forKind('Treatment').filter(
-                    (row) => row.kind === 'Treatment',
-                  )}
-                  locked={locked}
-                  pending={pending.length > 0 || changed}
-                  episode={episode}
-                  selectEpisode={setEpisode}
-                  onActivity={setClinicalActivity}
-                  onRefresh={refreshContext}
-                  onCompleted={() => displayVisit()}
-                  onAssess={openAssessment}
-                  onOpen={openOrder}
-                  onJump={(target, source) => {
-                    if (target === 'Treatment' && source) {
-                      fromPlan(source);
-                      return;
-                    }
-                    if (
-                      target === 'Initial' ||
-                      target === 'Interim' ||
-                      target === 'Final' ||
-                      target === 'Treatment' ||
-                      target === 'Assessment'
-                    ) {
-                      setStagePreset(
-                        target === 'Treatment' || target === 'Assessment'
-                          ? undefined
-                          : target,
-                      );
-                      setSeed(source);
-                      setOrderKind(
-                        target === 'Treatment' ? 'Treatment' : 'Assessment',
-                      );
-                      setOverview(false);
-                      editItem();
-                    } else setClinicalTool(target);
-                  }}
-                />
+                <PendingPrescription.Provider value={pending}>
+                  <ClinicalPathway
+                    onGoals={onGoals}
+                    context={context}
+                    orders={forKind('Treatment').filter(
+                      (row) => row.kind === 'Treatment',
+                    )}
+                    locked={locked}
+                    pending={pending.length > 0 || changed}
+                    episode={episode}
+                    selectEpisode={setEpisode}
+                    onActivity={setClinicalActivity}
+                    onRefresh={refreshContext}
+                    onCompleted={() => displayVisit()}
+                    onAssess={openAssessment}
+                    onOpen={openOrder}
+                    onJump={(target, source) => {
+                      if (target === 'Treatment' && source) {
+                        fromPlan(source);
+                        return;
+                      }
+                      if (
+                        target === 'Initial' ||
+                        target === 'Interim' ||
+                        target === 'Final' ||
+                        target === 'Treatment' ||
+                        target === 'Assessment'
+                      ) {
+                        setStagePreset(
+                          target === 'Treatment' || target === 'Assessment'
+                            ? undefined
+                            : target,
+                        );
+                        setSeed(source);
+                        setOrderKind(
+                          target === 'Treatment' ? 'Treatment' : 'Assessment',
+                        );
+                        setOverview(false);
+                        editItem();
+                      } else setClinicalTool(target);
+                    }}
+                  />
+                </PendingPrescription.Provider>
               )}
               now={options.site_now}
               context={context}
@@ -1242,6 +1246,7 @@ export default function DoctorWorkstation({
           {pending.length > 0 && (
             <PendingOrders
               rows={pending}
+              records={context.records}
               draft={draft}
               changed={changed}
               locked={locked}
@@ -1335,18 +1340,20 @@ export default function DoctorWorkstation({
                 onActivityChange={setClinicalActivity}
               />
             ) : clinicalTool === 'course' ? (
-              <PatientCourse
-                context={context}
-                onIssue={fromPlan}
-                onSelect={setEpisode}
-                onAssess={openAssessment}
-                initialEpisode={episode}
-                key={context.context.key}
-                patient={context.context.patient}
-                encounterKey={context.context.key}
-                encounterName={context.visit.row.name}
-                onActivityChange={setClinicalActivity}
-              />
+              <PendingPrescription.Provider value={pending}>
+                <PatientCourse
+                  context={context}
+                  onIssue={fromPlan}
+                  onSelect={setEpisode}
+                  onAssess={openAssessment}
+                  initialEpisode={episode}
+                  key={context.context.key}
+                  patient={context.context.patient}
+                  encounterKey={context.context.key}
+                  encounterName={context.visit.row.name}
+                  onActivityChange={setClinicalActivity}
+                />
+              </PendingPrescription.Provider>
             ) : clinicalTool === 'outcome' ? (
               <PhysicianChart
                 visitStatus={context.visit.row.status}
@@ -1581,6 +1588,9 @@ export default function DoctorWorkstation({
             seed={seed}
             initial={editingItem?.item}
             siteNow={options.site_now}
+            editingIndex={pending.findIndex(
+              (row) => row.id === editingItem?.id,
+            )}
             pending={pending
               .filter((row) => row.id !== editingItem?.id)
               .map((row) => row.item)}
@@ -1655,6 +1665,7 @@ export default function DoctorWorkstation({
               />
             )}
             <OrderDetails
+              bound={context?.context}
               key={record.row.name}
               record={record}
               onOpenSource={(source) => void openOrder(source, record)}
@@ -1907,6 +1918,9 @@ export default function DoctorWorkstation({
                   {preview.summary.reason}
                 </div>
               )}
+              {preview.summary.rows && preview.summary.rows.length > 1 && (
+                <BatchTotals rows={preview.summary.rows} />
+              )}
               {preview.summary.rows && (
                 <Table<S.PreviewRow>
                   rowKey="index"
@@ -1914,6 +1928,7 @@ export default function DoctorWorkstation({
                   scroll={{ x: 500 }}
                   dataSource={preview.summary.rows}
                   columns={[
+                    { title: '序号', width: 58, render: (_, r) => r.index + 1 },
                     {
                       title: '项目',
                       render: (_, r) => (
@@ -1928,7 +1943,9 @@ export default function DoctorWorkstation({
                               ? [
                                   r.item.order_item,
                                   r.item.sessions && `${r.item.sessions} 次`,
-                                  r.item.start_date,
+                                  [r.item.start_date, r.item.end_date]
+                                    .filter(Boolean)
+                                    .join(' 至 '),
                                 ]
                                   .filter(Boolean)
                                   .join(' · ')
@@ -1939,6 +1956,12 @@ export default function DoctorWorkstation({
                                   .filter(Boolean)
                                   .join(' · ')}
                           </small>
+                          {r.item.plan_ref && (
+                            <small>
+                              方案 {r.item.plan_ref.plan} · 第{' '}
+                              {r.item.plan_ref.line} 项
+                            </small>
+                          )}
                         </div>
                       ),
                     },
@@ -1970,8 +1993,27 @@ export default function DoctorWorkstation({
                     },
                     {
                       title: '已有相关记录',
-                      render: (_, r) =>
-                        r.candidates.map((c) => c.name).join('、') || '无',
+                      render: (_, r) => (
+                        <div className={batch.meta}>
+                          {r.candidates.length > 0 && (
+                            <span>
+                              {r.candidates.map((c) => c.name).join('、')}
+                            </span>
+                          )}
+                          {!!r.batch_overlaps?.length && (
+                            <span className={batch.caution}>
+                              与同批第 {r.batch_overlaps.join('、')}{' '}
+                              项有效期重叠
+                            </span>
+                          )}
+                          {!r.candidates.length &&
+                            !r.batch_overlaps?.length &&
+                            '无'}
+                          {r.item.overlap_reason && (
+                            <small>新开依据 · {r.item.overlap_reason}</small>
+                          )}
+                        </div>
+                      ),
                     },
                   ]}
                   expandable={{
@@ -2292,80 +2334,40 @@ function ItemDetails({ item }: { item: S.OrderItem }) {
   );
 }
 
-function OrderPath({ record }: { record: S.OrderDetail }) {
-  const rows: {
-    key: string;
-    date: string;
-    title: string;
-    description: string;
-  }[] = [];
-  const append = (
-    key: string,
-    date: unknown,
-    title: string,
-    description = '',
-  ) => {
-    if (typeof date === 'string' && dayjs(date).isValid())
-      rows.push({ key, date, title, description });
-  };
-  append('created', record.row.created_at, '创建医嘱');
-  for (const event of record.events || []) {
-    const status = S.states[String(event.to_status)];
-    append(
-      `event-${String(event.name)}`,
-      event.event_time,
-      event.action === 'Booking Confirmed'
-        ? '确认可预约'
-        : status || String(event.action || '医嘱变更'),
-      [event.actor, event.comment].filter(Boolean).join(' · '),
-    );
-  }
-  for (const task of record.tasks || []) {
-    append(
-      `task-${String(task.name)}`,
-      task.starts_at,
-      '预约时段',
-      [
-        S.states[String(task.status)] || task.status,
-        task.assigned_to,
-        task.name,
-      ]
-        .filter(Boolean)
-        .join(' · '),
-    );
-  }
-  rows.sort((a, b) => dayjs(b.date).valueOf() - dayjs(a.date).valueOf());
-  return rows.length ? (
-    <>
-      <Typography.Paragraph type="secondary">
-        按可见记录时间倒序显示，预约时段采用计划开始时间。
-      </Typography.Paragraph>
-      <Timeline
-        items={rows.map((row) => ({
-          key: row.key,
-          content: (
-            <div className={layout.cell}>
-              <strong>
-                {dayjs(row.date).format('YYYY-MM-DD HH:mm')} · {row.title}
-              </strong>
-              {row.description && <small>{row.description}</small>}
-            </div>
-          ),
-        }))}
-      />
-    </>
-  ) : (
-    <Empty
-      image={Empty.PRESENTED_IMAGE_SIMPLE}
-      description="暂无可见的医嘱时间记录"
-    />
+function BatchTotals({ rows }: { rows: S.PreviewRow[] }) {
+  const fresh = rows.filter(
+    (r) => r.action === 'New' || r.action === 'New Assessment Order',
+  );
+  const reviews = fresh.filter((r) => r.review_required === true).length;
+  const direct = fresh.filter((r) => r.review_required === false).length;
+  const related = rows.filter(
+    (r) => r.batch_overlaps?.length || r.candidates.length,
+  ).length;
+  return (
+    <div className={batch.batch}>
+      <div className={batch.metrics}>
+        <strong>本次共 {rows.length} 项</strong>
+        {direct > 0 && <span>本人下达 {direct} 项</span>}
+        {reviews > 0 && <span>提交复核 {reviews} 项</span>}
+        {rows.length > fresh.length && (
+          <span>引用已有 {rows.length - fresh.length} 项</span>
+        )}
+        {related > 0 && (
+          <span className={batch.caution}>
+            有关联记录 {related} 项，请逐项核对
+          </span>
+        )}
+      </div>
+    </div>
   );
 }
 
 function OrderDetails({
+  bound,
   record,
   onOpenSource,
 }: {
+  bound?: Bound;
   record: S.OrderDetail;
   onOpenSource: (source: Pick<S.OrderRow, 'name' | 'doctype'>) => void;
 }) {
@@ -2442,6 +2444,31 @@ function OrderDetails({
                           </Button>
                         ),
                       },
+                      {
+                        title: '原清单行号',
+                        render: (_, source) =>
+                          source.positions?.join('、') || '—',
+                      },
+                      {
+                        title: '治疗方案',
+                        render: (_, source) =>
+                          source.plans?.length
+                            ? source.plans.map((p) => (
+                                <div
+                                  key={p.name + '-' + p.line}
+                                  className={batch.meta}
+                                >
+                                  <strong>
+                                    {p.title} · V{p.revision} · 第 {p.line} 项
+                                  </strong>
+                                  <small>
+                                    {p.name} · {planState(p.status)} · 疗程{' '}
+                                    {p.episode}
+                                  </small>
+                                </div>
+                              ))
+                            : '—',
+                      },
                       { title: '开单时间', dataIndex: 'creation' },
                     ]}
                   />
@@ -2454,7 +2481,7 @@ function OrderDetails({
               {
                 key: 'path',
                 label: '医嘱时间线',
-                children: <OrderPath record={record} />,
+                children: <OrderJourney record={record} bound={bound} />,
               },
             ]
           : []),

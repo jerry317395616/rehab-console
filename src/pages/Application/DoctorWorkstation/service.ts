@@ -187,6 +187,15 @@ export type OrderDetail = {
   tasks?: Record<string, unknown>[];
   opening_sources?: (Pick<OrderRow, 'name' | 'doctype'> & {
     creation: string;
+    positions?: number[];
+    plans?: {
+      name: string;
+      title: string;
+      revision: number;
+      episode: string;
+      line: number;
+      status: string;
+    }[];
   })[];
 };
 export type Draft = {
@@ -199,6 +208,7 @@ export type PreviewRow = {
   index: number;
   item: OrderItem;
   action: string;
+  batch_overlaps?: number[];
   review_required?: boolean;
   review_reason?: string;
   candidates: { name: string; status: string }[];
