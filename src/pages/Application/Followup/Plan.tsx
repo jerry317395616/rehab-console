@@ -255,6 +255,9 @@ export function PlanView({
       />
     );
   const ready = source_valid && c.can_confirm;
+  const pending = tasks.filter((t) => t.status === 'Pending');
+  const today = actions.options.server_time.slice(0, 10);
+  const done = tasks.filter((t) => t.status === 'Completed').length;
   return (
     <>
       <Identity
@@ -298,6 +301,12 @@ export function PlanView({
         <ProCard
           size="small"
           title={`随访任务 · ${tasks.length}`}
+          extra={
+            <small>
+              已完成 {done} · 待随访 {pending.length} · 逾期{' '}
+              {pending.filter((t) => t.due_on < today).length}
+            </small>
+          }
           variant="outlined"
           styles={{ body: { padding: 0 } }}
         >
@@ -308,7 +317,12 @@ export function PlanView({
               key={t.name}
               onClick={() => actions.go({ kind: 'Task', name: t.name })}
             >
-              <strong>{t.due_on}</strong>
+              <strong>
+                {t.due_on}
+                {t.status === 'Pending' && t.due_on <= today && (
+                  <small>{t.due_on === today ? '今日到期' : '已逾期'}</small>
+                )}
+              </strong>
               <div>
                 {t.node_label}
                 <small>{data.people[t.assigned_to] || t.assigned_to}</small>

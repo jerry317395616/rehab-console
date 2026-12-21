@@ -58,7 +58,12 @@ export default function ClosureCheck(props: Props) {
           scope.encounter.startsWith('ip:') ? (
             <Button onClick={() => go('handoff')}>随访交接</Button>
           ) : (
-            <Button onClick={() => go('summary')}>查看小结</Button>
+            <Space wrap>
+              <Button onClick={() => go('summary')}>查看小结</Button>
+              <Button type="primary" onClick={() => go('handoff')}>
+                门诊随访计划
+              </Button>
+            </Space>
           )
         }
       />

@@ -1,7 +1,6 @@
 import {
   ArrowLeftOutlined,
   CalendarOutlined,
-  ClockCircleOutlined,
   ReloadOutlined,
   RightOutlined,
 } from '@ant-design/icons';
@@ -280,17 +279,23 @@ export default function Followup({ initial, close }: Start) {
                     <>
                       {view === 'inbox' && (
                         <>
-                          <div className={css.metrics}>
-                            <strong>
-                              <ClockCircleOutlined /> 今日及逾期{' '}
-                              <b>{stats.due}</b>
-                            </strong>
-                            <span>
-                              其中逾期 <b>{stats.overdue}</b>
-                            </span>
-                            <span>
-                              全部复诊提醒 <b>{stats.revisits}</b>
-                            </span>
+                          <div className={css.dueStats}>
+                            {[
+                              ['overdue', '已逾期', stats.overdue],
+                              ['today', '今日到期', stats.due - stats.overdue],
+                              ['week', '未来 7 天', stats.upcoming ?? '—'],
+                              ['revisit', '复诊提醒', stats.revisits],
+                            ].map(([key, label, value]) => (
+                              <button
+                                type="button"
+                                key={key}
+                                aria-pressed={filters.bucket === key}
+                                onClick={() => change({ bucket: String(key) })}
+                              >
+                                <span>{label}</span>
+                                <b>{value}</b>
+                              </button>
+                            ))}
                           </div>
                           <Segmented
                             className={css.segment}
@@ -300,7 +305,7 @@ export default function Followup({ initial, close }: Start) {
                               '到期',
                               '待随访',
                               '复诊提醒',
-                              '即将到期',
+                              '全部未来',
                             ].map((label, i) => ({
                               label,
                               value: [

@@ -51,6 +51,7 @@ export type Page = {
 export type Inbox = Page & {
   due: number;
   overdue: number;
+  upcoming: number;
   revisits: number;
   all: number;
   today: string;
@@ -110,6 +111,7 @@ export type Values = {
   action_plan?: string;
   early_reason?: string;
   revisit_on?: string;
+  home?: { program: string; precautions: string; feedback: string };
 };
 type Base = {
   people: Record<string, string>;
@@ -142,7 +144,12 @@ export type Attempt = Base & {
   record: Meta;
   values: Values;
   snapshot: { questions: Question[] };
-  revisit_review?: { actor: string; event_time: string; reason: string };
+  revisit_review?: {
+    visit_checked?: boolean;
+    actor: string;
+    event_time: string;
+    reason: string;
+  };
 };
 export type Task = Base & {
   task: Meta;

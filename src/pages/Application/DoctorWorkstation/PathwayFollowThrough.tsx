@@ -335,6 +335,15 @@ export function Completion({
           >
             {course ? '查看疗程小结' : '查看疗程'}
           </Button>
+          {course?.status === 'Closed' && (
+            <Button
+              type="primary"
+              disabled={busy}
+              onClick={() => jump('handoff')}
+            >
+              门诊随访计划
+            </Button>
+          )}
           <Button disabled={busy} onClick={() => actions.panel('closure')}>
             核对结案
           </Button>

@@ -40,6 +40,7 @@ import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { MyEvaluations } from '../AssessmentWorkstation/Assignments';
 import { TeamInbox } from '../AssessmentWorkstation/Coordination';
 import { errorMessage } from '../ChargeCatalog/feedback';
+import { pending as outpatientPending } from '../Followup/outpatient';
 import { inbox } from '../Followup/service';
 import PatientOutcome from '../PatientOutcome';
 import { visitLabel } from '../PatientVisits/service';
@@ -88,6 +89,7 @@ import layout from './Workstation.module.css';
 const InitialReport = lazy(() => import('./InitialReport'));
 const AssessmentOrders = lazy(() => import('./AssessmentOrders'));
 const PatientCourse = lazy(() => import('../PatientCourse'));
+const OutpatientInbox = lazy(() => import('../Followup/OutpatientInbox'));
 const Followup = lazy(() => import('../Followup'));
 const Interruptions = lazy(() => import('./Interruptions'));
 const clinicalTools = {
@@ -267,6 +269,8 @@ export default function DoctorWorkstation({
   const inFlight = useRef(false);
   const operation = useRef<Operation | undefined>(undefined);
   const [options, setOptions] = useState<S.Options>();
+  const [outOpen, setOutOpen] = useState(false);
+  const [outDue, setOutDue] = useState<number>();
   const [followOpen, setFollowOpen] = useState(false);
   const [due, setDue] = useState(0);
   useEffect(() => {
@@ -347,6 +351,29 @@ export default function DoctorWorkstation({
     Assessment: 'all',
   });
   const fail = (e: unknown) => message.error(errorMessage(e));
+  useEffect(() => {
+    if (!options?.outpatient_followup || outOpen || clinicalTool) return;
+    let seq = 0;
+    const refresh = () => {
+      const id = ++seq;
+      if (document.hidden) return;
+      outpatientPending('due', 1, 1)
+        .then((v) => {
+          if (id === seq) setOutDue(v.counts.due);
+        })
+        .catch(() => {
+          if (id === seq) setOutDue(undefined);
+        });
+    };
+    refresh();
+    window.addEventListener('focus', refresh);
+    const timer = setInterval(refresh, 300000);
+    return () => {
+      seq++;
+      window.removeEventListener('focus', refresh);
+      clearInterval(timer);
+    };
+  }, [options?.outpatient_followup, outOpen, clinicalTool]);
   const dirty = editorDirty || changed || clinicalActivity === 'dirty';
   const locked =
     busy || uncertain || draftLoading || clinicalActivity === 'saving';
@@ -941,6 +968,16 @@ export default function DoctorWorkstation({
         {options.can_review && (
           <ReviewInbox disabled={locked || contextLoading} />
         )}
+        {options.outpatient_followup && (
+          <Button
+            type="text"
+            icon={<BellOutlined aria-hidden />}
+            disabled={locked || contextLoading || dirty}
+            onClick={() => setOutOpen(true)}
+          >
+            门诊随访{!!outDue && <Tag color="orange">{outDue}</Tag>}
+          </Button>
+        )}
         {options.followup && (
           <Button
             type="text"
@@ -977,6 +1014,11 @@ export default function DoctorWorkstation({
           {patient ? '切换患者' : '选择患者'}
         </Button>
       </div>
+      {outOpen && (
+        <Suspense fallback={<Spin />}>
+          <OutpatientInbox close={() => setOutOpen(false)} />
+        </Suspense>
+      )}
       {followOpen && (
         <Suspense fallback={<Spin fullscreen />}>
           <Followup close={() => setFollowOpen(false)} />
@@ -1321,7 +1363,7 @@ export default function DoctorWorkstation({
           options={options}
           params={queueParams}
           update={setQueueParams}
-          paused={patientPicker || followOpen || locked}
+          paused={patientPicker || followOpen || outOpen || locked}
           onSelect={(row) =>
             selectVisit(
               row.key,

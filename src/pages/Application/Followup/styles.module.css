@@ -42,7 +42,6 @@
 .nav,
 .tools,
 .identity,
-.metrics,
 .footer {
   display: flex;
   gap: 12px;
@@ -72,30 +71,12 @@
 .nav [class~="ant-tabs-tab"] {
   padding: 13px 0;
 }
-.metrics,
 .identity {
   padding: 14px 18px;
   border-radius: 10px;
   border: 1px solid #cde6e2;
   background: linear-gradient(106deg, #e3f6f2, #f7fcfb 70%);
   color: #1d514f;
-}
-.metrics {
-  column-gap: 30px;
-}
-.metrics b {
-  font-size: 20px;
-  margin-left: 5px;
-  font-variant-numeric: tabular-nums;
-}
-.metrics > span:nth-child(2) b {
-  color: #af5916;
-}
-.metrics strong,
-.metrics span {
-  display: flex;
-  align-items: center;
-  gap: 5px;
 }
 .identity strong {
   font-size: 17px;
@@ -211,14 +192,6 @@
   .nav [class~="ant-tabs-tab"] + [class~="ant-tabs-tab"] {
     margin-left: 16px;
   }
-  .metrics {
-    gap: 6px 18px;
-    font-size: 13px;
-    padding: 10px 12px;
-  }
-  .metrics b {
-    font-size: 16px;
-  }
   .grid,
   .schedule {
     grid-template-columns: minmax(0, 1fr);
@@ -247,4 +220,69 @@
   .segment {
     font-size: 12px;
   }
+}
+
+.guidance {
+  border: 1px solid #d5e9e6;
+  background: #f5faf9;
+  border-radius: 10px;
+  padding: 14px;
+  margin: 10px 0;
+  overflow-wrap: anywhere;
+}
+.guidance strong {
+  color: #1b6a62;
+}
+.guidance p {
+  font-size: 13px;
+  color: #465967;
+}
+.dueStats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 140px), 1fr));
+  gap: 8px;
+}
+.dueStats button {
+  border: 1px solid #dce7ed;
+  background: white;
+  font: inherit;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  color: #425968;
+  font-size: 13px;
+  padding: 10px 14px;
+  border-radius: 9px;
+  cursor: pointer;
+}
+.dueStats b {
+  font-size: 20px;
+  font-variant-numeric: tabular-nums;
+  color: #126d67;
+}
+.dueStats button:first-child b {
+  color: #a8500c;
+}
+.dueStats button[aria-pressed="true"],
+.dueStats button:hover {
+  border-color: #46938c;
+  background: #f1faf8;
+}
+
+.event {
+  overflow-wrap: anywhere;
+  border-inline-start: 3px solid #c2dedb;
+  margin-block: 8px;
+  padding: 4px 14px;
+}
+.event p {
+  margin: 4px 0;
+}
+.stack {
+  overflow-wrap: anywhere;
+}
+.stack [class~="ant-pro-card-header"] {
+  flex-wrap: wrap;
+  gap: 8px;
 }

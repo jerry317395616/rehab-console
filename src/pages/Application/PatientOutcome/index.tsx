@@ -35,6 +35,7 @@ import { compareAssessments } from './comparisons';
 import SummaryEvidence from './SummaryEvidence';
 import * as S from './service';
 
+const OutpatientPlan = lazy(() => import('../Followup/OutpatientPlan'));
 const Followup = lazy(() => import('../Followup'));
 export type OutcomeProps = {
   visitStatus?: string | null;
@@ -524,6 +525,13 @@ function Work({
         {value.episode.close_reason && (
           <p>结案原因 · {value.episode.close_reason}</p>
         )}
+        {tab === 'handoff' &&
+          encounter.startsWith('pe:') &&
+          value.episode.status === 'Closed' && (
+            <Suspense fallback={<Spin />}>
+              <OutpatientPlan scope={scope} report={report} />
+            </Suspense>
+          )}
         <Form layout="vertical" disabled={disabled} className={ui.outcomeForm}>
           {tab === 'chart' && (
             <>
@@ -990,10 +998,12 @@ function Work({
           )}
           {tab === 'handoff' &&
             (!encounter.startsWith('ip:') ? (
-              <Alert
-                type="info"
-                title="门诊后续安排请填写在疗程小结的“后续安排与随访交接”。正式出院随访计划使用住院出院记录。"
-              />
+              value.episode.status === 'Closed' ? null : (
+                <Alert
+                  type="info"
+                  title="门诊后续安排请填写在疗程小结的“后续安排与随访交接”。结案后由本次接诊医师建立门诊随访计划。"
+                />
+              )
             ) : awaitingDischarge ? (
               <Alert
                 type="info"

@@ -22,19 +22,19 @@ import * as S from './service';
 import { Identity, Questions, Reason, Status } from './shared';
 import css from './styles.module.css';
 
-const methods: Record<string, string> = {
+export const methods: Record<string, string> = {
   Telephone: '电话',
   InPerson: '当面',
   Video: '视频',
   Other: '其他',
 };
-const people: Record<string, string> = {
+export const people: Record<string, string> = {
   Patient: '患者本人',
   Guardian: '监护人',
   Other: '其他',
   NotReached: '未接通',
 };
-const needs: Record<string, string> = {
+export const needs: Record<string, string> = {
   Yes: '需要后续处置',
   No: '无需后续处置',
   NotAssessed: '未评估',
@@ -69,6 +69,16 @@ function Answer({ question: q }: { question: S.Question }) {
     />
   );
 }
+export function Home({ data }: { data?: S.Values['home'] }) {
+  return data ? (
+    <div className={css.guidance}>
+      <strong>居家康复指导</strong>
+      <p>实际指导内容　{data.program}</p>
+      <p>注意事项　{data.precautions}</p>
+      {data.feedback && <p>执行反馈　{data.feedback}</p>}
+    </div>
+  ) : null;
+}
 export function RecordView({
   actions,
   data,
@@ -79,6 +89,7 @@ export function RecordView({
   review?: boolean;
 }) {
   const { record: r, values: v, snapshot, revisit_review: log } = data;
+  const [encounter, setEncounter] = useState('');
   return (
     <>
       <Identity
@@ -106,6 +117,8 @@ export function RecordView({
         <p>
           {needs[v.needs_action || '']}　{v.action_plan}
         </p>
+        <Home data={v.home} />
+        {log?.visit_checked && <Tag color="cyan">已核对复诊接诊记录</Tag>}
         {v.revisit_on && <Tag color="blue">复诊日期 {v.revisit_on}</Tag>}
         {log && (
           <p>
@@ -126,11 +139,22 @@ export function RecordView({
             onSubmit={(reason) =>
               actions.write(
                 'resolve_revisit',
-                { ...S.version(r), reason },
+                {
+                  ...S.version(r),
+                  reason,
+                  ...(encounter.trim() ? { encounter: encounter.trim() } : {}),
+                },
                 () => undefined,
               )
             }
           >
+            <Form.Item label="已提交的复诊接诊编号（选填）" name="encounter">
+              <Input
+                maxLength={140}
+                onChange={(e) => setEncounter(e.target.value)}
+                placeholder="有权查阅时，填写同机构实际复诊接诊编号"
+              />
+            </Form.Item>
             <Alert
               showIcon
               type="info"
@@ -142,15 +166,279 @@ export function RecordView({
   );
 }
 
-function AttemptForm({ data, actions }: { data: S.Task; actions: S.Actions }) {
-  const { task: t, draft, snapshot } = data;
-  const [form] = Form.useForm();
-  const [changed, mark] = useState(false);
+export type ContactInput = Omit<S.Values, 'performed_at' | 'revisit_on'> & {
+  performed_at?: dayjs.Dayjs;
+  revisit_on?: dayjs.Dayjs;
+};
+export function contactValues(f: ContactInput): S.Values {
+  const completed = f.outcome === 'Completed',
+    missed = f.outcome === 'NoAnswer';
+  const needsAction = completed && f.needs_action === 'Yes';
+  const home = f.home;
+  const includeHome =
+    completed &&
+    f.identity_confirmed === true &&
+    ['Patient', 'Guardian', 'Other'].includes(f.respondent || '') &&
+    home &&
+    [home.program, home.precautions, home.feedback].some((value) =>
+      value?.trim(),
+    );
+  return {
+    ...(includeHome
+      ? {
+          home: {
+            program: home.program || '',
+            precautions: home.precautions || '',
+            feedback: home.feedback || '',
+          },
+        }
+      : {}),
+    performed_at: f.performed_at?.format('YYYY-MM-DD HH:mm:ss') || null,
+    method: f.method || '',
+    outcome: f.outcome || '',
+    respondent: missed ? 'NotReached' : f.respondent || '',
+    relationship:
+      !missed && ['Other', 'Guardian'].includes(f.respondent || '')
+        ? f.relationship || ''
+        : '',
+    identity_confirmed: missed ? false : (f.identity_confirmed ?? null),
+    answers: completed ? f.answers || {} : {},
+    summary: f.summary || '',
+    needs_action: completed ? f.needs_action || '' : 'NotAssessed',
+    action_plan: needsAction ? f.action_plan || '' : '',
+    early_reason: f.early_reason || '',
+    ...(needsAction && f.revisit_on
+      ? { revisit_on: f.revisit_on.format('YYYY-MM-DD') }
+      : {}),
+  };
+}
+export function resetContact(
+  changes: Record<string, unknown>,
+  form: ReturnType<typeof Form.useForm>[0],
+) {
+  if ('outcome' in changes || 'respondent' in changes) {
+    form.setFieldsValue({
+      identity_confirmed: null,
+      relationship: '',
+      home: { program: '', precautions: '', feedback: '' },
+    });
+    form.setFieldValue('answers', {});
+    if ('outcome' in changes)
+      form.setFieldsValue({
+        respondent: null,
+        needs_action: null,
+        action_plan: '',
+        revisit_on: null,
+        next_on: null,
+      });
+  }
+  if ('identity_confirmed' in changes && !changes.identity_confirmed)
+    form.setFieldValue('home', undefined);
+  if ('needs_action' in changes && changes.needs_action !== 'Yes')
+    form.setFieldsValue({ action_plan: '', revisit_on: null });
+}
+export function ContactFields({
+  timezone,
+  due,
+  questions = [],
+  archive = false,
+  revisit,
+}: {
+  timezone: string;
+  due: string;
+  questions?: S.Question[];
+  archive?: boolean;
+  revisit?: string | null;
+}) {
+  const form = Form.useFormInstance();
+  const verified = Form.useWatch('identity_confirmed', form);
   const result = Form.useWatch('outcome', form);
   const connected = result === 'Completed';
   const respondent = Form.useWatch('respondent', form);
   const follow = Form.useWatch('needs_action', form) === 'Yes';
   const time = Form.useWatch('performed_at', form);
+  const home = Form.useWatch('home', form);
+  const mandatory = archive
+    ? [{ required: true, message: '归档前请填写此项' }]
+    : undefined;
+  const guidance = [home?.program, home?.precautions, home?.feedback].some(
+    (v) => v?.trim(),
+  )
+    ? mandatory
+    : undefined;
+  return (
+    <>
+      <div className={css.grid}>
+        <Form.Item
+          label={`实际联系时间 · ${timezone}`}
+          name="performed_at"
+          rules={mandatory}
+        >
+          <DatePicker
+            showTime
+            format="YYYY-MM-DD HH:mm:ss"
+            placeholder="按实际发生时间填写"
+          />
+        </Form.Item>
+        <Form.Item label="联系渠道" name="method" rules={mandatory}>
+          <Select options={choices(methods)} />
+        </Form.Item>
+      </div>
+      <Form.Item label="联系结果" name="outcome" rules={mandatory}>
+        <Radio.Group options={choices(S.outcomes)} />
+      </Form.Item>
+      {time && time.format('YYYY-MM-DD') < due && (
+        <ProFormText
+          name="early_reason"
+          rules={mandatory}
+          label="提前随访原因"
+          fieldProps={{ maxLength: 2000 }}
+        />
+      )}
+      {result === 'NoAnswer' ? (
+        <Alert type="info" title="未接通将保留本次尝试，归档后任务仍待随访。" />
+      ) : (
+        result && (
+          <>
+            <div className={css.grid}>
+              <Form.Item label="联系对象" name="respondent" rules={mandatory}>
+                <Select
+                  options={choices(people).filter(
+                    (o) => !connected || o.value !== 'NotReached',
+                  )}
+                />
+              </Form.Item>
+              <Form.Item
+                label="已核实对象身份"
+                name="identity_confirmed"
+                rules={
+                  archive && connected
+                    ? [
+                        {
+                          validator: (_, v) =>
+                            v === true
+                              ? Promise.resolve()
+                              : Promise.reject(
+                                  new Error('成功联系须核实对象身份'),
+                                ),
+                        },
+                      ]
+                    : mandatory
+                }
+              >
+                <Radio.Group
+                  options={[
+                    { label: '是', value: true },
+                    { label: '否', value: false },
+                  ]}
+                />
+              </Form.Item>
+            </div>
+            {['Other', 'Guardian'].includes(respondent) && (
+              <ProFormText
+                name="relationship"
+                rules={mandatory}
+                label="与患者关系"
+                fieldProps={{ maxLength: 200 }}
+              />
+            )}
+            {!connected && (
+              <Alert
+                type="warning"
+                title="归档后此节点将作为未完成关闭，后续可在计划内安排补访。"
+              />
+            )}
+          </>
+        )
+      )}
+      {connected &&
+        questions.map((q) => (
+          <Form.Item
+            name={['answers', q.key]}
+            key={q.key}
+            label={q.label}
+            required={q.required}
+            extra={
+              q.scale
+                ? `${q.scale.minimum} ${q.scale.lower_label} — ${q.scale.maximum} ${q.scale.upper_label}，步长 ${q.scale.step}`
+                : undefined
+            }
+          >
+            {Answer({ question: q })}
+          </Form.Item>
+        ))}
+      <ProFormTextArea
+        name="summary"
+        rules={mandatory}
+        label={connected ? '随访结论' : '联系情况或未完成原因'}
+        fieldProps={{ maxLength: 4000, rows: 2 }}
+      />
+      {connected && (
+        <>
+          <Form.Item name="needs_action" rules={mandatory} label="后续处置">
+            <Radio.Group
+              options={choices(needs).filter((x) => x.value !== 'NotAssessed')}
+            />
+          </Form.Item>
+          {verified &&
+            ['Patient', 'Guardian', 'Other'].includes(respondent) && (
+              <div className={css.guidance}>
+                <strong>居家康复指导</strong>
+                <p>按实际沟通填写。登记指导时请同时记录内容与注意事项。</p>
+                <div className={css.grid}>
+                  <ProFormTextArea
+                    name={['home', 'program']}
+                    rules={guidance}
+                    label="实际指导内容"
+                    fieldProps={{ rows: 2, maxLength: 2000 }}
+                  />
+                  <ProFormTextArea
+                    name={['home', 'precautions']}
+                    rules={guidance}
+                    label="注意事项"
+                    fieldProps={{ rows: 2, maxLength: 2000 }}
+                  />
+                </div>
+                <ProFormTextArea
+                  name={['home', 'feedback']}
+                  label="执行反馈"
+                  fieldProps={{ rows: 2, maxLength: 2000 }}
+                />
+              </div>
+            )}
+          {follow && (
+            <>
+              <ProFormTextArea
+                name="action_plan"
+                rules={mandatory}
+                label="后续处置安排"
+                fieldProps={{ maxLength: 4000, rows: 2 }}
+              />
+              {revisit ? (
+                <Alert
+                  type="info"
+                  title="已有待核对的复诊提醒，请先办理原提醒。"
+                />
+              ) : (
+                <Form.Item
+                  label="复诊提醒日期（选填）"
+                  name="revisit_on"
+                  extra="归档后进入本人站内待办，不自动预约或通知患者。"
+                >
+                  <DatePicker minDate={time || undefined} />
+                </Form.Item>
+              )}
+            </>
+          )}
+        </>
+      )}
+    </>
+  );
+}
+function AttemptForm({ data, actions }: { data: S.Task; actions: S.Actions }) {
+  const { task: t, draft, snapshot } = data;
+  const [form] = Form.useForm();
+  const [changed, mark] = useState(false);
   const [discard, toggle] = useState(false);
   const v = draft?.values;
   const goRecord = (receipt: S.Receipt): S.Target => ({
@@ -174,36 +462,13 @@ function AttemptForm({ data, actions }: { data: S.Task; actions: S.Actions }) {
             performed_at: v?.performed_at ? dayjs(v.performed_at) : null,
             revisit_on: v?.revisit_on ? dayjs(v.revisit_on) : null,
           }}
-          onValuesChange={() => {
+          onValuesChange={(changes) => {
+            resetContact(changes, form);
             mark(true);
             actions.dirty();
           }}
           onFinish={async (f) => {
-            const completed = f.outcome === 'Completed',
-              missed = f.outcome === 'NoAnswer';
-            const needsAction = completed && f.needs_action === 'Yes';
-            const values: S.Values = {
-              performed_at:
-                f.performed_at?.format('YYYY-MM-DD HH:mm:ss') || null,
-              method: f.method || '',
-              outcome: f.outcome || '',
-              respondent: missed ? 'NotReached' : f.respondent || '',
-              relationship:
-                !missed && ['Other', 'Guardian'].includes(f.respondent)
-                  ? f.relationship || ''
-                  : '',
-              identity_confirmed: missed
-                ? false
-                : (f.identity_confirmed ?? null),
-              answers: completed ? f.answers || {} : {},
-              summary: f.summary || '',
-              needs_action: completed ? f.needs_action || '' : 'NotAssessed',
-              action_plan: needsAction ? f.action_plan || '' : '',
-              early_reason: f.early_reason || '',
-              ...(needsAction && f.revisit_on
-                ? { revisit_on: f.revisit_on.format('YYYY-MM-DD') }
-                : {}),
-            };
+            const values = contactValues(f);
             await actions.write('save_record', {
               followup_task: t.name,
               values,
@@ -212,120 +477,11 @@ function AttemptForm({ data, actions }: { data: S.Task; actions: S.Actions }) {
             return false;
           }}
         >
-          <div className={css.grid}>
-            <Form.Item
-              label={`实际联系时间 · ${actions.options.timezone}`}
-              name="performed_at"
-            >
-              <DatePicker
-                showTime
-                format="YYYY-MM-DD HH:mm:ss"
-                placeholder="按实际发生时间填写"
-              />
-            </Form.Item>
-            <Form.Item label="联系渠道" name="method">
-              <Select options={choices(methods)} />
-            </Form.Item>
-          </div>
-          <Form.Item label="联系结果" name="outcome">
-            <Radio.Group options={choices(S.outcomes)} />
-          </Form.Item>
-          {time && time.format('YYYY-MM-DD') < t.due_on && (
-            <ProFormText
-              name="early_reason"
-              label="提前随访原因"
-              fieldProps={{ maxLength: 2000 }}
-            />
-          )}
-          {result === 'NoAnswer' ? (
-            <Alert
-              type="info"
-              title="未接通将保留本次尝试，归档后任务仍待随访。"
-            />
-          ) : (
-            result && (
-              <>
-                <div className={css.grid}>
-                  <Form.Item label="联系对象" name="respondent">
-                    <Select
-                      options={choices(people).filter(
-                        (o) => !connected || o.value !== 'NotReached',
-                      )}
-                    />
-                  </Form.Item>
-                  <Form.Item label="已核实对象身份" name="identity_confirmed">
-                    <Radio.Group
-                      options={[
-                        { label: '是', value: true },
-                        { label: '否', value: false },
-                      ]}
-                    />
-                  </Form.Item>
-                </div>
-                {['Other', 'Guardian'].includes(respondent) && (
-                  <ProFormText
-                    name="relationship"
-                    label="与患者关系"
-                    fieldProps={{ maxLength: 200 }}
-                  />
-                )}
-                {!connected && (
-                  <Alert
-                    type="warning"
-                    title="归档后此节点将作为未完成关闭，后续可在计划内安排补访。"
-                  />
-                )}
-              </>
-            )
-          )}
-          {connected &&
-            snapshot.questions.map((q) => (
-              <Form.Item
-                name={['answers', q.key]}
-                key={q.key}
-                label={q.label}
-                required={q.required}
-                extra={
-                  q.scale
-                    ? `${q.scale.minimum} ${q.scale.lower_label} — ${q.scale.maximum} ${q.scale.upper_label}，步长 ${q.scale.step}`
-                    : undefined
-                }
-              >
-                {Answer({ question: q })}
-              </Form.Item>
-            ))}
-          <ProFormTextArea
-            name="summary"
-            label={connected ? '随访结论' : '联系情况或未完成原因'}
-            fieldProps={{ maxLength: 4000, rows: 2 }}
+          <ContactFields
+            timezone={actions.options.timezone}
+            due={t.due_on}
+            questions={snapshot.questions}
           />
-          {connected && (
-            <>
-              <Form.Item name="needs_action" label="后续处置">
-                <Radio.Group
-                  options={choices(needs).filter(
-                    (x) => x.value !== 'NotAssessed',
-                  )}
-                />
-              </Form.Item>
-              {follow && (
-                <>
-                  <ProFormTextArea
-                    name="action_plan"
-                    label="后续处置安排"
-                    fieldProps={{ maxLength: 4000, rows: 2 }}
-                  />
-                  <Form.Item
-                    label="复诊提醒日期（选填）"
-                    name="revisit_on"
-                    extra="归档后进入本人站内待办，不自动预约或通知患者。"
-                  >
-                    <DatePicker minDate={time || undefined} />
-                  </Form.Item>
-                </>
-              )}
-            </>
-          )}
           <div className={css.footer}>
             {draft && (
               <Button danger disabled={changed} onClick={() => toggle(true)}>
