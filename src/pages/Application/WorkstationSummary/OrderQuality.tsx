@@ -211,10 +211,14 @@ function Entry({ row, onDispatch }: { row: Order } & Navigate) {
   );
 }
 
-function Queue({ data, onDispatch }: { data: Board } & Navigate) {
+function Queue({
+  data,
+  onDispatch,
+  initialSignal,
+}: { data: Board; initialSignal?: Signal } & Navigate) {
   const flagged = data.rows.filter((r) => r.flags.length).length;
   const [selection, setSelection] = useState<Selection>(
-    flagged ? 'flagged' : 'all',
+    initialSignal ?? (flagged ? 'flagged' : 'all'),
   );
   const [term, setTerm] = useState('');
   const [drill, setDrill] = useState<{
@@ -366,7 +370,11 @@ function Queue({ data, onDispatch }: { data: Board } & Navigate) {
   );
 }
 
-function Results({ filter, onDispatch }: { filter: Filter } & Navigate) {
+export function Results({
+  filter,
+  onDispatch,
+  initialSignal,
+}: { filter: Filter; initialSignal?: Signal } & Navigate) {
   const { state, retry } = useRead<Board | { limit_exceeded: true }>(
     'order_quality.get_board',
     filter,
@@ -381,7 +389,7 @@ function Results({ filter, onDispatch }: { filter: Filter } & Navigate) {
       />
     );
   return typeof state === 'object' && validBoard(state, filter) ? (
-    <Queue data={state} onDispatch={onDispatch} />
+    <Queue data={state} onDispatch={onDispatch} initialSignal={initialSignal} />
   ) : (
     <Feedback state={state} retry={retry} />
   );

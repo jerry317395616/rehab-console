@@ -1,0 +1,184 @@
+.bar > span {
+  height: 100%;
+  display: block;
+  background: #319387;
+  border-radius: 4px;
+}
+.board {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  color: var(--heading);
+  line-height: 1.55;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.line,
+.issue,
+.distribution,
+.flags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  align-items: center;
+  justify-content: space-between;
+}
+.line > span,
+.board small,
+.board p,
+.note {
+  font-size: 13px;
+  color: var(--secondary);
+  overflow-wrap: anywhere;
+}
+.board p {
+  margin: 5px 0 0;
+}
+.line [class~="ant-input-affix-wrapper"] {
+  width: min(100%, 196px);
+}
+.board b {
+  color: var(--teal);
+}
+.tiles {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.tiles button,
+.flags button {
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+  text-align: left;
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.tiles button {
+  display: grid;
+  align-content: start;
+  gap: 4px;
+  padding: 12px 14px;
+}
+.tiles button > span {
+  font-size: 13px;
+  font-weight: 500;
+}
+.board .tiles strong {
+  font-size: 23px;
+  line-height: 1.35;
+  font-weight: 650;
+}
+.tiles button[aria-pressed="true"],
+.tiles button:hover,
+.tiles button:focus-visible {
+  border-color: #39978a;
+  background: #edf9f6;
+}
+.tiles button[aria-pressed="true"] strong,
+.tiles button > span > span {
+  color: #12685e;
+}
+.flags {
+  justify-content: flex-start;
+  gap: 8px;
+}
+.flags button {
+  color: #935012;
+  border-color: #f2dab7;
+  background: #fffbf3;
+  font-size: 13px;
+  padding: 6px 10px;
+}
+.flags button:hover {
+  border-color: #d6933c;
+  background: #fff3df;
+}
+.board details {
+  padding: 0 2px;
+}
+.board summary {
+  color: var(--teal);
+  cursor: pointer;
+}
+.board h4 {
+  margin: 16px 0 2px;
+  font-size: 14px;
+}
+.board [class~="ant-pro-card"] {
+  min-width: 0;
+}
+.board [class~="ant-pagination"] {
+  margin-top: 12px;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+}
+.note {
+  padding: 9px 12px;
+  border-radius: 8px;
+  background: #f2f7fa;
+}
+.item,
+.issue {
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+}
+.item > .line {
+  margin: 4px 0;
+}
+.issue > div {
+  flex: 1 1 180px;
+}
+.item:last-child,
+.issue:last-child {
+  border: 0;
+  padding-bottom: 2px;
+}
+.distribution {
+  background: #f5f9fa;
+  border-radius: 8px;
+  padding: 8px 10px;
+}
+.bar {
+  height: 6px;
+  margin: 9px 0 6px;
+  background: #e9eff3;
+  border-radius: 4px;
+  overflow: hidden;
+}
+
+@container (max-width: 720px) {
+  .tiles {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .tiles button {
+    padding: 10px 12px;
+    gap: 2px;
+  }
+  .board .tiles strong {
+    font-size: 20px;
+  }
+}
+@container (max-width: 390px) {
+  .tiles button {
+    padding: 9px;
+  }
+  .line [class~="ant-input-affix-wrapper"] {
+    width: 100%;
+  }
+  .line > span,
+  .board p,
+  .board small,
+  .note {
+    font-size: 12px;
+  }
+  .tiles button > span {
+    font-size: 12px;
+  }
+  .flags {
+    gap: 4px;
+  }
+}

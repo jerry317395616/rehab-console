@@ -256,9 +256,22 @@ export default function WorkstationSummary({ variant, onOpen }: Props) {
           />
         )}
         {quality && dispatch ? (
-          <OrderQuality onDispatch={(key) => onOpen(dispatch.item_id, key)} />
+          <>
+            {!enabled && (
+              <div className={styles.meta}>
+                查看科室质控需「运营分析」专项授权，个人工作量还需「绩效审核」授权。
+              </div>
+            )}
+            <OrderQuality onDispatch={(key) => onOpen(dispatch.item_id, key)} />
+          </>
         ) : operations ? (
-          <Operations />
+          <Operations
+            onDispatch={
+              canCheck && dispatch
+                ? (key) => onOpen(dispatch.item_id, key)
+                : undefined
+            }
+          />
         ) : (
           summary && (
             <>

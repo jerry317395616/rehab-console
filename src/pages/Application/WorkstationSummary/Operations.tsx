@@ -8,10 +8,13 @@ import { ProCard, StatisticCard } from '@ant-design/pro-components';
 import { Alert, Button, Empty, Segmented, Select, Skeleton } from 'antd';
 import dayjs from 'dayjs';
 import { useState } from 'react';
+import DepartmentBoard from './DepartmentBoard';
+import type { OnDispatch } from './departmentModel';
 import styles from './operations.module.css';
 import { type State, useRead } from './useRead';
 
 type Options = {
+  can_review_department?: boolean;
   companies: string[];
   departments: string[];
   today: string;
@@ -255,7 +258,10 @@ function Results({ filter, options }: { filter: Filter; options: Options }) {
 
 const choices = (names: string[]) =>
   names.map((name) => ({ label: name, value: name }));
-function Dashboard({ options }: { options: Options }) {
+type Props = { onDispatch?: OnDispatch };
+function Dashboard({ options, onDispatch }: { options: Options } & Props) {
+  const [review, setReview] = useState(false);
+  const single = options.departments.length === 1 ? options.departments[0] : '';
   const [filter, setFilter] = useState<Filter>({
     company: options.companies.length === 1 ? options.companies[0] : '',
     department: '',
@@ -265,6 +271,20 @@ function Dashboard({ options }: { options: Options }) {
   const { company, department, days } = filter;
   return (
     <>
+      {options.can_review_department === true && (
+        <Segmented
+          value={review ? 'quality' : 'overview'}
+          options={[
+            { label: '治疗概览', value: 'overview' },
+            { label: '科室质控', value: 'quality' },
+          ]}
+          onChange={(v) => {
+            setReview(v === 'quality');
+            if (v === 'quality' && !department && single)
+              setFilter({ ...filter, department: single });
+          }}
+        />
+      )}
       <div className={styles.filters}>
         <Select
           aria-label="统计机构"
@@ -273,14 +293,18 @@ function Dashboard({ options }: { options: Options }) {
           options={choices(options.companies)}
           value={company || undefined}
           onChange={(value) =>
-            setFilter({ ...filter, company: value, department: '' })
+            setFilter({
+              ...filter,
+              company: value,
+              department: review ? single : '',
+            })
           }
         />
         <Select
           aria-label="统计科室"
           showSearch
-          allowClear
-          placeholder="全部授权科室"
+          allowClear={!review}
+          placeholder={review ? '请选择科室' : '全部授权科室'}
           disabled={!company || !options.departments.length}
           options={choices(options.departments)}
           value={department || undefined}
@@ -304,7 +328,21 @@ function Dashboard({ options }: { options: Options }) {
           onClick={() => setRevision((v) => v + 1)}
         />
       </div>
-      {company ? (
+      {company && review ? (
+        department ? (
+          <DepartmentBoard
+            key={JSON.stringify([company, department, days, revision])}
+            filter={filter}
+            zone={options.timezone}
+            onDispatch={onDispatch}
+          />
+        ) : (
+          <Empty
+            image={Empty.PRESENTED_IMAGE_SIMPLE}
+            description="请选择一个授权科室查看质控指标"
+          />
+        )
+      ) : company ? (
         <Results
           key={JSON.stringify([company, department, days, revision])}
           filter={filter}
@@ -320,7 +358,7 @@ function Dashboard({ options }: { options: Options }) {
   );
 }
 
-export default function Operations() {
+export default function Operations({ onDispatch }: Props) {
   const { state, retry } = useRead<Options>(
     'workstation_summary.operations_options',
   );
@@ -329,7 +367,7 @@ export default function Operations() {
       {typeof state !== 'object' || !validOptions(state) ? (
         <Feedback state={state} retry={retry} />
       ) : state.companies.length ? (
-        <Dashboard options={state} />
+        <Dashboard options={state} onDispatch={onDispatch} />
       ) : (
         <Empty
           image={Empty.PRESENTED_IMAGE_SIMPLE}
