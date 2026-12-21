@@ -35,6 +35,10 @@ export type Arrival = {
   status: string;
   label: string;
   actual_at?: string;
+  modified?: string;
+  queue_number?: string;
+  calls?: number;
+  last_called_at?: string;
   reason?: string;
 };
 export type Readiness = {
@@ -56,6 +60,10 @@ export type TaskRow = {
   ends_at: string;
   assigned_to_name: string;
   phase: keyof typeof phases;
+  flag?: string;
+  attention?: boolean;
+  actual_start?: string;
+  actual_end?: string;
   claim_notice?: string;
   arrival?: Arrival;
   execution?: Readiness;
@@ -65,6 +73,23 @@ export type Risk = {
   label: string;
   result: string;
   finding?: string;
+};
+export const arrivalActions = {
+  checkin_call: '叫号',
+  checkin_present: '确认到场',
+  checkin_miss: '登记过号',
+  checkin_requeue: '重新排队',
+} as const;
+export type ArrivalAction = keyof typeof arrivalActions;
+export type EndDraft = {
+  name: string;
+  status: 'Saved' | 'Prepared' | 'Consumed' | 'Discarded';
+  form_kind: 'End' | 'Interrupt';
+  revision: number;
+  based_on: string;
+  recorded_at: string;
+  execution: string;
+  content?: Record<string, unknown>;
 };
 export type Check = { name: string };
 export type Run = {
@@ -97,6 +122,8 @@ export type TaskDetail = {
     equipment_label?: string;
     clinical_notes_snapshot?: string;
     therapy_session?: string;
+    closed_at?: string;
+    close_reason?: string;
     execution: Readiness;
   };
   identity: { patient_name: string; care_setting?: string };
@@ -113,7 +140,23 @@ export type TaskDetail = {
   own: boolean;
   now: string;
   timezone: string;
-  billing?: ChargeProgress;
+  billing?: ChargeProgress | { state: 'Referred' } | { state: 'Unverified' };
+  checkin_actions?: ArrivalAction[];
+  handoff?: {
+    status:
+      | 'PendingReview'
+      | 'Reviewed'
+      | 'MakeupScheduled'
+      | 'Unavailable'
+      | 'NeedsHandoff';
+    receiver?: string;
+    reason?: string;
+    handling?: string;
+    recorded_at?: string;
+    received?: boolean;
+    decision?: string;
+    makeup_task?: string;
+  };
   onsite?: {
     clinical_ready?: boolean;
     can_verify?: boolean;
@@ -130,7 +173,8 @@ export type TaskDetail = {
   run: {
     execution?: Run;
     units: string[];
-    draft?: { name: string; content?: Record<string, unknown> };
+    draft?: EndDraft;
+    can_save_draft?: boolean;
     can_record: boolean;
     observations: {
       name: string;

@@ -36,9 +36,16 @@ type Query = {
   current: number;
   page_size: number;
 };
-type Page = { data: TaskRow[]; total: number; success: boolean };
+type Page = {
+  data: TaskRow[];
+  total: number;
+  success: boolean;
+  counts?: Record<string, number>;
+  now?: string;
+};
 const tabs = [
   { key: '', label: '全部' },
+  { key: 'Attention', label: '待关注' },
   ...Object.entries(phases).map(([key, value]) => ({ key, label: value.text })),
 ];
 const statuses = {
@@ -67,6 +74,7 @@ function attention(row: TaskRow) {
   const notes = [
     ...new Set(
       [
+        row.flag,
         row.arrival?.reason,
         row.execution?.order_ready === false && row.execution.reason,
         row.phase === 'Claim' && row.claim_notice,
@@ -74,7 +82,36 @@ function attention(row: TaskRow) {
     ),
   ];
   if (!notes.length) return null;
-  return <span className={styles.reason}>{notes.join(' ')}</span>;
+  if (row.attention === false && notes.length === 1 && row.flag)
+    return <small>{row.flag}</small>;
+  return (
+    <div className={styles.cell}>
+      {notes.map(
+        (note) =>
+          note && (
+            <span key={note} className={styles.reason}>
+              {note}
+            </span>
+          ),
+      )}
+    </div>
+  );
+}
+
+function Timing({ row }: { row: TaskRow }) {
+  if (row.actual_start)
+    return (
+      <small>
+        实际 {row.actual_start.slice(11, 16)}–
+        {row.actual_end?.slice(11, 16) || '进行中'}
+      </small>
+    );
+  if (!row.arrival?.queue_number) return null;
+  return (
+    <small>
+      {row.arrival.label} · {row.arrival.queue_number}
+    </small>
+  );
 }
 
 export default function TherapistWorkstation({
@@ -119,7 +156,9 @@ export default function TherapistWorkstation({
               ? initialDate
               : value.date,
           tab:
-            initialTab && Object.hasOwn(phases, initialTab) ? initialTab : '',
+            initialTab && tabs.some((t) => t.key === initialTab)
+              ? initialTab
+              : '',
           keyword: '',
           current: 1,
           page_size: 20,
@@ -188,7 +227,15 @@ export default function TherapistWorkstation({
     filter({ date: dayjs(query.date).add(offset, 'day').format('YYYY-MM-DD') });
   const action = (row: TaskRow) => (
     <Button type="link" size="small" onClick={() => setSelected(row.name)}>
-      打开任务
+      {row.phase === 'Completed'
+        ? '查看回执'
+        : row.phase === 'Exception'
+          ? '查看情况'
+          : row.phase === 'Running'
+            ? '执行记录'
+            : row.phase === 'Review'
+              ? '核对记录'
+              : '打开任务'}
     </Button>
   );
   const columns: ProColumns<TaskRow>[] = mobile
@@ -206,6 +253,7 @@ export default function TherapistWorkstation({
               <span>
                 {time(row)} · {row.assigned_to_name}
               </span>
+              <Timing row={row} />
               {attention(row)}
               <div className={styles.line}>
                 <small>{row.rehab_order}</small>
@@ -234,14 +282,20 @@ export default function TherapistWorkstation({
               <span>{row.therapy_type}</span>
               <small>{row.assigned_to_name}</small>
               {compact && <small>{time(row)}</small>}
+              {compact && <Timing row={row} />}
             </div>
           ),
         },
         {
           title: '预约时段',
-          width: 132,
+          width: 174,
           hideInTable: compact,
-          render: (_, row) => <span className={styles.time}>{time(row)}</span>,
+          render: (_, row) => (
+            <div className={styles.cell}>
+              <span className={styles.time}>{time(row)}</span>
+              <Timing row={row} />
+            </div>
+          ),
         },
         {
           title: compact ? '进度 / 待核对' : '任务进度',
@@ -286,14 +340,37 @@ export default function TherapistWorkstation({
           ),
           right: !compact && (
             <span className={styles.zone}>
-              <ClockCircleOutlined /> {options.timezone}
+              <ClockCircleOutlined /> {current?.page?.now?.slice(11, 16)}{' '}
+              {options.timezone}
             </span>
           ),
         }}
         activeKey={query.tab}
         onChange={(tab) => filter({ tab })}
-        items={tabs}
-        tabBarGutter={mobile ? 16 : 24}
+        items={tabs.map(({ key, label }) => {
+          const count = current?.page?.counts?.[key || 'all'];
+          return {
+            key,
+            label: (
+              <span className={styles.label}>
+                {label}
+                {count != null && (
+                  <span
+                    aria-hidden="true"
+                    className={
+                      key === 'Attention' && count
+                        ? styles.alertCount
+                        : styles.count
+                    }
+                  >
+                    {count}
+                  </span>
+                )}
+              </span>
+            ),
+          };
+        })}
+        tabBarGutter={compact ? 14 : 18}
       />
       <ProCard
         className={panel.workspacePanel}
@@ -394,6 +471,7 @@ export default function TherapistWorkstation({
           />
         ) : (
           <ProTable<TaskRow>
+            rowClassName={(row) => (row.attention ? styles.needsCheck : '')}
             columns={columns}
             rowKey="name"
             loading={!current}

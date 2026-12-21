@@ -30,7 +30,6 @@ import {
 } from 'antd';
 import dayjs from 'dayjs';
 import { useEffect, useRef, useState } from 'react';
-import { chargeProgressText } from '../ChargeCatalog/executionChargeService';
 import { errorMessage } from '../ChargeCatalog/feedback';
 import {
   ClinicalFormGroup,
@@ -39,10 +38,19 @@ import {
 } from '../PatientIntake/ClinicalSection';
 import styles from '../PatientIntake/clinical.module.css';
 import { PatientIdentity } from '../PatientIntake/PatientIdentity';
-import { call, command, load, type TaskDetail } from './service';
+import {
+  arrivalActions,
+  call,
+  command,
+  type EndDraft,
+  load,
+  type TaskDetail,
+} from './service';
+import { ProgressStrip, Receipt, RunningTime } from './TaskProgress';
 import { useInterruptionReceivers } from './useInterruptionReceivers';
 
 const titles = {
+  ...arrivalActions,
   arrival: '登记到诊',
   claim: '确认接单',
   identity: '核对患者身份',
@@ -56,6 +64,10 @@ const titles = {
 } as const;
 type Mode = keyof typeof titles;
 const receipts: Record<Mode, string> = {
+  checkin_call: '已登记叫号',
+  checkin_present: '已确认患者到场',
+  checkin_miss: '已登记过号，患者返回后可重新排队',
+  checkin_requeue: '已重新排队，保留原候诊号',
   arrival: '已登记到诊',
   claim: '已接单',
   identity: '患者身份核对通过',
@@ -185,7 +197,7 @@ export default function TaskDrawer({
     return result;
   }
 
-  async function submit(values: Record<string, unknown>) {
+  async function submit(values: Record<string, unknown>, saveOnly = false) {
     if (!content || !task || !mode || writing.current) return false;
     writing.current = true;
     setBusy(true);
@@ -201,11 +213,28 @@ export default function TaskDrawer({
     let identityMismatch = false;
     try {
       switch (mode) {
+        case 'checkin_call':
+        case 'checkin_present':
+        case 'checkin_miss':
+        case 'checkin_requeue':
+          if (!content.checkin_actions?.includes(mode) || !content.own || run)
+            return false;
+          await perform(mode, {
+            name: task.name,
+            task_version: task.modified,
+            expected_modified: content.arrival.modified || '',
+            reason: values.reason || '',
+          });
+          break;
         case 'arrival':
           await perform('checkin_arrive', {
             ...base,
-            ...values,
             actual_at: values.actual_at,
+            patient_id: values.patient_id,
+            patient_name: values.patient_name,
+            method: values.method,
+            reason: values.reason,
+            identity_confirmed: values.identity_confirmed,
           });
           break;
         case 'claim':
@@ -252,9 +281,52 @@ export default function TaskDrawer({
           });
           break;
         case 'finish':
+          if (saveOnly) {
+            if (!content.run.can_save_draft || !run || !content.run.can_record)
+              return false;
+            const body = {
+              name: task.name,
+              expected_modified: run.modified,
+              form_kind: 'End',
+              content_json: JSON.stringify({
+                amount: String(values.amount ?? ''),
+                unit: values.unit || '',
+                result: values.result || '',
+                reaction: values.reaction || '',
+                time_mode: 'Now',
+              }),
+              draft_revision: content.run.draft?.name || '',
+            };
+            const key = JSON.stringify(['save_draft', body]);
+            if (lastRequest.current?.key !== key)
+              lastRequest.current = { key, id: crypto.randomUUID() };
+            const receipt = await call<{
+              draft: EndDraft;
+              is_current: boolean;
+              execution_status: string;
+            }>('execution_draft_api', 'save_draft', {
+              ...body,
+              request_id: lastRequest.current.id,
+            });
+            if (
+              !receipt?.is_current ||
+              receipt.execution_status !== 'Running' ||
+              receipt.draft?.execution !== run.name ||
+              receipt.draft?.status !== 'Saved'
+            ) {
+              setError(
+                '草稿版本或执行状态已变化，本页输入已保留。请核对后刷新任务。',
+              );
+              return false;
+            }
+            lastRequest.current = undefined;
+            break;
+          }
           await perform('execution_finish', {
             ...base,
-            ...values,
+            result: values.result,
+            reaction: values.reaction,
+            unit: values.unit,
             expected_modified: run?.modified,
             amount: String(values.amount),
             time_mode: 'Now',
@@ -265,6 +337,9 @@ export default function TaskDrawer({
           await perform('interrupt_submit', {
             ...base,
             receiver: values.receiver,
+            ...(content.run.draft?.name
+              ? { end_draft_revision: content.run.draft.name }
+              : {}),
             reason: values.reason,
             handling: values.handling,
             result: values.result,
@@ -297,13 +372,22 @@ export default function TaskDrawer({
               type: 'warning',
               title: '现场身份核对未通过，请重新核实患者身份和本次安排。',
             }
-          : { type: 'success', title: receipts[mode] },
+          : {
+              type: 'success',
+              title: saveOnly
+                ? '本人草稿已保存，治疗仍在执行。'
+                : receipts[mode],
+            },
       );
       setMode(undefined);
       reload();
       return true;
     } catch (reason) {
-      setError(errorMessage(reason));
+      setError(
+        saveOnly
+          ? `草稿保存未确认，输入仍保留在本页。${errorMessage(reason)}`
+          : errorMessage(reason),
+      );
       return false;
     } finally {
       writing.current = false;
@@ -333,6 +417,20 @@ export default function TaskDrawer({
       }
       open
       size="min(920px, 100vw)"
+      extra={
+        content &&
+        !mode &&
+        !error && (
+          <Button
+            icon={<ReloadOutlined />}
+            disabled={busy}
+            size="small"
+            onClick={reload}
+          >
+            刷新任务
+          </Button>
+        )
+      }
       onClose={() => leave(onClose)}
     >
       <div className={styles.workspace}>
@@ -370,6 +468,7 @@ export default function TaskDrawer({
         {!content && !error && <Spin />}
         {content && task && (
           <>
+            <ProgressStrip content={content} arrived={atClinic} />
             <ClinicalSection
               icon={<SolutionOutlined />}
               title={content.identity.patient_name}
@@ -404,19 +503,27 @@ export default function TaskDrawer({
                         .join(' · '),
                   },
                   { title: '医院时区', render: () => content.timezone },
-                  ...(content.billing
+                  ...(content.arrival.queue_number
                     ? [
                         {
-                          title: '收费进度',
+                          title: '候诊号',
                           render: () =>
-                            content.billing &&
-                            chargeProgressText(content.billing),
+                            [
+                              content.arrival.queue_number,
+                              content.arrival.calls
+                                ? `已叫号 ${content.arrival.calls} 次`
+                                : '',
+                              content.arrival.last_called_at?.slice(11, 16),
+                            ]
+                              .filter(Boolean)
+                              .join(' · '),
                         },
                       ]
                     : []),
                 ]}
               />
             </ClinicalSection>
+            <Receipt content={content} />
             {task.clinical_notes_snapshot && (
               <Alert
                 type="info"
@@ -440,7 +547,11 @@ export default function TaskDrawer({
               <Alert
                 type="warning"
                 showIcon
-                title="暂不可登记到诊"
+                title={
+                  content.arrival.queue_number
+                    ? '暂不可办理候诊'
+                    : '暂不可登记到诊'
+                }
                 description={content.arrival_blocker}
               />
             )}
@@ -498,6 +609,7 @@ export default function TaskDrawer({
                 title="本次治疗执行"
                 icon={<FieldTimeOutlined />}
               >
+                <RunningTime content={content} />
                 <ProDescriptions
                   column={{ xs: 1, sm: 2, md: 2, lg: 2, xl: 2, xxl: 2 }}
                   size="small"
@@ -532,9 +644,37 @@ export default function TaskDrawer({
                 ))}
               </Space>
             )}
+            {content.run.can_record &&
+              content.run.draft?.status === 'Saved' && (
+                <Alert
+                  type="info"
+                  showIcon
+                  title={`本人草稿 · 第 ${content.run.draft.revision} 版 · ${content.run.draft.recorded_at.slice(0, 16)}`}
+                  description={
+                    content.run.draft.based_on !== run?.modified
+                      ? '草稿保存后执行记录已更新，请重新核对最新观察。'
+                      : '草稿未提交，未结束治疗或生成收费单。'
+                  }
+                />
+              )}
+            {content.run.can_record &&
+              content.run.draft?.status === 'Prepared' && (
+                <Alert
+                  type="warning"
+                  showIcon
+                  title="已有待提交版本，请在原登记入口核对提交结果。"
+                />
+              )}
             {!mode && (
               <Space wrap>
                 {content.can_arrive && button('arrival', true)}
+                {!run &&
+                  content.own &&
+                  content.checkin_actions?.map((key) => (
+                    <span key={key}>
+                      {button(key, key === 'checkin_requeue')}
+                    </span>
+                  ))}
                 {atClinic &&
                   content.capabilities.can_accept &&
                   button('claim', true)}
@@ -557,8 +697,18 @@ export default function TaskDrawer({
                 {content.run.can_record && (
                   <>
                     {button('observe')}
-                    {button('finish', true)}
-                    {button('interrupt')}
+                    {content.run.draft?.status !== 'Prepared' && (
+                      <>
+                        {canEditEnd(content) ? (
+                          button('finish', true)
+                        ) : (
+                          <Typography.Text type="warning">
+                            请在原登记入口核对补录、模板或中断草稿。
+                          </Typography.Text>
+                        )}
+                        {button('interrupt')}
+                      </>
+                    )}
                   </>
                 )}
                 {content.capabilities.can_not_complete &&
@@ -607,6 +757,19 @@ export default function TaskDrawer({
   );
 }
 
+function canEditEnd(content: TaskDetail) {
+  const draft = content.run.draft;
+  return (
+    !draft ||
+    draft.status === 'Discarded' ||
+    (draft.status === 'Saved' &&
+      draft.form_kind === 'End' &&
+      draft.execution === content.run.execution?.name &&
+      !draft.content?.medical_template &&
+      draft.content?.time_mode !== 'Recorded')
+  );
+}
+
 function ModeForm({
   mode,
   content,
@@ -618,7 +781,10 @@ function ModeForm({
   mode: Mode;
   content: TaskDetail;
   busy: boolean;
-  submit: (value: Record<string, unknown>) => Promise<boolean>;
+  submit: (
+    value: Record<string, unknown>,
+    saveOnly?: boolean,
+  ) => Promise<boolean>;
   onEdited: () => void;
   close: () => void;
 }) {
@@ -670,7 +836,9 @@ function ModeForm({
         initialValues={{
           method: '证件与本人核对',
           actual_at: dayjs(content.now),
-          ...(mode === 'finish' ? content.run.draft?.content : undefined),
+          ...(mode === 'finish' && content.run.draft?.status === 'Saved'
+            ? content.run.draft.content
+            : undefined),
           therapy_plan: plans.length === 1 ? plans[0].value : undefined,
         }}
         onFinish={(values) => {
@@ -704,7 +872,11 @@ function ModeForm({
                   ? '确认开始治疗'
                   : interrupt
                     ? '确认中断并交接'
-                    : '确认保存',
+                    : mode === 'finish'
+                      ? '确认结束治疗'
+                      : Object.hasOwn(arrivalActions, mode)
+                        ? titles[mode]
+                        : '确认保存',
           },
           submitButtonProps: { loading: busy, disabled: busy || blocked },
           resetButtonProps: false,
@@ -713,11 +885,45 @@ function ModeForm({
               <Button onClick={close} disabled={busy}>
                 返回
               </Button>
+              {mode === 'finish' && content.run.can_save_draft && (
+                <Button
+                  disabled={busy}
+                  onClick={() => void submit(form.getFieldsValue(), true)}
+                >
+                  保存草稿
+                </Button>
+              )}
               {buttons}
             </Space>
           ),
         }}
       >
+        {Object.hasOwn(arrivalActions, mode) && (
+          <Col span={24}>
+            <Alert
+              showIcon
+              type={mode === 'checkin_miss' ? 'warning' : 'info'}
+              title={`候诊号 ${content.arrival.queue_number} · ${content.arrival.label}`}
+              description={
+                mode === 'checkin_call'
+                  ? '请在现场叫号后确认，系统仅记录叫号，不发送外部消息。'
+                  : mode === 'checkin_miss'
+                    ? '过号后不能接单或开始治疗。患者返回后可重新排队。'
+                    : mode === 'checkin_requeue'
+                      ? '保留原候诊号，按重新排队时间排队。'
+                      : '请现场确认患者已到场。开始前仍须核对身份及风险。'
+              }
+            />
+            {(mode === 'checkin_miss' || mode === 'checkin_requeue') && (
+              <ProFormTextArea
+                name="reason"
+                label="办理原因"
+                rules={[{ required: true, whitespace: true }]}
+                fieldProps={{ maxLength: 2000 }}
+              />
+            )}
+          </Col>
+        )}
         {(mode === 'arrival' || mode === 'identity') && (
           <ClinicalFormGroup title="现场身份核对">
             <ProFormText
@@ -740,6 +946,7 @@ function ModeForm({
               colProps={{ xs: 24, md: 12 }}
               name="actual_at"
               label="实际到达时间"
+              extra={`请核对实际到达时间，医院时区 ${content.timezone}`}
               rules={required}
               fieldProps={{ format: 'YYYY-MM-DD HH:mm:ss' }}
               transform={(value) => ({
@@ -823,6 +1030,16 @@ function ModeForm({
         )}
         {interrupt && (
           <ClinicalFormGroup title="中断交接">
+            {content.run.draft?.status === 'Saved' && (
+              <Col span={24}>
+                <Alert
+                  type="warning"
+                  showIcon
+                  title="已有本人草稿，请以实际中断情况重新填写"
+                  description="原草稿保留在版本记录中。本次只提交下方核对的中断事实与交接信息。"
+                />
+              </Col>
+            )}
             <Col span={24}>
               <Alert
                 style={{ marginBottom: 14, padding: '10px 12px' }}
@@ -878,12 +1095,29 @@ function ModeForm({
         )}
         {(mode === 'finish' || interrupt) && (
           <ClinicalFormGroup title="治疗执行记录">
+            {!interrupt && (
+              <Col span={24}>
+                <Typography.Paragraph type="secondary">
+                  以确认时的医院时间登记结束。暂存草稿可稍后继续填写，不会结束治疗。
+                </Typography.Paragraph>
+              </Col>
+            )}
             <ProFormDigit
               colProps={{ xs: 24, md: 12 }}
               name="amount"
               label="实际执行量"
               min={0}
-              rules={required}
+              rules={[
+                ...required,
+                {
+                  validator: (_: unknown, value: unknown) =>
+                    !interrupt && value != null && Number(value) <= 0
+                      ? Promise.reject(
+                          new Error('正常结束时实际执行量须大于零'),
+                        )
+                      : Promise.resolve(),
+                },
+              ]}
             />
             <ProFormSelect
               colProps={{ xs: 24, md: 12 }}
@@ -895,12 +1129,20 @@ function ModeForm({
             <ProFormTextArea
               name="result"
               label="实际治疗结果"
-              rules={required}
+              fieldProps={{
+                maxLength: 4000,
+                autoSize: { minRows: 2, maxRows: 6 },
+              }}
+              rules={[{ required: true, whitespace: true }]}
             />
             <ProFormTextArea
               name="reaction"
               label="患者反应"
-              rules={required}
+              fieldProps={{
+                maxLength: 4000,
+                autoSize: { minRows: 2, maxRows: 6 },
+              }}
+              rules={[{ required: true, whitespace: true }]}
             />
           </ClinicalFormGroup>
         )}

@@ -200,7 +200,7 @@ it('hides stale actions after failed refresh and retries the same query', async 
   await page.getByLabelText('搜索治疗任务').fill('患者');
   await userEvent.keyboard('{Enter}');
   await expect.poll(() => query.mock.calls.at(-1)?.[0].keyword).toBe('患者');
-  const open = page.getByRole('button', { name: '打开任务' }).first();
+  const open = page.getByRole('button', { name: '核对记录' }).first();
   await expect.element(open).toBeVisible();
   query.mockRejectedValueOnce(new Error('offline'));
   await page.getByRole('button', { name: '刷新任务队列' }).click();
@@ -213,4 +213,25 @@ it('hides stale actions after failed refresh and retries the same query', async 
     expect.objectContaining({ keyword: '患者', tab: 'Review' }),
   );
   await expect.element(retry).not.toBeInTheDocument();
+});
+
+it('filters exceptions across the scoped queue while keeping their original phase', async () => {
+  await page.viewport(1366, 768);
+  query.mockImplementation(async () => ({
+    success: true,
+    total: 1,
+    data: [{ ...task(0), flag: '已过预约时段', attention: true }],
+    counts: { all: 42, Attention: 1, Review: 1 },
+  }));
+  await mount('');
+  const tab = page.getByRole('tab', { name: '待关注' });
+  await expect.element(tab).toHaveTextContent('待关注1');
+  await tab.click();
+  await expect.element(page.getByText('已过预约时段')).toBeVisible();
+  expect(query).toHaveBeenLastCalledWith(
+    expect.objectContaining({ tab: 'Attention', current: 1 }),
+  );
+  await expect
+    .element(page.getByRole('tab', { name: '全部' }))
+    .toHaveTextContent('全部42');
 });
