@@ -1,9 +1,4 @@
-import {
-  CalendarOutlined,
-  EditOutlined,
-  LineChartOutlined,
-} from '@ant-design/icons';
-import { ProCard } from '@ant-design/pro-components';
+import { CalendarOutlined, LineChartOutlined } from '@ant-design/icons';
 import { Alert, Button, Collapse, Select, Space, Spin, Tag } from 'antd';
 import { useEffect, useState } from 'react';
 import { ProgressButton } from '../AssessmentProgress';
@@ -11,10 +6,11 @@ import { diff, directions } from '../AssessmentProgress/model';
 import { errorMessage } from '../ChargeCatalog/feedback';
 import { get } from '../ChargeCatalog/service';
 import GoalAnalysis, { analyseGoals } from './GoalAnalysis';
+import InterimActions from './InterimActions';
 import ui from './InterimReview.module.css';
 import styles from './Pathway.module.css';
 import { Goals } from './PlanPanel';
-import * as P from './pathway';
+import type * as P from './pathway';
 
 type Point = { name: string; at: string; score: number };
 type Detail = P.Bound & {
@@ -117,6 +113,7 @@ function Checkpoints({ actions, selected, choose }: Omit<Props, 'revise'>) {
             {plan.title} · V{plan.revision}
           </strong>
           <div className={styles.meta}>
+            {n.continued && <Tag color="cyan">继续方案复评</Tag>}
             {n.lines
               .map((i) =>
                 i
@@ -293,7 +290,7 @@ function Review({
   report: P.Report;
   revise: Props['revise'];
 }) {
-  const { data, bound, activity } = actions;
+  const { data, activity } = actions;
   const { focus: episode } = data;
   const final = report.stage === 'Final';
   const [view, set] = useState<{ detail: Detail; goals: P.Goal[] }>();
@@ -340,7 +337,6 @@ function Review({
   if (!view || !episode) return <Spin />;
   const { goals, detail } = view;
   const stats = analyseGoals(goals);
-  const { signed } = P.status(data);
   return (
     <>
       <ScoreCard final={final} actions={actions} detail={detail} />
@@ -394,63 +390,7 @@ function Review({
           </Button>
         </div>
       ) : (
-        <ProCard
-          variant="outlined"
-          title="治疗方案调整"
-          extra={
-            <Button
-              onClick={() => actions.panel('plans')}
-              disabled={activity === 'saving'}
-            >
-              查看与调整治疗方案
-            </Button>
-          }
-        >
-          {signed.length ? (
-            signed.map((p) => (
-              <div key={p.name} className={styles.heading}>
-                <div>
-                  <strong>
-                    {p.title} · V{p.revision}
-                  </strong>
-                  <div className={styles.meta}>
-                    {p.content.starts_on} 至 {p.content.ends_on} ·{' '}
-                    {p.content.items.length} 项治疗
-                  </div>
-                </div>
-                {P.canRevise(data, p) ? (
-                  <Button
-                    type="primary"
-                    icon={<EditOutlined aria-hidden />}
-                    disabled={activity !== 'idle'}
-                    onClick={() =>
-                      revise({
-                        ...bound,
-                        episode,
-                        plan: p.name,
-                        modified: p.modified,
-                        report: report.name,
-                      })
-                    }
-                  >
-                    按本次复评调整
-                  </Button>
-                ) : (
-                  <Tag>
-                    {P.hasSuccessor(data, p)
-                      ? '已有调整版本'
-                      : '请在方案中核对'}
-                  </Tag>
-                )}
-              </div>
-            ))
-          ) : (
-            <span>本疗程暂无可见的生效方案。</span>
-          )}
-          <div className={styles.meta}>
-            调整时带入评估依据，保存草稿并复核通过后生效。原医嘱与预约需单独处理。
-          </div>
-        </ProCard>
+        <InterimActions report={report} actions={actions} revise={revise} />
       )}
     </>
   );

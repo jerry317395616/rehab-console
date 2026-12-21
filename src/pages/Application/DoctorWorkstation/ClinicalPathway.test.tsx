@@ -1,6 +1,6 @@
 import { App, ConfigProvider } from 'antd';
 import { expect, it, vi } from 'vitest';
-import { page } from 'vitest/browser';
+import { page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-react';
 import ClinicalPathway from './ClinicalPathway';
 import type { ListedOrder } from './OrderTables';
@@ -1134,6 +1134,136 @@ it('allows prescribing only selected eligible lines and preserves their position
   });
 });
 
+it('records continuation only after an impact preview and explicit acknowledgement', async () => {
+  change.mockImplementation(async (method) =>
+    method === 'preview'
+      ? { token: 'mid-preview', orders: [] }
+      : { name: 'plan1', status: 'Effective' },
+  );
+  await start({ ...withReview, plans: [{ ...plan, own: true }] });
+  await step('中期评估').click();
+  await button('继续原方案').click();
+  const scope = {
+    ...bound,
+    episode: 'ep',
+    name: 'plan1',
+    modified: 'm1',
+    assessment: 'report',
+    action: 'continue',
+  };
+  await expect.poll(() => change.mock.calls[0]).toEqual(['preview', scope]);
+  await expect.element(button('确认继续原方案')).toBeDisabled();
+  await page.getByLabelText('继续治疗依据').fill('按本次中评核对');
+  await page.getByRole('checkbox', { name: /已核对本次中评/ }).click();
+  await expect.element(button('确认继续原方案')).toBeEnabled();
+  await page.getByLabelText('下次复评日').fill('2026-12-20');
+  await userEvent.keyboard('{Enter}');
+  await expect.element(button('确认继续原方案')).toBeDisabled();
+  await page.getByRole('checkbox', { name: /已核对本次中评/ }).click();
+  await button('确认继续原方案').click();
+  await expect
+    .poll(() => change.mock.calls.find(([m]) => m === 'transition')?.[1])
+    .toMatchObject({
+      ...scope,
+      note: '按本次中评核对',
+      confirmed: true,
+      token: 'mid-preview',
+      next_review: '2026-12-20',
+    });
+  expect(change.mock.calls.map(([m]) => m)).toEqual(['preview', 'transition']);
+});
+it('shows the saved decision and opens final assessment without writing a new task', async () => {
+  await start({
+    ...withReview,
+    plans: [
+      {
+        ...plan,
+        own: true,
+        history: [
+          {
+            action: 'Interim Continued',
+            assessment: 'report',
+            at: '2026-12-15 10:00:00',
+            actor: 'doctor',
+            note: '已核对基线',
+            next_review: '2026-12-22',
+          },
+        ],
+      },
+    ],
+    reports: [
+      ...withReview.reports,
+      {
+        name: 'f',
+        stage: 'Final',
+        status: 'Assigned',
+        assessment_template: '终评量表',
+      },
+    ],
+  });
+  await step('中期评估').click();
+  await expect.element(page.getByText(/下次复评 2026-12-22/)).toBeVisible();
+  expect(button('继续原方案').elements()).toHaveLength(0);
+  await expect.element(page.getByText(/已有 1 项终评待完成/)).toBeVisible();
+  await button('进入终评').click();
+  await expect.element(button('开立终期评估')).toBeVisible();
+  await expect
+    .element(page.getByText('终评量表', { exact: true }))
+    .toBeVisible();
+  expect(change).not.toHaveBeenCalled();
+});
+it('binds an interim pause to the selected assessment and separate appointment review', async () => {
+  change.mockImplementation(async (method) =>
+    method === 'preview'
+      ? { token: 'pause-impact', orders: [{ restricted: true }] }
+      : { name: plan.name, status: 'Suspended' },
+  );
+  await start({ ...withReview, plans: [{ ...plan, own: true }] });
+  await step('中期评估').click();
+  await button('暂停方案').click();
+  await expect.element(page.getByText(/有医嘱未获读取授权/)).toBeVisible();
+  await page.getByLabelText('办理依据').fill('本次中评后暂停');
+  await page.getByRole('checkbox', { name: /已核对当前方案/ }).click();
+  await button('确认暂停方案').click();
+  await expect
+    .poll(() => change.mock.calls[1]?.[1])
+    .toMatchObject({
+      action: 'pause',
+      assessment: 'report',
+      token: 'pause-impact',
+      confirmed: true,
+      note: '本次中评后暂停',
+    });
+  expect(change.mock.calls.map(([m]) => m)).toEqual(['preview', 'transition']);
+});
+it('keeps a decision from moving across versions and preserves its note when the preview is stale', async () => {
+  change.mockImplementation(async (method) => {
+    if (method === 'preview') return { token: 't', orders: [] };
+    throw new Error('方案已变化');
+  });
+  await start({ ...withReview, plans: [{ ...plan, own: true }] });
+  await step('中期评估').click();
+  await button('继续原方案').click();
+  await page.getByLabelText('继续治疗依据').fill('重新检查');
+  await page.getByRole('checkbox', { name: /已核对本次中评/ }).click();
+  await button('确认继续原方案').click();
+  await expect
+    .element(page.getByText(/请重新核对方案状态与关联安排/))
+    .toBeVisible();
+  await expect.element(button('确认继续原方案')).toBeDisabled();
+  await expect
+    .element(page.getByLabelText('继续治疗依据'))
+    .toHaveValue('重新检查');
+});
+it('keeps plan-owner decisions out of another physician’s review', async () => {
+  await start({ ...withReview, plans: [{ ...plan, own: false }] });
+  await step('中期评估').click();
+  await expect
+    .element(page.getByText('继续或暂停需由方案开立医师办理。'))
+    .toBeVisible();
+  expect(button('继续原方案').elements()).toHaveLength(0);
+  expect(button('暂停方案').elements()).toHaveLength(0);
+});
 it('compares a verified interim with its prior scores and stages a revision without touching orders', async () => {
   await start(withReview);
   await step('中期评估').click();

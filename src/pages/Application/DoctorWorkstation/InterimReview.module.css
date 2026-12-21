@@ -95,3 +95,42 @@
     order: 3;
   }
 }
+
+.decision {
+  margin-bottom: 12px;
+  padding: 12px 14px;
+  border: 1px solid #dfe9ec;
+  border-radius: 10px;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.decisionNote {
+  margin: 8px 0;
+  padding: 8px 12px;
+  border-left: 3px solid #7bb9b1;
+  background: #f3f9f8;
+  color: #264f52;
+  white-space: pre-wrap;
+}
+.decisionNote > div {
+  color: #456568;
+  font-size: 12px;
+}
+.options,
+.finalLink {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.options:not(:empty) {
+  margin: 12px 0 4px;
+}
+.finalLink {
+  justify-content: space-between;
+  padding: 12px 14px;
+  margin-top: 12px;
+  background: #f0f9f7;
+  color: #164f47;
+  border-radius: 8px;
+}

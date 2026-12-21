@@ -74,7 +74,15 @@ export type Plan = {
   editable: boolean;
   can_revise: boolean;
   decision_note?: string;
-  history?: { actor: string; action: string; at: string; note?: string }[];
+  history?: {
+    actor: string;
+    action: string;
+    at: string;
+    note?: string;
+    assessment?: string;
+    restricted?: boolean;
+    next_review?: string | null;
+  }[];
 };
 export type Metric = {
   label: string;
@@ -129,6 +137,7 @@ export type Checkpoint = {
   remaining: number;
   lines: number[];
   candidate?: string | null;
+  continued?: boolean;
 };
 export type InterimAgenda = {
   nodes: Checkpoint[];
