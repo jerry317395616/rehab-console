@@ -410,3 +410,203 @@ it('reviews overdue and unperformed visits without marking no-shows or cancellin
     request.mock.calls.every(([, config]) => config.method === 'GET'),
   ).toBe(true);
 });
+
+const suggested = {
+  ...slot,
+  room: 'R1',
+  room_label: '训练室',
+  equipment_list: [],
+  equipment_labels: [],
+  collaborators: [],
+  collaborator_labels: [],
+};
+
+function advise({ stale = false, waiting = false } = {}) {
+  backend(true, true);
+  const original = request.getMockImplementation();
+  request.mockImplementation(async (url, config) => {
+    const method = String(url).split('.').pop();
+    if (method === 'suggest')
+      return {
+        message: {
+          choices: [suggested],
+          checked: 2,
+          limited: true,
+          first: order.first_date,
+          last: '2026-12-04',
+          reasons: [],
+        },
+      };
+    if (method === 'pending_orders' && waiting)
+      return {
+        message: {
+          data: [
+            {
+              ...order,
+              wait: {
+                name: 'W1',
+                date: order.first_date,
+                since: order.first_date,
+              },
+            },
+          ],
+          total: 1,
+          therapists: [],
+          waiting_count: 1,
+          stage_counts: { first: 1, followup: 0, blocked: 0 },
+        },
+      };
+    if (method === 'wait_alerts')
+      return {
+        message: {
+          total: 1,
+          matches: [{ name: order.name, wait: 'W1', slot: suggested }],
+        },
+      };
+    if (method === 'slots' && stale && config.data.data.at)
+      return {
+        message: {
+          slots: [{ ...slot, assigned_to: 'replacement' }],
+          reasons: [],
+        },
+      };
+    return original?.(url, config);
+  });
+}
+
+it('checks automatic options and repeats the exact slot check before enabling a manual confirmation', async () => {
+  await page.viewport(1366, 840);
+  advise();
+  await render(
+    <App>
+      <TreatmentBooking />
+    </App>,
+  );
+  await page.getByRole('button', { name: '示例甲，步态训练，ORD-41' }).click();
+  await page.getByRole('button', { name: '自动排程' }).click();
+  const modal = page.getByRole('dialog');
+  await expect.element(modal.getByText(/仅核验了部分组合/)).toBeVisible();
+  await modal.getByText('下午', { exact: true }).click();
+  await modal.getByRole('checkbox', { name: /固定当前/ }).click();
+  await expect
+    .poll(() => calls('suggest').at(-1)?.[1].data.data)
+    .toMatchObject({
+      date: order.first_date,
+      days: 3,
+      period: 'pm',
+      name: order.name,
+      room: 'R1',
+    });
+  await modal.getByRole('button', { name: '选用并核验' }).click();
+  await expect
+    .poll(() => calls('slots').at(-1)?.[1].data.data)
+    .toMatchObject({ at: slot.starts_at, room: 'R1' });
+  const confirm = page.getByRole('button', { name: '确认预约' });
+  const ack = page.getByRole('checkbox', { name: /已核对本次预约/ });
+  await expect.element(ack).toBeEnabled();
+  await expect.element(confirm).toBeDisabled();
+  expect(calls('create')).toHaveLength(0);
+  await ack.click();
+  await confirm.click();
+  await expect.poll(() => calls('create').length).toBe(1);
+});
+
+it('alerts on a matching wait but drops a changed assignment before review', async () => {
+  await page.viewport(390, 844);
+  advise({ waiting: true, stale: true });
+  await render(
+    <App>
+      <TreatmentBooking />
+    </App>,
+  );
+  await page.getByRole('button', { name: /候补首页有 1 条可补位/ }).click();
+  await page.getByRole('button', { name: /可补位 · 12-02 17:05/ }).click();
+  await expect
+    .element(page.getByText(/建议中的人员、时长或资源已变化/))
+    .toBeVisible();
+  await expect
+    .element(page.getByRole('button', { name: '确认预约' }))
+    .toBeDisabled();
+  expect(calls('create')).toHaveLength(0);
+  expect(calls('change_wait')).toHaveLength(0);
+});
+
+it.each([1366, 390])(
+  'restricts the load dashboard to read operations and drills down by date and therapist at %i',
+  async (width) => {
+    await page.viewport(width, 820);
+    backend(false, true);
+    const load = request.getMockImplementation();
+    request.mockImplementation(async (url, config) => {
+      if (!String(url).endsWith('.dashboard')) return load?.(url, config);
+      const totals = {
+        total: 5,
+        pending: 2,
+        completed: 1,
+        cancelled: 1,
+        missed: 1,
+        overdue: 2,
+        issues: 3,
+      };
+      const dates = [
+        '2026-11-24',
+        '2026-11-25',
+        '2026-11-26',
+        '2026-11-27',
+        '2026-11-28',
+        '2026-11-29',
+        '2026-11-30',
+      ];
+      return {
+        message: {
+          date: config.params.date,
+          now: '2026-11-30 12:00:00',
+          timezone: 'Asia/Shanghai',
+          totals,
+          staff: [
+            {
+              ...totals,
+              label: '治疗师甲',
+              key: 'T1',
+              load: 50,
+              busy_minutes: 60,
+              outside_minutes: 0,
+              shift_minutes: 120,
+            },
+          ],
+          shifts_available: true,
+          trend: dates
+            .slice(-config.params.days)
+            .map((date) => ({ ...totals, date })),
+        },
+      };
+    });
+    await render(
+      <App>
+        <div style={{ height: 760 }}>
+          <TreatmentBooking />
+        </div>
+      </App>,
+    );
+    await page.getByRole('tab', { name: '运营看板' }).click();
+    const board = page.getByRole('region', { name: '科室预约运营看板' });
+    await expect.element(board.getByText('50%', { exact: true })).toBeVisible();
+    await board.getByText('近 7 天', { exact: true }).click();
+    await expect
+      .element(board.getByRole('button', { name: '2026-11-24 预约 5 条' }))
+      .toBeVisible();
+    expect(board.element().scrollWidth).toBeLessThanOrEqual(
+      board.element().clientWidth + 1,
+    );
+    await board.getByRole('button', { name: '核对异常' }).click();
+    await expect
+      .poll(() => calls('day').at(-1)?.[1].params)
+      .toMatchObject({ date: '2026-11-30', therapist: 'T1' });
+    await expect
+      .element(page.getByRole('button', { name: /返回全部/ }))
+      .toBeVisible();
+    expect(
+      request.mock.calls.every(([, config]) => config.method === 'GET'),
+    ).toBe(true);
+  },
+);

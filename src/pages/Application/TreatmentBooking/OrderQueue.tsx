@@ -24,6 +24,7 @@ import {
   theme,
 } from 'antd';
 import { useEffect, useRef, useState } from 'react';
+import { type AlertMatch, type Suggestion, waitAlerts } from './advisor';
 import {
   type Choice,
   changeWait,
@@ -35,7 +36,7 @@ import {
 type Props = {
   selectedOrder?: string;
   selectedDuration?: number;
-  onSelect: (order: Order) => void;
+  onSelect: (order: Order, suggestion?: Suggestion) => void;
   onTherapists?: (choices: Choice[]) => void;
   revision: number;
   initialOrder?: string;
@@ -94,6 +95,10 @@ export default function OrderQueue({
   const [paging, setPaging] = useState({ scope: '', page: 1 });
   const page = scope === paging.scope ? paging.page : 1;
   const [result, setResult] = useState<Result>();
+  const [notice, setNotice] = useState<{
+    matches?: AlertMatch[];
+    error?: string;
+  }>();
   const [error, setError] = useState<QueueError>();
   const [loading, setLoading] = useState(true);
   const publishTherapists = useRef(onTherapists);
@@ -109,6 +114,8 @@ export default function OrderQueue({
   useEffect(() => {
     let active = true;
     setLoading(true);
+    let timer: number | undefined;
+    setNotice(undefined);
     setResult(undefined);
     setError(undefined);
     read<Result>('pending_orders', {
@@ -132,6 +139,24 @@ export default function OrderQueue({
         setHasGroups(!!next.stage_counts);
         setResult(next);
         publishTherapists.current?.(next.therapists);
+        if (next.waiting_count) {
+          timer = window.setTimeout(() => {
+            waitAlerts({
+              patient,
+              company,
+              department,
+              therapist,
+              keyword,
+              current: stage === 'waiting' ? page : 1,
+            })
+              .then(({ matches }) => {
+                if (active) setNotice({ matches });
+              })
+              .catch(() => {
+                if (active) setNotice({ error: '候补核验未完成，可刷新重查' });
+              });
+          }, 350);
+        }
       })
       .catch((reason) => {
         if (!active) return;
@@ -146,6 +171,7 @@ export default function OrderQueue({
       });
     return () => {
       active = false;
+      window.clearTimeout(timer);
     };
   }, [
     patient,
@@ -256,6 +282,36 @@ export default function OrderQueue({
             />
           </Flex>
         )}
+        {!!result?.waiting_count && (
+          <Flex role="status" align="center" gap={6} wrap>
+            {notice?.error ? (
+              <Typography.Text type="warning">{notice.error}</Typography.Text>
+            ) : notice?.matches?.length ? (
+              <Button
+                type="link"
+                size="small"
+                style={{ height: 'auto', whiteSpace: 'normal' }}
+                disabled={disabled}
+                onClick={() => {
+                  if (stage === 'waiting') reload();
+                  else setStage('waiting');
+                }}
+              >
+                {stage === 'waiting' ? '本页' : '候补首页'}有{' '}
+                {notice.matches.length} 条可补位 ·{' '}
+                {stage === 'waiting' ? '重新核验' : '去核对'}
+              </Button>
+            ) : (
+              <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                {notice
+                  ? stage === 'waiting'
+                    ? '本页候补暂未匹配，仍可手动查找'
+                    : '候补首页暂未匹配'
+                  : '正在核验候补时段…'}
+              </Typography.Text>
+            )}
+          </Flex>
+        )}
         {error?.kind === 'scope' ? (
           <Alert
             type="warning"
@@ -302,6 +358,9 @@ export default function OrderQueue({
           >
             {result.data.map((order) => {
               const selected = selectedOrder === order.name;
+              const match = notice?.matches?.find(
+                (m) => m.name === order.name && m.wait === order.wait?.name,
+              );
               const duration =
                 (selected ? selectedDuration : undefined) ?? order.duration;
               return (
@@ -443,6 +502,21 @@ export default function OrderQueue({
                       )}
                     </Flex>
                   </Button>
+                  {match && !order.reason && (
+                    <Button
+                      type="link"
+                      size="small"
+                      disabled={disabled}
+                      style={{
+                        height: 'auto',
+                        whiteSpace: 'normal',
+                        textAlign: 'left',
+                      }}
+                      onClick={() => onSelect(order, match.slot)}
+                    >
+                      可补位 · {match.slot.starts_at.slice(5, 16)} · 选用并核验
+                    </Button>
+                  )}
                   {order.wait && (
                     <Flex
                       align="center"

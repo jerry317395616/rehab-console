@@ -17,6 +17,8 @@ import {
 } from 'antd';
 import dayjs from 'dayjs';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
+import AutoPlan from './AutoPlan';
+import type { Suggestion } from './advisor';
 import styles from './BookingPanel.module.css';
 import CourseBooking from './CourseBooking';
 import type {
@@ -60,6 +62,7 @@ type Props = {
   onClose: () => void;
   onSlots: (verified: Slot[]) => void;
   onWaitChange?: () => void;
+  onSuggestion?: (slot: Suggestion) => void;
   onBooked: (receipt: BookingReceipt) => void;
   onReschedule: (slot: NewSlot) => void;
   onSavingChange?: (saving: boolean) => void;
@@ -117,6 +120,7 @@ function OrderBooking({
   onSlots,
   onBooked,
   onWaitChange,
+  onSuggestion,
   onReschedule,
   onDateChange,
   onSavingChange,
@@ -161,6 +165,7 @@ function OrderBooking({
   const [searchNote, setSearchNote] = useState<string>();
   const at =
     !wholeDay && draft?.at?.slice(0, 10) === date ? draft.at : undefined;
+  const suggested = at && !task ? draft?.suggestion : undefined;
   const therapist = task?.assigned_to || draft?.therapist || filters.therapist;
   const query: SlotQuery | undefined =
     planning &&
@@ -181,11 +186,24 @@ function OrderBooking({
       : undefined;
   const queryKey = query && JSON.stringify(query);
   const checked = queryKey && result?.key === queryKey ? result : undefined;
-  const selection = checked?.slots.find((slot) =>
+  const candidate = checked?.slots.find((slot) =>
     pickedSlot
       ? slotKey(slot) === slotKey(pickedSlot)
       : Boolean(at && at === slot.starts_at),
   );
+  const changedSuggestion =
+    suggested &&
+    planning &&
+    (suggested.room !== room ||
+      JSON.stringify(suggested.equipment_list) !==
+        JSON.stringify(equipment || []) ||
+      JSON.stringify(suggested.collaborators) !==
+        JSON.stringify(collaborators || []) ||
+      (!!candidate &&
+        (candidate.assigned_to !== suggested.assigned_to ||
+          (candidate.therapy_team || '') !== (suggested.therapy_team || '') ||
+          candidate.ends_at !== suggested.ends_at)));
+  const selection = changedSuggestion ? undefined : candidate;
   const selectionKey = selection && JSON.stringify([queryKey, selection]);
   const riskChecked = Boolean(selectionKey && acknowledged === selectionKey);
   useEffect(() => {
@@ -501,6 +519,7 @@ function OrderBooking({
       <ProForm<Resources>
         form={form}
         onValuesChange={(changed) => {
+          if (suggested) setWholeDay(true);
           if (planning && Object.hasOwn(changed, 'room')) {
             const next = matchingDevices(planning, changed.room);
             const retained = (form.getFieldValue('equipment') || []).filter(
@@ -521,12 +540,15 @@ function OrderBooking({
         disabled={saving}
         style={{ display: planning ? undefined : 'none' }}
         initialValues={{
-          room: task?.room,
+          room: task?.room || suggested?.room,
           equipment:
+            suggested?.equipment_list ||
             task?.rehab_equipments?.map((item) => item.equipment) ||
             (task?.equipment ? [task.equipment] : []),
           collaborators:
-            task?.rehab_collaborators?.map((item) => item.therapist) || [],
+            suggested?.collaborators ||
+            task?.rehab_collaborators?.map((item) => item.therapist) ||
+            [],
         }}
       >
         <div className={styles.resourceRow}>
@@ -591,6 +613,18 @@ function OrderBooking({
             )}
         </div>
       </ProForm>
+      {changedSuggestion && (
+        <Alert
+          type="warning"
+          showIcon
+          title="建议中的人员、时长或资源已变化，请重新选取时段。"
+          action={
+            <Button size="small" onClick={() => setWholeDay(true)}>
+              查看当天时段
+            </Button>
+          }
+        />
+      )}
       {warnings && (
         <Alert
           showIcon
@@ -825,6 +859,22 @@ function OrderBooking({
               </Checkbox>
             )}
             <Flex gap={8} wrap className={styles.actions}>
+              {!task &&
+                onSuggestion &&
+                !planning.booking_error &&
+                planning.counts.remaining > 0 && (
+                  <AutoPlan
+                    key={date}
+                    order={order}
+                    date={date}
+                    planning={planning}
+                    therapist={therapist}
+                    disabled={saving || searching}
+                    locked={{ room, equipment, collaborators }}
+                    onApply={onSuggestion}
+                  />
+                )}
+
               {!task &&
                 planning.counts.remaining > 1 &&
                 (!lastValidDate || lastValidDate > date) && (

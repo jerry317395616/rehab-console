@@ -31,9 +31,11 @@ import {
   type TaskDetail,
   taskGet,
 } from '../TherapyCatalog/taskService';
+import type { Suggestion } from './advisor';
 import BookingPanel from './BookingPanel';
 import CalendarToolbar from './CalendarToolbar';
 import { ConfirmedBooking } from './ConfirmedBooking';
+import Operations from './Operations';
 import OrderQueue from './OrderQueue';
 import type {
   Booking,
@@ -122,7 +124,8 @@ export default function TreatmentBooking({
       date: recordsDate,
       patient: focusPatient,
       keyword: keyword || undefined,
-      status: status === 'exceptions' ? undefined : status,
+      status:
+        status === 'exceptions' || status === 'active' ? undefined : status,
     }),
     [scope, recordsDate, keyword, status, focusPatient],
   );
@@ -238,7 +241,23 @@ export default function TreatmentBooking({
     updateSlots([]);
   }
 
-  function selectOrder(order: Order) {
+  const [proposalRevision, bumpProposal] = useState(0);
+  function applyProposal(order: string, suggestion: Suggestion) {
+    if (saving || draft?.task) return;
+    updateSlots([]);
+    setBooked(undefined);
+    setDuration(undefined);
+    bumpProposal((x) => x + 1);
+    setDate(suggestion.starts_at.slice(0, 10));
+    setDraft({ order, at: suggestion.starts_at, suggestion });
+  }
+
+  function selectOrder(order: Order, suggestion?: Suggestion) {
+    if (suggestion && !order.reason && !saving && !draft?.task) {
+      setOrderScope({ company: order.company, department: order.department });
+      applyProposal(order.name, suggestion);
+      return;
+    }
     if (saving || order.reason || (order.name === draft?.order && !draft.task))
       return;
     updateSlots([]);
@@ -473,7 +492,7 @@ export default function TreatmentBooking({
           }}
           onChange={(value) => {
             if (saving) return;
-            if (value === 'records') setBooked(undefined);
+            if (value !== 'workbench') setBooked(undefined);
             setTab(value);
           }}
           items={[
@@ -532,7 +551,13 @@ export default function TreatmentBooking({
                       )}
                       {options.can_book ? (
                         <BookingPanel
-                          key={draft?.task?.name || draft?.order || 'idle'}
+                          key={JSON.stringify([
+                            draft?.task?.name || draft?.order || 'idle',
+                            proposalRevision,
+                          ])}
+                          onSuggestion={(slot) => {
+                            if (draft?.order) applyProposal(draft.order, slot);
+                          }}
                           draft={draft}
                           filters={calendarFilters}
                           pickedSlot={pickedSlot}
@@ -625,6 +650,7 @@ export default function TreatmentBooking({
                       style={{ width: 132 }}
                       options={[
                         { value: 'exceptions', label: '异常待核对' },
+                        { value: 'active', label: '待执行及已接单' },
                         ...Object.entries(statuses).map(([value, item]) => ({
                           value,
                           label: item.text,
@@ -678,7 +704,11 @@ export default function TreatmentBooking({
                       status === 'exceptions'
                         ? day?.records.filter((row) => issues.has(row.name)) ||
                           []
-                        : day?.records || []
+                        : status === 'active'
+                          ? day?.records.filter((r) =>
+                              ['Scheduled', 'Accepted'].includes(r.status),
+                            ) || []
+                          : day?.records || []
                     }
                     search={false}
                     options={false}
@@ -708,6 +738,27 @@ export default function TreatmentBooking({
                     }}
                   />
                 </ProCard>
+              ),
+            },
+            {
+              key: 'dashboard',
+              label: '运营看板',
+              disabled: saving || Boolean(draft?.task),
+              children: tab === 'dashboard' && (
+                <Operations
+                  initialDate={date}
+                  today={today}
+                  scope={scope}
+                  onRecords={(target, therapist, filter) => {
+                    applyScope({ ...scope, therapist });
+                    setSearchText('');
+                    setKeyword('');
+                    setFocusPatient(undefined);
+                    setRecordsDate(target);
+                    setStatus(filter || undefined);
+                    setTab('records');
+                  }}
+                />
               ),
             },
           ]}

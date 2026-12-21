@@ -13,6 +13,7 @@ const api = vi.hoisted(() => ({
   previewCourse: vi.fn(),
   confirmCourse: vi.fn(),
 }));
+vi.mock('@umijs/max', () => ({ request: vi.fn() }));
 vi.mock('./service', () => ({
   ...api,
   errorMessage: (err: Error) => err.message,
@@ -404,4 +405,53 @@ it('saves a next-session wait request only after explicit confirmation', async (
   });
   expect(onWaitChange).toHaveBeenCalledOnce();
   expect(onBooked).not.toHaveBeenCalled();
+});
+
+it('checks the suggested room, both devices and the collaborator together before manual approval', async () => {
+  const team = { ...slot, therapy_team: 'Team1' };
+  const resources = {
+    room: 'Room1',
+    equipment_list: ['Device1', 'Device2'],
+    collaborators: ['T2'],
+  };
+  api.read.mockResolvedValue({
+    ...planning,
+    resources: [
+      ...planning.resources,
+      { name: 'Device2', resource_type: 'Equipment', resource_name: '设备乙' },
+    ],
+    therapists: [{ name: 'T2', full_name: '协作治疗师乙' }],
+    rules: { ...planning.rules, therapist_count: 2 },
+  });
+  api.slots.mockResolvedValue({ slots: [team], reasons: [] });
+  api.create.mockClear().mockResolvedValue({ task: { name: 'T-0002' } });
+  await render(
+    panel({
+      draft: {
+        order: 'O1',
+        at: slot.starts_at,
+        suggestion: { ...team, ...resources },
+      },
+    }),
+  );
+  const ack = page.getByRole('checkbox', { name: /已核对本次预约/ });
+  await expect.element(ack).toBeEnabled();
+  expect(api.slots.mock.lastCall?.[0]).toMatchObject({
+    name: 'O1',
+    at: slot.starts_at,
+    room: 'Room1',
+    equipment: resources.equipment_list,
+    collaborators: resources.collaborators,
+  });
+  expect(api.create).not.toHaveBeenCalled();
+  await ack.click();
+  await page.getByRole('button', { name: '确认预约' }).click();
+  await vi.waitFor(() =>
+    expect(api.create.mock.lastCall?.[0]).toMatchObject({
+      ...resources,
+      assigned_to: 'T1',
+      therapy_team: 'Team1',
+      risk_acknowledged: true,
+    }),
+  );
 });

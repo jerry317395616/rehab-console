@@ -122,6 +122,7 @@ export type NewSlot = Slot & {
   collaborators: string[];
 };
 export type Draft = {
+  suggestion?: NewSlot;
   order?: string;
   therapist?: string;
   therapistLabel?: string;
