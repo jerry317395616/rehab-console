@@ -1,10 +1,12 @@
 import { expect, test } from '@playwright/test';
 
-test('opens the workbench after signing in with a synthetic Frappe session', async ({
+test('signs in, selects a visit and queues an initial assessment after a catalog reload', async ({
   page,
 }) => {
   test.setTimeout(120_000);
   let signedIn = false;
+  const unexpected: string[] = [];
+  const checked: Array<string | null> = [];
   const doctorMenu = {
     id: 'doctor',
     title: '医生工作站',
@@ -23,6 +25,7 @@ test('opens the workbench after signing in with a synthetic Frappe session', asy
     time: '08:30:00',
     completion_blocker: '完成接诊需要门诊接诊（Patient Encounter）的提交权限。',
   };
+  const scales: Array<{ label: string; value: string; count: number }> = [];
   const responses = new Map<string, unknown>([
     [
       'workstation_summary.get_summary',
@@ -54,8 +57,47 @@ test('opens the workbench after signing in with a synthetic Frappe session', asy
       'doctor_workstation.get_options',
       {
         doctor: [{ value: 'D-TEST' }],
+        site_now: '2026-12-12 08:45:00',
         patient_sources: [{ kind: 'outpatient', today: true }],
       },
+    ],
+    [
+      'doctor_pathway.workspace',
+      {
+        key: visit.key,
+        patient: visit.patient,
+        episodes: [],
+        plans: [],
+        reports: [],
+        goals: [],
+        orders: [],
+      },
+    ],
+    [
+      'initial_assessment.picker',
+      {
+        user: 'operator@example.test',
+        scales,
+        packages: [],
+        favorites: [],
+        bundles: [],
+        recent: [],
+        version: 'V1',
+      },
+    ],
+    [
+      'doctor_workstation.references',
+      [
+        {
+          label: '示例治疗师',
+          value: 'staff@example.test',
+          roles: ['Rehab Therapist'],
+        },
+      ],
+    ],
+    [
+      'initial_assessment.check_scale',
+      { required: false, reason: '医师本人下达' },
     ],
     ['doctor_workstation.get_patient_choices', { data: [visit], total: 1 }],
     ['doctor_workstation.get_patient_encounters', { data: [visit], total: 1 }],
@@ -100,8 +142,15 @@ test('opens the workbench after signing in with a synthetic Frappe session', asy
       route.request().method() === 'GET' &&
       responses.has(method)
     ) {
+      if (method.startsWith('initial_assessment.')) {
+        const query = new URL(route.request().url()).searchParams;
+        checked.push(query.get('key'));
+        if (method.endsWith('.check_scale'))
+          checked.push(query.get('template'));
+      }
       return route.fulfill({ json: { message: responses.get(method) } });
     }
+    if (signedIn) unexpected.push(method);
     return route.fulfill({ status: 401, json: { message: 'Sign in first' } });
   });
 
@@ -130,6 +179,33 @@ test('opens the workbench after signing in with a synthetic Frappe session', asy
   await dialog.getByRole('button', { name: '进入本次就诊' }).click();
   await expect(page.getByText(visit.completion_blocker)).toBeVisible();
   await expect(
+    page.getByRole('button', { name: '开立医嘱', exact: true }),
+  ).toBeEnabled();
+  const treatment = page.getByRole('tab', { name: '康复医嘱', exact: true });
+  await treatment.click();
+  await expect(
     page.getByRole('button', { name: '新建康复医嘱' }),
   ).toBeEnabled();
+  await page.getByRole('tab', { name: '评估医嘱', exact: true }).click();
+  await page.getByRole('button', { name: '新建评估医嘱' }).click();
+  const assessment = page.getByRole('dialog', { name: /新开评估医嘱/ });
+  // The dev server builds the assessment drawer on its first open.
+  await expect(assessment).toBeVisible({ timeout: 30_000 });
+  await expect(assessment.getByText('门诊初评须在接诊当天完成')).toBeVisible();
+  await expect(assessment.getByText('当前没有可选量表')).toBeVisible();
+  const queue = assessment.getByRole('button', { name: '加入待开清单' });
+  await expect(queue).toBeDisabled();
+  scales.push({ label: '示例活动评估', value: 'A-TEST', count: 2 });
+  await assessment.getByRole('button', { name: '重新加载量表' }).click();
+  await assessment.getByText('示例活动评估', { exact: true }).click();
+  await assessment.getByText('本人评估', { exact: true }).click();
+  await assessment
+    .getByPlaceholder('填写评估目的、重点及注意事项')
+    .fill('隔离验收');
+  await queue.click();
+  await treatment.click();
+  const pending = page.getByRole('region', { name: '本次待开清单' });
+  await expect(pending.getByText('A-TEST', { exact: true })).toBeVisible();
+  expect(checked).toEqual([visit.key, visit.key, visit.key, 'A-TEST']);
+  expect(unexpected).toEqual([]);
 });

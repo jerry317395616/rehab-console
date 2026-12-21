@@ -22,7 +22,9 @@ npm test -- --maxWorkers=2
 npm run e2e
 ```
 
-当前回归覆盖 75 个文件中的 442 个浏览器用例。另有一条 Playwright 登录测试，使用模拟接口，从桌面的「今日本人门诊患者」进入医生工作站，分别核对治疗计划及接诊权限提示，以及开医嘱按钮是否仍可用。可用以下命令只跑相关工作区。
+本轮回归覆盖 113 个文件中的 733 个浏览器用例。另有一条 Playwright 测试使用模拟接口，从登录、岗位概览的「今日本人门诊患者」进入医生工作站，选择本次就诊并核对治疗计划和完成接诊的权限提示。切换至康复医嘱、评估医嘱，核对没有可选量表时无法加入待开清单。模拟发布后重新加载，选择本人评估，加入清单并切回康复医嘱，核对保留的量表、请求中的就诊标识与量表标识。正式下达及评估提交由隔离站集成测试验证。
+
+可用以下命令只跑相关工作区。
 
 ```sh
 npm test -- src/pages/Application/WorkstationSummary src/pages/Application/summaryRoute.test.ts src/pages/Application/TreatmentDispatch src/pages/Application/ChargeCatalog src/pages/Application/TreatmentBooking src/pages/Application/TherapyCatalog src/pages/Application/TherapistWorkstation src/pages/Application/DoctorWorkstation src/pages/Application/AssessmentWorkstation src/pages/Application/PatientRegistration --maxWorkers=2
@@ -42,7 +44,24 @@ npm test -- src/pages/Application/WorkstationSummary src/pages/Application/summa
 
 在配套 Rehab 应用中运行 `tests/integration/test_console_workstations.py` 的 `WorkstationTests`。使用已初始化并已连接测试站的 Frappe 测试进程。准备至少两个模拟机构，其中一个有已提交的治疗记录、已完成且关联一致的任务、有效的项目价格、客户、记账科目和收付款方式。缺少可收费的样本时，收费测试会跳过，不能视为已验收。
 
-测试从临时岗位账号调用实际业务方法，使用保存点回滚。收费和连续交接场景额外禁止提交事务。九项集成场景均通过，后端另有 2,125 项通过的单元测试。并发场景需要 MariaDB、一个预先提交的合成治疗样本和两个独立数据库连接。第一条连接持有未提交的收费草稿时，第二条仍可读取列表，写入会超时。第一条回滚后，第二条用原请求重试两次，验证只有一张草稿。测试完成后回滚第二条连接。
+测试从临时岗位账号调用实际业务方法，使用保存点回滚。收费和连续交接场景额外禁止提交事务。并发场景需要 MariaDB、一个预先提交的合成治疗样本和两个独立数据库连接。第一条连接持有未提交的收费草稿时，第二条仍可读取列表，写入会超时。第一条回滚后，第二条用原请求重试两次，验证只有一张草稿。测试完成后回滚第二条连接。
+
+若在测试事务内临时对齐 `Custom DocPerm`，另一条数据库连接无法读取这些未提交的配置。清理测试站缓存后，先在配置所在的连接对各个存在的 DocType 调用 `frappe.get_meta(dt, cached=False)`，核对临床及收费权限与预期一致，再启动双连接测试。结束后回滚并清除受影响的测试站元数据缓存。不要通过提交临时权限或放开岗位权限来处理连接间的差异。
+
+本轮后端单元测试通过 2,277 项。下表中的 78 项隔离集成测试全部通过，无跳过。单独复跑的子集不重复计数。
+
+| 集成模块 | 通过数 | 覆盖范围 |
+| --- | ---: | --- |
+| `test_console_workstations` | 11 | 六岗位入口、门诊与住院交接、收费和随访 |
+| `test_roster_plan_generation` | 17 | 排班生成与变更 |
+| `test_resource_workspace` | 6 | 治疗资源 |
+| `test_order_classification` | 16 | 医嘱项目分类与关联 |
+| `test_therapy_center` | 6 | 治疗项目 |
+| `test_charge_workspace` | 5 | 收费基础资料 |
+| `test_console_job_roles` | 4 | 岗位权限 |
+| `test_role_workspace` | 13 | 角色管理与授权 |
+
+在测试开始前和最终回滚后分别核对 18 类记录数量，覆盖用户、权限、患者、门诊、住院、疗程、医嘱、评估、治疗、收费、候补和随访。数量一致仅说明没有净新增或减少，关键单据还要在场景内核对来源、状态、金额和重试结果。
 
 ### 医嘱进度核对
 
