@@ -266,6 +266,17 @@ export default function WorkstationSummary({ variant, onOpen }: Props) {
           </>
         ) : operations ? (
           <Operations
+            routes={Object.fromEntries(
+              cards
+                .filter(
+                  (c) =>
+                    c.state === 'ok' &&
+                    c.item_id?.trim() &&
+                    Number.isSafeInteger(c.count) &&
+                    (c.count ?? -1) >= 0,
+                )
+                .map((c) => [c.key, () => onOpen(c.item_id, c.key)]),
+            )}
             onDispatch={
               canCheck && dispatch
                 ? (key) => onOpen(dispatch.item_id, key)

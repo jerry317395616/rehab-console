@@ -10,6 +10,7 @@ import dayjs from 'dayjs';
 import { useState } from 'react';
 import DepartmentBoard from './DepartmentBoard';
 import type { OnDispatch } from './departmentModel';
+import FlowBoard from './FlowBoard';
 import styles from './operations.module.css';
 import { type State, useRead } from './useRead';
 
@@ -258,9 +259,14 @@ function Results({ filter, options }: { filter: Filter; options: Options }) {
 
 const choices = (names: string[]) =>
   names.map((name) => ({ label: name, value: name }));
-type Props = { onDispatch?: OnDispatch };
-function Dashboard({ options, onDispatch }: { options: Options } & Props) {
-  const [review, setReview] = useState(false);
+type Props = { onDispatch?: OnDispatch; routes?: Record<string, () => void> };
+function Dashboard({
+  options,
+  onDispatch,
+  routes,
+}: { options: Options } & Props) {
+  const [view, setView] = useState<'overview' | 'quality' | 'flow'>('overview');
+  const review = view !== 'overview';
   const single = options.departments.length === 1 ? options.departments[0] : '';
   const [filter, setFilter] = useState<Filter>({
     company: options.companies.length === 1 ? options.companies[0] : '',
@@ -272,15 +278,17 @@ function Dashboard({ options, onDispatch }: { options: Options } & Props) {
   return (
     <>
       {options.can_review_department === true && (
-        <Segmented
-          value={review ? 'quality' : 'overview'}
+        <Segmented<typeof view>
+          className={styles.sections}
+          value={view}
           options={[
             { label: '治疗概览', value: 'overview' },
             { label: '科室质控', value: 'quality' },
+            { label: '全流程质控', value: 'flow' },
           ]}
           onChange={(v) => {
-            setReview(v === 'quality');
-            if (v === 'quality' && !department && single)
+            setView(v);
+            if (v !== 'overview' && !department && single)
               setFilter({ ...filter, department: single });
           }}
         />
@@ -330,12 +338,21 @@ function Dashboard({ options, onDispatch }: { options: Options } & Props) {
       </div>
       {company && review ? (
         department ? (
-          <DepartmentBoard
-            key={JSON.stringify([company, department, days, revision])}
-            filter={filter}
-            zone={options.timezone}
-            onDispatch={onDispatch}
-          />
+          view === 'flow' ? (
+            <FlowBoard
+              key={JSON.stringify([company, department, days, revision])}
+              filter={filter}
+              zone={options.timezone}
+              routes={routes}
+            />
+          ) : (
+            <DepartmentBoard
+              key={JSON.stringify([company, department, days, revision])}
+              filter={filter}
+              zone={options.timezone}
+              onDispatch={onDispatch}
+            />
+          )
         ) : (
           <Empty
             image={Empty.PRESENTED_IMAGE_SIMPLE}
@@ -358,7 +375,7 @@ function Dashboard({ options, onDispatch }: { options: Options } & Props) {
   );
 }
 
-export default function Operations({ onDispatch }: Props) {
+export default function Operations({ onDispatch, routes }: Props) {
   const { state, retry } = useRead<Options>(
     'workstation_summary.operations_options',
   );
@@ -367,7 +384,7 @@ export default function Operations({ onDispatch }: Props) {
       {typeof state !== 'object' || !validOptions(state) ? (
         <Feedback state={state} retry={retry} />
       ) : state.companies.length ? (
-        <Dashboard options={state} onDispatch={onDispatch} />
+        <Dashboard options={state} onDispatch={onDispatch} routes={routes} />
       ) : (
         <Empty
           image={Empty.PRESENTED_IMAGE_SIMPLE}

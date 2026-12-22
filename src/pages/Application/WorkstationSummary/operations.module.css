@@ -228,3 +228,10 @@
     font-size: 13px;
   }
 }
+
+@container (max-width: 340px) {
+  .sections [class~="ant-segmented-item-label"] {
+    font-size: 12px;
+    padding-inline: 5px;
+  }
+}
