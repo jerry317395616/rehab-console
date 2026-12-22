@@ -42,8 +42,9 @@ const workspace = {
   timezone: 'Asia/Shanghai',
 };
 
-beforeEach(() => {
+beforeEach(async () => {
   api.mockReset();
+  await page.viewport(1366, 768);
 });
 
 it('rejects a mismatched patient or missing authorization on load and keeps unsaved answers after a malformed receipt', async () => {
@@ -84,28 +85,39 @@ it('rejects a mismatched patient or missing authorization on load and keeps unsa
     .not.toBeInTheDocument();
 });
 
-it('opens a visible task as read-only when the current user cannot assess it', async () => {
-  api.mockImplementation(async (url, options) => {
-    expect(options.method).toBe('GET');
-    if (url.endsWith('.get_tasks'))
-      return { message: { tasks: [task], has_more: false } };
-    return {
-      message: {
-        ...workspace,
-        capabilities: { can_edit: false, can_submit: false },
-      },
-    };
-  });
-  await render(<AssessmentWorkstation />);
-  await page.getByRole('button', { name: '打开评估' }).click();
-  await expect.element(page.getByLabelText('1. 活动评分')).toBeDisabled();
-  await expect
-    .element(page.getByRole('button', { name: '保存草稿' }))
-    .not.toBeInTheDocument();
-  await expect
-    .element(page.getByRole('button', { name: '提交评估' }))
-    .not.toBeInTheDocument();
-});
+it.each([390, 1366])(
+  'opens a visible task as read-only when the current user cannot assess it at %i px',
+  async (width) => {
+    await page.viewport(width, 844);
+    api.mockImplementation(async (url, options) => {
+      expect(options.method).toBe('GET');
+      if (url.endsWith('.get_tasks'))
+        return { message: { tasks: [task], has_more: false } };
+      return {
+        message: {
+          ...workspace,
+          capabilities: { can_edit: false, can_submit: false },
+        },
+      };
+    });
+    await render(<AssessmentWorkstation />);
+    await page.getByRole('button', { name: '打开评估' }).click();
+    if (width === 390) {
+      await expect
+        .element(page.getByRole('button', { name: '0 分', exact: true }))
+        .toBeDisabled();
+      await page.getByRole('button', { name: '核对与提交' }).click();
+    } else {
+      await expect.element(page.getByLabelText('1. 活动评分')).toBeDisabled();
+    }
+    await expect
+      .element(page.getByRole('button', { name: '保存草稿' }))
+      .not.toBeInTheDocument();
+    await expect
+      .element(page.getByRole('button', { name: '提交评估' }))
+      .not.toBeInTheDocument();
+  },
+);
 
 it('preserves unsaved answers when a concurrent update rejects a stale version', async () => {
   api.mockImplementation(async (url, options) => {
@@ -133,79 +145,93 @@ it('preserves unsaved answers when a concurrent update rejects a stale version',
   await expect.element(page.getByLabelText('1. 活动评分')).toHaveValue('2');
 });
 
-it('opens an assigned task, saves zero as an answer and submits the refreshed version', async () => {
-  const mutations: {
-    name: string;
-    expected_modified: string;
-    responses: unknown;
-    assessed_at: string;
-    conclusion: string;
-  }[] = [];
-  api.mockImplementation(async (url, options) => {
-    if (url.endsWith('.get_tasks')) {
-      expect(options.params).toMatchObject({
-        patient: '',
-        view: 'pending',
-        scope: 'mine',
-      });
-      return { message: { tasks: [task], has_more: false } };
-    }
-    if (url.endsWith('.get_workspace')) return { message: workspace };
-    const submit = url.endsWith('.submit');
-    expect(submit || url.endsWith('.save_draft')).toBe(true);
-    mutations.push(options.data);
-    return {
-      message: {
-        task: {
-          ...task,
-          ...options.data,
-          modified: submit ? 'v3' : 'v2',
-          status: submit ? 'Completed' : 'In Progress',
-          total_score: 0,
-          responses: [{ ...question, answered: 1, score: 0 }],
+it.each([414, 1366])(
+  'opens an assigned task, saves zero as an answer and submits the refreshed version at %i px',
+  async (width) => {
+    await page.viewport(width, 844);
+    const mobile = width === 414;
+    const mutations: {
+      name: string;
+      expected_modified: string;
+      responses: unknown;
+      assessed_at: string;
+      conclusion: string;
+    }[] = [];
+    api.mockImplementation(async (url, options) => {
+      if (url.endsWith('.get_tasks')) {
+        expect(options.params).toMatchObject({
+          patient: '',
+          view: 'pending',
+          scope: 'mine',
+        });
+        return { message: { tasks: [task], has_more: false } };
+      }
+      if (url.endsWith('.get_workspace')) return { message: workspace };
+      const submit = url.endsWith('.submit');
+      expect(submit || url.endsWith('.save_draft')).toBe(true);
+      mutations.push(options.data);
+      return {
+        message: {
+          task: {
+            ...task,
+            ...options.data,
+            modified: submit ? 'v3' : 'v2',
+            status: submit ? 'Completed' : 'In Progress',
+            total_score: 0,
+            responses: [{ ...question, answered: 1, score: 0 }],
+          },
+          capabilities: { can_edit: !submit, can_submit: !submit },
         },
-        capabilities: { can_edit: !submit, can_submit: !submit },
-      },
-    };
-  });
-  await render(<AssessmentWorkstation />);
-  await page.getByRole('button', { name: '打开评估' }).click();
-  await page.getByRole('button', { name: '定位未答必填题' }).click();
-  await expect
-    .poll(
-      () =>
-        document.activeElement === page.getByLabelText('1. 活动评分').element(),
-    )
-    .toBe(true);
-  await page.getByLabelText('1. 活动评分').fill('0');
-  await expect.element(page.getByText('已作答 1 / 1')).toBeVisible();
-  await page.getByRole('button', { name: '保存草稿' }).click();
-  await expect.element(page.getByText('评估草稿已保存')).toBeVisible();
-  expect(mutations[0]).toMatchObject({
-    name: 'A-01',
-    expected_modified: 'v1',
-    responses: [{ idx: 1, answered: 1, score: 0 }],
-  });
-  await page
-    .getByLabelText('实际评估时间', { exact: true })
-    .fill('2026-11-21T08:00');
-  await page.getByLabelText('评估结论', { exact: true }).fill('已完成观察');
-  await page.getByRole('button', { name: '提交评估' }).click();
-  const archive = page.getByRole('tooltip');
-  await expect.element(archive.getByText('用例患者 · P-01')).toBeVisible();
-  await expect.element(archive.getByText('活动量表 · 初评')).toBeVisible();
-  await page.getByRole('button', { name: '确认提交' }).click();
-  await expect.element(page.getByText('评估已提交')).toBeVisible();
-  expect(mutations).toHaveLength(2);
-  expect(mutations[1]).toMatchObject({
-    expected_modified: 'v2',
-    conclusion: '已完成观察',
-    assessed_at: '2026-11-21 08:00',
-  });
-  await expect
-    .element(page.getByRole('button', { name: '提交评估' }))
-    .not.toBeInTheDocument();
-});
+      };
+    });
+    await render(<AssessmentWorkstation />);
+    await page.getByRole('button', { name: '打开评估' }).click();
+    if (mobile) {
+      await page.getByRole('button', { name: '定位未答', exact: true }).click();
+      await page.getByRole('button', { name: '0 分', exact: true }).click();
+      await expect.element(page.getByText(/已答 1 \/ 1 题/)).toBeVisible();
+      expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(width);
+    } else {
+      await page.getByRole('button', { name: '定位未答必填题' }).click();
+      await expect
+        .poll(
+          () =>
+            document.activeElement ===
+            page.getByLabelText('1. 活动评分').element(),
+        )
+        .toBe(true);
+      await page.getByLabelText('1. 活动评分').fill('0');
+      await expect.element(page.getByText('已作答 1 / 1')).toBeVisible();
+    }
+    await page.getByRole('button', { name: '保存草稿' }).click();
+    await expect.element(page.getByText('评估草稿已保存')).toBeVisible();
+    expect(mutations[0]).toMatchObject({
+      name: 'A-01',
+      expected_modified: 'v1',
+      responses: [{ idx: 1, answered: 1, score: 0 }],
+    });
+    if (mobile) await page.getByRole('button', { name: '核对结果' }).click();
+    await page
+      .getByLabelText('实际评估时间', { exact: true })
+      .fill('2026-11-21T08:00');
+    await page.getByLabelText('评估结论', { exact: true }).fill('已完成观察');
+    await page.getByRole('button', { name: '提交评估' }).click();
+    const archive = page.getByRole('tooltip');
+    await expect.element(archive.getByText('用例患者 · P-01')).toBeVisible();
+    await expect.element(archive.getByText('活动量表 · 初评')).toBeVisible();
+    await page.getByRole('button', { name: '确认提交' }).click();
+    await expect.element(page.getByText('评估已提交')).toBeVisible();
+    expect(mutations).toHaveLength(2);
+    expect(mutations[1]).toMatchObject({
+      expected_modified: 'v2',
+      conclusion: '已完成观察',
+      assessed_at: '2026-11-21 08:00',
+    });
+    await expect
+      .element(page.getByRole('button', { name: '提交评估' }))
+      .not.toBeInTheDocument();
+  },
+);
 
 it('keeps missing, skipped and zero-valued answers distinct when using frozen rules', () => {
   const questions = [
