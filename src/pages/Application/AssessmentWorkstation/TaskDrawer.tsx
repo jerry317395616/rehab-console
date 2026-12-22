@@ -3,6 +3,7 @@ import {
   DesktopOutlined,
   FormOutlined,
   ReadOutlined,
+  ReloadOutlined,
   TabletOutlined,
 } from '@ant-design/icons';
 import { ProCard } from '@ant-design/pro-components';
@@ -62,8 +63,9 @@ export default function TaskDrawer({
   const [target, setTarget] = useState(name);
   const [tablet, mode] = useState(
     () =>
-      window.matchMedia?.('(pointer: coarse) and (max-width: 1400px)')
-        .matches || false,
+      window.matchMedia?.(
+        '(max-width: 600px), (pointer: coarse) and (max-width: 1400px)',
+      ).matches || false,
   );
   const [data, setData] = useState<S.Workspace>();
   const [dirty, setDirty] = useState(false);
@@ -144,7 +146,7 @@ export default function TaskDrawer({
       }}
       title={
         <ClinicalTitle icon={<AuditOutlined />}>
-          评估工作站　/　量表填写
+          <span className={ui.taskPrefix}>评估工作站　/　</span>量表填写
         </ClinicalTitle>
       }
       onClose={() => leave(close)}
@@ -159,16 +161,23 @@ export default function TaskDrawer({
                 <TabletOutlined aria-hidden />
               )
             }
+            aria-label={tablet ? '标准模式' : '平板模式'}
+            title={tablet ? '标准模式' : '平板模式'}
             aria-pressed={tablet}
             onClick={() => mode(!tablet)}
           >
-            {tablet ? '标准模式' : '平板模式'}
+            <span className={ui.taskAction}>
+              {tablet ? '标准模式' : '平板模式'}
+            </span>
           </Button>
           <Button
             disabled={busy}
+            title="重新载入"
+            aria-label="重新载入"
+            icon={<ReloadOutlined aria-hidden />}
             onClick={() => leave(() => reload((v) => v + 1))}
           >
-            重新载入
+            <span className={ui.taskAction}>重新载入</span>
           </Button>
         </Space>
       }
@@ -317,9 +326,12 @@ function AssessmentForm({
   const answeredCount =
     rule?.answered ?? answers.filter((row) => row.answered).length;
   const displayScore = editable && !answeredCount ? '—' : (score ?? '—');
-  const missing = advanced
-    ? rule?.trace.find((row) => row.required && row.state === 'Unanswered')?.idx
-    : answers.find((row) => !row.answered)?.idx;
+  const unanswered = advanced
+    ? (rule?.trace.filter(
+        (row) => row.required && row.state === 'Unanswered',
+      ) ?? [])
+    : answers.filter((row) => !row.answered);
+  const missing = unanswered[0]?.idx;
   function focusField(field: string) {
     requestAnimationFrame(() => {
       const element = document.getElementById(`${fieldPrefix}-${field}`);
@@ -437,21 +449,21 @@ function AssessmentForm({
   const percent = activeCount
     ? Math.round((answeredCount * 100) / activeCount)
     : 0;
-  const pos = task.responses.findIndex((q) => q.idx === cursor);
+  const nextMissing = unanswered.find((q) => q.idx > cursor)?.idx ?? missing;
   const jump = (idx: number) => {
     setCursor(idx);
     stage(false);
     if (!tablet) focusField(String(idx));
   };
   const navigationRule = rule ?? preview?.result ?? task.rule_result;
-  const visibleQuestions = task.responses.filter(
-    (q) =>
-      navigationRule?.trace.find((t) => t.idx === q.idx)?.state !== 'Skipped',
+  const traceByIndex = new Map(
+    navigationRule?.trace.map((row) => [row.idx, row]),
   );
-  const activeQuestion =
-    visibleQuestions.find((q) => q.idx === cursor) || visibleQuestions[0];
-  const sequence = tablet ? visibleQuestions : task.responses;
-  const step = tablet ? visibleQuestions.indexOf(activeQuestion) : pos;
+  const sequence = task.responses.filter(
+    (q) => traceByIndex.get(q.idx)?.state !== 'Skipped',
+  );
+  const activeQuestion = sequence.find((q) => q.idx >= cursor) ?? sequence[0];
+  const step = sequence.indexOf(activeQuestion);
   const selecting = tablet && !review;
   const stepsRef = useRef<HTMLElement>(null);
   useEffect(() => {
@@ -587,8 +599,8 @@ function AssessmentForm({
               onChange={switchTo}
             />
           )}
-          {missing != null && editable && (
-            <Button size="large" onClick={() => jump(missing)}>
+          {nextMissing != null && editable && (
+            <Button size="large" onClick={() => jump(nextMissing)}>
               定位未答
             </Button>
           )}
@@ -621,29 +633,42 @@ function AssessmentForm({
             ))}
             <h4>题目导航 · 共 {task.responses.length} 项</h4>
             <div className={ui.numbers}>
-              {task.responses.map((q) => (
-                <button
-                  type="button"
-                  key={q.idx}
-                  title={q.parameter}
-                  aria-label={
-                    '第' +
-                    q.idx +
-                    '题 ' +
-                    q.parameter +
-                    (scores[q.idx] != null ? ' 已答' : '')
-                  }
-                  data-done={scores[q.idx] != null}
-                  aria-current={q.idx === cursor}
-                  onClick={() => jump(q.idx)}
-                >
-                  {String(q.idx).padStart(2, '0')}
-                </button>
-              ))}
+              {task.responses.map((q) => {
+                const skipped = traceByIndex.get(q.idx)?.state === 'Skipped';
+                const done = !skipped && scores[q.idx] != null;
+                const state = skipped ? '已跳过' : done ? '已答' : '未答';
+                return (
+                  <button
+                    type="button"
+                    key={q.idx}
+                    title={q.parameter + ' · ' + state}
+                    aria-label={
+                      '第' + q.idx + '题 ' + q.parameter + ' ' + state
+                    }
+                    disabled={skipped}
+                    data-done={done}
+                    aria-current={q.idx === activeQuestion?.idx}
+                    onClick={() => jump(q.idx)}
+                  >
+                    {String(q.idx).padStart(2, '0')}
+                  </button>
+                );
+              })}
             </div>
-            {missing != null && editable && (
-              <Button block onClick={() => jump(missing)}>
-                定位未答必填题
+            <div className={ui.legend}>
+              <span>已答 {answeredCount}</span>
+              <span>未答 {activeCount - answeredCount}</span>
+              {sequence.length < task.responses.length && (
+                <span>跳过 {task.responses.length - sequence.length}</span>
+              )}
+            </div>
+            {nextMissing != null && editable && (
+              <Button
+                block
+                aria-label="定位未答必填题"
+                onClick={() => jump(nextMissing)}
+              >
+                定位未答必填题 · {unanswered.length}
               </Button>
             )}
             {task.remarks && (
@@ -747,7 +772,7 @@ function AssessmentForm({
           >
             {task.responses.map((question) => {
               if (tablet && question.idx !== activeQuestion?.idx) return null;
-              const trace = rule?.trace.find((row) => row.idx === question.idx);
+              const trace = traceByIndex.get(question.idx);
               const skipped = trace?.state === 'Skipped';
               const options = S.scoreOptions(question);
               const label = `${question.idx}. ${question.parameter}`;
@@ -781,12 +806,29 @@ function AssessmentForm({
                 <section
                   key={question.idx}
                   className={ui.question}
-                  data-active={cursor === question.idx}
+                  data-active={activeQuestion?.idx === question.idx}
+                  data-skipped={skipped}
                   onFocus={() => setCursor(question.idx)}
                 >
                   <Form.Item
                     htmlFor={id}
-                    label={label}
+                    label={
+                      <span className={ui.questionLabel}>
+                        <span>{label}</span>
+                        {!tablet && !skipped && (
+                          <small
+                            data-answered={scores[question.idx] != null}
+                            aria-hidden
+                          >
+                            {scores[question.idx] != null
+                              ? scores[question.idx] + ' 分'
+                              : advanced && !trace?.required
+                                ? '选答'
+                                : '未答'}
+                          </small>
+                        )}
+                      </span>
+                    }
                     required={editable && (advanced ? trace?.required : true)}
                     extra={question.description}
                   >
@@ -916,10 +958,11 @@ function AssessmentForm({
               />
               <Space orientation="vertical" size={4}>
                 <strong>
-                  {editable ? '当前得分' : '评估得分'} {displayScore}
+                  {!editable ? '评估得分' : ready ? '当前得分' : '已答小计'}{' '}
+                  {displayScore}
                 </strong>
-                {rule?.grades?.total?.label}
-                {rule?.norm?.status === 'Matched' && (
+                {ready && rule?.grades?.total?.label}
+                {ready && rule?.norm?.status === 'Matched' && (
                   <span>标准分 {rule.norm.value}</span>
                 )}
                 {rule?.dimensions.map((row) => (
@@ -933,9 +976,13 @@ function AssessmentForm({
               </Space>
             </div>
             <small>
-              {ready
-                ? '已满足作答要求'
-                : '已答小计 · 还剩 ' + (activeCount - answeredCount) + ' 项'}
+              {advanced && editable && !rule
+                ? ruleError
+                  ? '评分规则待核对'
+                  : '正在核对评分规则'
+                : ready
+                  ? '已满足作答要求'
+                  : '还有 ' + unanswered.length + ' 道必填题未答'}
               　 · 圆环显示作答进度
             </small>
           </ProCard>
@@ -1008,7 +1055,7 @@ function AssessmentForm({
               : notice || '已载入任务'}
         </span>
         {editable && (
-          <Space>
+          <Space wrap>
             <Button
               disabled={!dirty || busy || (advanced && !rule)}
               onClick={() => save(false)}

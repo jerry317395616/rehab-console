@@ -1,10 +1,19 @@
 import {
+  AppstoreOutlined,
+  BookOutlined,
+  CheckCircleOutlined,
   CheckOutlined,
+  ClockCircleOutlined,
   DeleteOutlined,
   FileAddOutlined,
+  HistoryOutlined,
+  InboxOutlined,
+  InfoCircleOutlined,
   PlusOutlined,
+  ProfileOutlined,
   StarFilled,
   StarOutlined,
+  TeamOutlined,
 } from '@ant-design/icons';
 import { ProCard } from '@ant-design/pro-components';
 import {
@@ -28,7 +37,13 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { errorMessage } from '../ChargeCatalog/feedback';
 import { get } from '../ChargeCatalog/service';
 import ui from '../Evaluation.module.css';
-import { PatientIdentity } from '../PatientIntake/PatientIdentity';
+import AssessmentHeader from './AssessmentHeader';
+import {
+  catalogView,
+  domains,
+  priorScales,
+  scaleDomains,
+} from './assessmentCatalog';
 import IntakeRisk from './IntakeRisk';
 import * as A from './initial';
 import { type Stage, stages } from './pathway';
@@ -42,14 +57,13 @@ const roles: Record<string, string> = {
 type Person = { user?: string; role?: string };
 type Row = Person & { pkg?: A.ScaleSet; scale: A.Scale; reuse?: boolean };
 type Mode = 'queue' | 'save' | 'review';
-// Quick name filters only. These never determine clinical suitability or scoring.
-const domains: Record<string, RegExp> = {
-  运动功能: /运动|步行|肌力|关节|Fugl|\b(FMA|FAC|MMT)\b/i,
-  平衡能力: /平衡|跌倒|Berg|\b(BBS|TUG)\b/i,
-  日常生活: /日常|生活能力|自理|Barthel|\b(ADL|MBI)\b/i,
-  疼痛评定: /痛|\b(VAS|NRS)\b/i,
-  认知言语: /认知|语言|言语|失语|MoCA|MMSE/i,
-};
+const sources = [
+  { title: '全部量表', icon: <AppstoreOutlined aria-hidden="true" /> },
+  { title: '我的常用', icon: <StarOutlined aria-hidden="true" /> },
+  { title: '最近使用', icon: <ClockCircleOutlined aria-hidden="true" /> },
+  { title: '评估套餐', icon: <InboxOutlined aria-hidden="true" /> },
+  { title: priorScales, icon: <HistoryOutlined aria-hidden="true" /> },
+];
 type Props = {
   onOpen?: (row: Pick<S.OrderRow, 'name' | 'doctype'>) => void;
   context: S.Context;
@@ -191,20 +205,28 @@ export default function AssessmentOrders({
     () => new Map(catalog?.scales.map((r) => [r.value, r])),
     [catalog],
   );
-  const filtered =
-    (filter === '最近使用'
-      ? catalog?.recent
-          .map((id) => scales.get(id))
-          .filter((v): v is A.Scale => !!v)
-      : catalog?.scales
-    )?.filter(
-      (s) =>
-        (!domain || domains[domain]?.test([s.label, s.value].join(' '))) &&
-        (filter !== '我的常用' || catalog?.favorites.includes(s.value)) &&
-        [s.value, s.label].some((v) =>
-          v.toLowerCase().includes(search.trim().toLowerCase()),
-        ),
-    ) || [];
+  const view = useMemo(
+    () => catalogView(catalog, context, stage, filter, search),
+    [catalog, context, stage, filter, search],
+  );
+  const filtered = domain
+    ? view.list.filter((s) => scaleDomains(s).includes(domain))
+    : view.list;
+  const changeFilter = (value: string) => {
+    setFilter(value);
+    setDomain(undefined);
+    more(40);
+  };
+  const resetSearch = () => {
+    setSearch('');
+    changeFilter('全部量表');
+  };
+  const catalogList = useRef<HTMLDivElement>(null);
+  const pickedList = useRef<HTMLElement>(null);
+  const library = useRef<HTMLElement>(null);
+  useEffect(() => {
+    catalogList.current?.scrollTo(0, 0);
+  }, [filter, domain, stage, search]);
   const duplicate = (id: string, at = stage) =>
     pending.some(
       (r) => r.kind === 'Assessment' && r.template === id && r.stage === at,
@@ -328,24 +350,28 @@ export default function AssessmentOrders({
       </Space>
     );
   };
-  const ready =
-    selected.length > 0 &&
-    !!notes.trim() &&
-    !!date &&
-    !expired &&
-    (route === 'dept'
-      ? !!department
-      : route === 'self'
-        ? !!catalog?.user
-        : true) &&
-    selected.every(
-      (r) =>
-        (route !== 'person' || (r.user && r.role)) &&
-        rules[r.scale.value] &&
-        !duplicate(r.scale.value) &&
-        (!r.pkg || r.pkg.stages.includes(stage)),
-    ) &&
-    (!needReview || !!reviewer);
+  const unassigned =
+    route === 'person' ? selected.filter((r) => !r.user || !r.role).length : 0;
+  const blocker = () => {
+    if (expired) return '门诊初评日期已过，请核对就诊日期';
+    if (!selected.length) return '请先选择量表或评估套餐';
+    if (selected.some((r) => r.pkg && !r.pkg.stages.includes(stage)))
+      return '请处理与评估阶段不符的套餐';
+    if (selected.some((r) => duplicate(r.scale.value)))
+      return '请移除与待开清单重复的量表';
+    if (selected.some((r) => ruleErrors[r.scale.value]))
+      return '复核规则加载失败，请在相应量表下重试';
+    if (selected.some((r) => !rules[r.scale.value])) return '正在核对复核规则…';
+    if (route === 'dept' && !department) return '请选择接收科室';
+    if (route === 'self' && !catalog?.user) return '当前账号无法办理本人评估';
+    if (unassigned) return '还有 ' + unassigned + ' 项待指定执行人或岗位';
+    if (!date) return '请选择要求完成日期';
+    if (needReview && !reviewer) return '请选择复核医师';
+    if (!notes.trim()) return '请填写医嘱说明';
+    return '';
+  };
+  const missing = blocker();
+  const ready = !missing;
   const finish = (mode: Mode) => {
     if (!ready || disabled || saving) return;
     add(
@@ -388,18 +414,11 @@ export default function AssessmentOrders({
       }
     >
       <div className={ui.screen}>
-        <PatientIdentity
+        <AssessmentHeader
+          context={context}
           extra={onOpen && <IntakeRisk context={context} onOpen={onOpen} />}
-          name={visit.patient_name}
-          patient={visit.patient}
-          visit={visit.name}
-          kind={visit.kind}
-        >
-          <span>
-            {visit.department}　{visit.practitioner_name}　{visit.date}
-          </span>
-        </PatientIdentity>
-        <div className={ui.row} style={{ padding: '14px 20px 0' }}>
+        />
+        <div className={ui.stageBar}>
           <Space wrap>
             <b>评估阶段</b>
             <Segmented<Stage>
@@ -409,6 +428,8 @@ export default function AssessmentOrders({
               }))}
               value={stage}
               onChange={(v) => {
+                if (filter === priorScales && v === 'Initial')
+                  changeFilter('全部量表');
                 setStage(v);
                 setRows(selected.map((r) => ({ ...r, reuse: false })));
                 dirty();
@@ -416,6 +437,7 @@ export default function AssessmentOrders({
             />
           </Space>
           <small>
+            <ClockCircleOutlined aria-hidden="true" />{' '}
             {sameDay
               ? '门诊初评须在接诊当天完成'
               : visit.kind === 'outpatient'
@@ -439,92 +461,108 @@ export default function AssessmentOrders({
             }
           />
         )}
-        <div className={ui.two}>
-          <section className={ui.main}>
-            <div className={ui.head}>
-              <div className={ui.row}>
-                <h3>选择量表</h3>
-                <Input.Search
-                  allowClear
-                  placeholder="搜索量表名称或编码"
-                  style={{ width: 240, maxWidth: '100%' }}
-                  value={search}
-                  onChange={(e) => {
-                    setSearch(e.target.value);
-                    more(40);
-                  }}
-                />
-              </div>
-              <Space wrap style={{ marginTop: 12 }}>
-                {filter !== '评估套餐' && (
-                  <Select
-                    aria-label="按功能筛选量表名称"
-                    placeholder="按功能筛选名称"
-                    allowClear
-                    value={domain}
-                    onChange={(v) => {
-                      setDomain(v);
-                      more(40);
-                    }}
-                    style={{ minWidth: 160 }}
-                    options={Object.keys(domains).map((v) => ({
-                      label: v,
-                      value: v,
-                    }))}
-                  />
-                )}
-                {['全部量表', '我的常用', '最近使用', '评估套餐'].map((v) => (
-                  <Button
-                    key={v}
-                    type={v === filter ? 'primary' : 'text'}
-                    onClick={() => {
-                      setFilter(v);
-                      setDomain(undefined);
-                      more(40);
-                    }}
-                  >
-                    {v}
-                  </Button>
-                ))}
-              </Space>
+        <div className={ui.two + ' ' + ui.orderLayout}>
+          <section className={ui.main} ref={library} aria-label="选择量表">
+            <div className={ui.libraryHeader}>
+              <h3>
+                <BookOutlined aria-hidden="true" /> 选择量表
+              </h3>
+              <Input.Search
+                allowClear
+                aria-label="搜索量表或套餐"
+                placeholder={
+                  filter === '评估套餐'
+                    ? '搜索套餐或所含量表'
+                    : '搜索量表名称或编码'
+                }
+                value={search}
+                onChange={(e) => {
+                  setSearch(e.target.value);
+                  more(40);
+                }}
+              />
             </div>
-            <div className={ui.questions}>
-              {!catalog && !error && <Spin />}
-              {catalog && !catalog.scales.length ? (
-                <Empty
-                  description={
-                    <Space orientation="vertical" size={6}>
-                      <strong>当前没有可选量表</strong>
-                      <span>
-                        请联系管理员在「基础数据 →
-                        量表题库管理」新增量表，提交审核并发布。
-                      </span>
-                      <small>
-                        已有量表时，请核对当前账号的量表读取权限。配置完成后可在此重新加载。
-                      </small>
-                    </Space>
-                  }
-                >
-                  <Button
-                    onClick={() => {
-                      setCatalog(undefined);
-                      reload((n) => n + 1);
-                    }}
+            <div className={ui.library}>
+              <nav aria-label="量表筛选" className={ui.rail}>
+                <div className={ui.sources}>
+                  {sources.map(({ title, icon }) => {
+                    if (title === priorScales && stage === 'Initial')
+                      return null;
+                    const count =
+                      title === '评估套餐'
+                        ? view.shared.length + view.personal.length
+                        : view.groups[title].length;
+                    return (
+                      <button
+                        key={title}
+                        type="button"
+                        aria-label={title}
+                        aria-pressed={filter === title}
+                        onClick={() => changeFilter(title)}
+                      >
+                        {icon}
+                        <span>{title}</span>
+                        <small>{count}</small>
+                      </button>
+                    );
+                  })}
+                </div>
+                {filter !== '评估套餐' && (
+                  <div className={ui.domainList}>
+                    <small>按名称筛选</small>
+                    {Object.keys(domains).map((name) => (
+                      <button
+                        key={name}
+                        type="button"
+                        aria-label={name}
+                        aria-pressed={domain === name}
+                        onClick={() => {
+                          setDomain(domain === name ? undefined : name);
+                          more(40);
+                        }}
+                      >
+                        <span>{name}</span>
+                        <small>{view.counts[name]}</small>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </nav>
+              <div ref={catalogList} className={ui.questions}>
+                {filter === priorScales && (
+                  <p className={ui.hint}>
+                    仅显示本次就诊以往阶段已完成且当前可选的量表。请核对疗程，重新填写评估。
+                    {context.history_truncated && '仅显示部分历史记录。'}
+                  </p>
+                )}
+                {!catalog && !error && <Spin />}
+                {catalog && !catalog.scales.length ? (
+                  <Empty
+                    description={
+                      <Space orientation="vertical" size={6}>
+                        <strong>当前没有可选量表</strong>
+                        <span>
+                          请联系管理员在「基础数据 →
+                          量表题库管理」新增量表，提交审核并发布。
+                        </span>
+                        <small>
+                          已有量表时，请核对当前账号的量表读取权限。配置完成后可在此重新加载。
+                        </small>
+                      </Space>
+                    }
                   >
-                    重新加载量表
-                  </Button>
-                </Empty>
-              ) : filter === '评估套餐' ? (
-                <>
-                  {catalog?.packages
-                    ?.filter(
-                      (p) =>
-                        p.stages.includes(stage) &&
-                        [p.title, p.indication, p.department].some((v) =>
-                          v?.includes(search.trim()),
-                        ),
-                    )
-                    .map((p) => (
+                    <Button
+                      onClick={() => {
+                        setCatalog(undefined);
+                        reload((n) => n + 1);
+                      }}
+                    >
+                      重新加载量表
+                    </Button>
+                  </Empty>
+                ) : filter === '评估套餐' ? (
+                  <>
+                    {view.shared.map((p) => (
                       <div key={p.id} className={ui.entry}>
                         <div>
                           <b>{p.title}</b>{' '}
@@ -548,13 +586,20 @@ export default function AssessmentOrders({
                         </Button>
                       </div>
                     ))}
-                  {!catalog?.bundles.length &&
-                    !catalog?.packages?.some((p) =>
-                      p.stages.includes(stage),
-                    ) && <Empty description="选中量表后可以保存为个人套餐" />}
-                  {catalog?.bundles
-                    .filter((b) => b.title.includes(search.trim()))
-                    .map((b) => (
+                    {catalog &&
+                      !view.shared.length &&
+                      !view.personal.length && (
+                        <Empty
+                          description={
+                            search.trim()
+                              ? '暂无匹配的套餐'
+                              : '本阶段暂无套餐，可选中量表后保存为个人套餐'
+                          }
+                        >
+                          <Button onClick={resetSearch}>查看全部量表</Button>
+                        </Empty>
+                      )}
+                    {view.personal.map((b) => (
                       <div key={b.id} className={ui.entry}>
                         <div>
                           <b>{b.title}</b>
@@ -582,97 +627,114 @@ export default function AssessmentOrders({
                         </Popconfirm>
                       </div>
                     ))}
-                </>
-              ) : (
-                <>
-                  {catalog && !filtered.length && (
-                    <Empty
-                      description={
-                        search || domain
-                          ? '暂无匹配的量表'
-                          : filter === '我的常用'
-                            ? '点击量表旁的星标即可收藏'
-                            : '暂无最近使用的量表'
-                      }
-                    >
-                      <Button
-                        onClick={() => {
-                          setSearch('');
-                          setDomain(undefined);
-                          setFilter('全部量表');
-                          more(40);
-                        }}
+                  </>
+                ) : (
+                  <>
+                    {catalog && !filtered.length && (
+                      <Empty
+                        description={
+                          search || domain
+                            ? '暂无匹配的量表'
+                            : filter === priorScales
+                              ? '暂无可选的既往评估量表'
+                              : filter === '我的常用'
+                                ? '点击量表旁的星标即可收藏'
+                                : '暂无最近使用的量表'
+                        }
                       >
-                        查看全部量表
-                      </Button>
-                    </Empty>
-                  )}
-                  {filtered.slice(0, limit).map((s) => {
-                    const chosen = selected.some(
-                        (r) => r.scale.value === s.value,
-                      ),
-                      fav = catalog?.favorites.includes(s.value);
-                    return (
-                      <div
-                        className={ui.entry}
-                        data-picked={chosen}
-                        key={s.value}
-                      >
-                        <button
-                          type="button"
-                          className={ui.scale}
-                          aria-pressed={chosen}
-                          onClick={() =>
-                            chosen ? remove(s.value) : pick([s.value])
-                          }
+                        <Button onClick={resetSearch}>查看全部量表</Button>
+                      </Empty>
+                    )}
+                    {filtered.slice(0, limit).map((s) => {
+                      const chosen = selected.some(
+                          (r) => r.scale.value === s.value,
+                        ),
+                        fav = catalog?.favorites.includes(s.value);
+                      return (
+                        <div
+                          className={ui.entry}
+                          data-picked={chosen}
+                          key={s.value}
                         >
-                          <b>{s.label}</b>
-                          <small>
-                            {s.count} 项{' '}
-                            {s.label === s.value ? '' : ' · ' + s.value}
-                          </small>
-                        </button>
-                        <Button
-                          type="text"
-                          disabled={saving}
-                          aria-label={(fav ? '取消收藏' : '收藏') + s.label}
-                          onClick={() =>
-                            pref({
-                              action: fav ? 'unfavorite' : 'favorite',
-                              project: s.value,
-                            })
-                          }
-                          icon={
-                            fav ? (
-                              <StarFilled style={{ color: '#d99420' }} />
-                            ) : (
-                              <StarOutlined />
-                            )
-                          }
-                        />
-                        <Button
-                          type={chosen ? 'primary' : 'default'}
-                          aria-label={(chosen ? '取消选择' : '选择') + s.label}
-                          icon={chosen ? <CheckOutlined /> : <PlusOutlined />}
-                          onClick={() =>
-                            chosen ? remove(s.value) : pick([s.value])
-                          }
-                        />
-                      </div>
-                    );
-                  })}
-                  {limit < filtered.length && (
-                    <Button block onClick={() => more(limit + 40)}>
-                      显示更多（共 {filtered.length} 项）
-                    </Button>
-                  )}
-                </>
-              )}
+                          <button
+                            type="button"
+                            className={ui.scale}
+                            aria-pressed={chosen}
+                            onClick={() =>
+                              chosen ? remove(s.value) : pick([s.value])
+                            }
+                          >
+                            <span
+                              className={ui.scaleIcon}
+                              data-tone={scaleDomains(s)[0]}
+                            >
+                              <ProfileOutlined aria-hidden="true" />
+                            </span>
+                            <span>
+                              <b>{s.label}</b>
+                              <small>
+                                {[
+                                  s.label === s.value ? '' : s.value,
+                                  scaleDomains(s)[0],
+                                  s.count + ' 项',
+                                ]
+                                  .filter(Boolean)
+                                  .join(' · ')}
+                              </small>
+                              {view.earlier.has(s.value) && (
+                                <small>{view.earlier.get(s.value)}已完成</small>
+                              )}
+                            </span>
+                          </button>
+                          <Button
+                            type="text"
+                            disabled={saving}
+                            aria-label={(fav ? '取消收藏' : '收藏') + s.label}
+                            onClick={() =>
+                              pref({
+                                action: fav ? 'unfavorite' : 'favorite',
+                                project: s.value,
+                              })
+                            }
+                            icon={
+                              fav ? (
+                                <StarFilled style={{ color: '#d99420' }} />
+                              ) : (
+                                <StarOutlined />
+                              )
+                            }
+                          />
+                          <Button
+                            type={chosen ? 'primary' : 'default'}
+                            aria-label={
+                              (chosen ? '取消选择' : '选择') + s.label
+                            }
+                            icon={chosen ? <CheckOutlined /> : <PlusOutlined />}
+                            onClick={() =>
+                              chosen ? remove(s.value) : pick([s.value])
+                            }
+                          />
+                        </div>
+                      );
+                    })}
+                    {limit < filtered.length && (
+                      <Button block onClick={() => more(limit + 40)}>
+                        显示更多（共 {filtered.length} 项）
+                      </Button>
+                    )}
+                  </>
+                )}
+              </div>
             </div>
           </section>
-          <aside className={ui.pane}>
+          <aside ref={pickedList} className={ui.pane} aria-label="已选评估">
             <ProCard
-              title={'已选评估 · ' + selected.length}
+              title={
+                <span className={ui.panelHeading}>
+                  <ProfileOutlined aria-hidden="true" /> 已选评估{' '}
+                  <span className={ui.count}>{selected.length}</span>
+                </span>
+              }
               extra={
                 <Button
                   type="link"
@@ -726,8 +788,10 @@ export default function AssessmentOrders({
                 </Form.Item>
               )}
               {route === 'person' && (
-                <div className={ui.row} style={{ marginTop: 12 }}>
-                  <b>批量指定执行人</b>
+                <div className={ui.batch}>
+                  <b>
+                    <TeamOutlined aria-hidden="true" /> 批量指定执行人
+                  </b>
                   {person(
                     batch,
                     (v) => {
@@ -764,7 +828,15 @@ export default function AssessmentOrders({
                 return (
                   <div key={id} className={ui.line}>
                     <div className={ui.row}>
-                      <b>{r.scale.label}</b>
+                      <div>
+                        <b>{r.scale.label}</b>
+                        <small>
+                          {r.scale.count} 项
+                          {r.scale.value === r.scale.label
+                            ? ''
+                            : ' · ' + r.scale.value}
+                        </small>
+                      </div>
                       <Space wrap>
                         {route === 'person' &&
                           person(
@@ -904,14 +976,41 @@ export default function AssessmentOrders({
             </ProCard>
           </aside>
         </div>
-        <div className={ui.foot}>
-          <span>
-            {pending.length
-              ? '将与待开清单中的 ' + pending.length + ' 项一同保存、核对'
-              : '下达前将逐项核验医嘱及重复待办'}
-          </span>
+        <div className={ui.foot + ' ' + ui.orderFoot}>
+          <div className={ui.footSummary}>
+            <span role="status" data-ready={ready}>
+              {ready ? (
+                <CheckCircleOutlined aria-hidden="true" />
+              ) : (
+                <InfoCircleOutlined aria-hidden="true" />
+              )}{' '}
+              {missing || '下达前将逐项核验医嘱及重复待办'}
+            </span>
+            {!!pending.length && (
+              <small>将与待开清单中的 {pending.length} 项一同保存、核对</small>
+            )}
+          </div>
+          <div className={ui.shortcuts}>
+            <Button
+              size="small"
+              onClick={() =>
+                library.current?.scrollIntoView({ block: 'start' })
+              }
+            >
+              返回量表库
+            </Button>
+            <Button
+              size="small"
+              onClick={() =>
+                pickedList.current?.scrollIntoView({ block: 'start' })
+              }
+            >
+              已选 {selected.length} 项
+            </Button>
+          </div>
           <Space wrap>
             <Button
+              disabled={!selected.length || disabled || saving}
               onClick={() => {
                 setRows([]);
                 setBatch({});

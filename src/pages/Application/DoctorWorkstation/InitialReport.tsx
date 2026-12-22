@@ -1,4 +1,6 @@
 import {
+  CheckCircleFilled,
+  ClockCircleOutlined,
   DeleteOutlined,
   FileTextOutlined,
   PlusOutlined,
@@ -26,7 +28,7 @@ import { Invite, Opinions } from '../AssessmentWorkstation/Coordination';
 import { errorMessage } from '../ChargeCatalog/feedback';
 import { post } from '../ChargeCatalog/service';
 import ui from '../Evaluation.module.css';
-import { PatientIdentity } from '../PatientIntake/PatientIdentity';
+import AssessmentHeader from './AssessmentHeader';
 import { clinicalText } from './ClinicalOverview';
 import * as A from './initial';
 import type { Activity } from './pathway';
@@ -158,6 +160,8 @@ export default function InitialReport({
   const { message } = App.useApp();
   const { patient, key } = context.context;
   const visit = context.visit.row;
+  const [outstandingOnly, filterOutstanding] = useState(false);
+  const reportRef = useRef<HTMLDivElement>(null);
   const [data, set] = useState<A.ReportState>();
   const [amending, amend] = useState(false);
   const [proposing, propose] = useState(false);
@@ -194,18 +198,51 @@ export default function InitialReport({
   }, [patient, key, tick, onActivity]);
   const done = data?.rows.filter((r) => r.status === 'Completed') || [];
   const selected = content.problems.filter((p) => p.selected);
-  const ready =
-    !!data?.rows.length &&
-    !data.checks?.length &&
-    done.length === data.rows.length &&
-    !!content.conclusion.trim() &&
-    selected.length > 0 &&
-    content.problems.every(
-      (p) =>
-        p.title.trim() &&
-        p.observation.trim() &&
-        (!p.diagnosis_code?.trim() || p.rehab_diagnosis?.trim()),
+  const outstanding = (data?.rows.length ?? 0) - done.length;
+  const canFilter = outstanding > 0 && done.length > 0;
+  const results =
+    canFilter && outstandingOnly
+      ? data?.rows.filter((row) => row.status !== 'Completed')
+      : data?.rows;
+  function firstGap() {
+    if (!data?.rows.length) return { reason: '请先开立初评任务' };
+    if (data.checks?.length) return { reason: '请处理报告中的核对提示' };
+    if (outstanding) return { reason: '还有 ' + outstanding + ' 项初评未完成' };
+    if (!content.problems.length)
+      return { reason: '请添加功能问题', field: '添加功能问题' };
+    for (const [index, p] of content.problems.entries()) {
+      const n = index + 1;
+      if (!p.title.trim())
+        return {
+          reason: '请填写第 ' + n + ' 项功能问题',
+          field: '功能问题 ' + n,
+        };
+      if (!p.observation.trim())
+        return {
+          reason: '请补充第 ' + n + ' 项基线表现',
+          field: '基线表现 ' + n,
+        };
+      if (p.diagnosis_code?.trim() && !p.rehab_diagnosis?.trim())
+        return {
+          reason: '请补充第 ' + n + ' 项康复诊断或清空编码',
+          field: '康复诊断 ' + n,
+        };
+    }
+    if (!selected.length)
+      return { reason: '请勾选至少一项功能问题', field: '纳入目标 1' };
+    if (!content.conclusion.trim())
+      return { reason: '请填写综合评定结论', field: fields.conclusion };
+    return undefined;
+  }
+  const gap = firstGap();
+  const ready = !gap;
+  const locate = () => {
+    const field = reportRef.current?.querySelector<HTMLElement>(
+      `[aria-label="${gap?.field}"]`,
     );
+    field?.scrollIntoView({ block: 'center' });
+    field?.focus({ preventScroll: true });
+  };
   const change = (patch: Partial<A.Content>) => {
     if (patch.problems && patch.problems.length !== content.problems.length) {
       identify(
@@ -342,17 +379,8 @@ export default function InitialReport({
         )
       }
     >
-      <div className={ui.screen}>
-        <PatientIdentity
-          name={visit.patient_name}
-          patient={patient}
-          visit={visit.name}
-          kind={visit.kind}
-        >
-          <span>
-            {visit.department}　{visit.practitioner_name}　{visit.date}
-          </span>
-        </PatientIdentity>
+      <div className={ui.screen} ref={reportRef}>
+        <AssessmentHeader context={context} />
         {error && <Alert title={error} type="error" showIcon />}
         {!data && !error && <Spin />}
         {preview && (
@@ -422,7 +450,7 @@ export default function InitialReport({
                 title="初评来源已变化，旧版不再作为当前基线。请重新核对量表和评定内容。"
               />
             )}
-            <div className={ui.two}>
+            <div className={ui.two + ' ' + ui.report}>
               <section className={ui.pane}>
                 {amending && (
                   <Alert
@@ -443,25 +471,62 @@ export default function InitialReport({
                 <ProCard
                   title="量表评定结果"
                   extra={
-                    <Tag color="cyan">
-                      {done.length} / {data.rows.length} 项已完成
-                    </Tag>
+                    <Space wrap size={4}>
+                      {canFilter && (
+                        <Button
+                          size="small"
+                          type="text"
+                          aria-pressed={outstandingOnly}
+                          onClick={() => filterOutstanding((value) => !value)}
+                        >
+                          {outstandingOnly
+                            ? '查看全部'
+                            : '只看未完成（' + outstanding + '）'}
+                        </Button>
+                      )}
+                      <Tag color="cyan">
+                        {done.length} / {data.rows.length} 项已完成
+                      </Tag>
+                    </Space>
                   }
                   headerBordered
                 >
                   {!data.rows.length && (
                     <Empty description="本次就诊尚无初评任务，请先开立初期评估。" />
                   )}
-                  {data.rows.map((r) => (
-                    <div key={r.name} className={ui.line}>
-                      <div className={ui.row}>
-                        <strong>{r.title}</strong>
+                  {results?.map((r) => (
+                    <div
+                      key={r.name}
+                      className={ui.reportResult}
+                      data-complete={r.status === 'Completed'}
+                    >
+                      <div className={ui.resultHead}>
                         {r.status === 'Completed' ? (
-                          <>
-                            <b>{r.total_score ?? '—'} 分</b>
-                            <span>
-                              {r.assessed_at?.slice(0, 16)}　{r.submitted_by}
-                            </span>
+                          <CheckCircleFilled aria-label="已完成" />
+                        ) : (
+                          <ClockCircleOutlined aria-hidden />
+                        )}
+                        <div>
+                          <strong>{r.title}</strong>
+                          <small>
+                            {r.status === 'Completed'
+                              ? [
+                                  r.name,
+                                  r.assessed_at?.slice(0, 16),
+                                  r.submitted_by,
+                                ]
+                                  .filter(Boolean)
+                                  .join(' · ')
+                              : r.name}
+                          </small>
+                        </div>
+                        {r.status === 'Completed' ? (
+                          <Space>
+                            <b>
+                              {r.total_score == null
+                                ? '—'
+                                : r.total_score + ' 分'}
+                            </b>
                             {inspect && (
                               <Button
                                 type="link"
@@ -471,14 +536,13 @@ export default function InitialReport({
                                 查看详情
                               </Button>
                             )}
-                          </>
+                          </Space>
                         ) : (
-                          <Tag>
+                          <Tag color="gold">
                             {r.status === 'Assigned' ? '待评估' : '填写中'}
                           </Tag>
                         )}
                       </div>
-                      <small>{r.name}</small>
                       {r.purpose && (
                         <div className={ui.note}>评估要求　{r.purpose}</div>
                       )}
@@ -498,11 +562,7 @@ export default function InitialReport({
                       />
                       {r.status === 'Completed' && (
                         <details>
-                          <summary
-                            style={{ cursor: 'pointer', color: '#107c72' }}
-                          >
-                            查看结论与建议
-                          </summary>
+                          <summary>查看结论与建议</summary>
                           <div className={ui.note}>
                             {r.conclusion}
                             <br />
@@ -587,8 +647,11 @@ export default function InitialReport({
                         value={p.source}
                         onChange={(source) => problem(i, { source })}
                         options={done.map((r) => ({
-                          label:
-                            r.title + ' · ' + r.total_score + ' 分 · ' + r.name,
+                          label: [
+                            r.title,
+                            r.total_score == null ? '—' : r.total_score + ' 分',
+                            r.name,
+                          ].join(' · '),
                           value: r.name,
                         }))}
                       />
@@ -741,19 +804,19 @@ export default function InitialReport({
               </section>
               <aside className={ui.pane}>
                 <ProCard title="本次就诊参考" headerBordered>
-                  <div>
-                    就诊诊断　
+                  <div className={ui.reference}>
+                    <span>就诊诊断</span>
                     {clinicalText(context.visit.values?.diagnosis) ||
                       '暂无可见诊断'}
                   </div>
-                  <div>
-                    就诊原因　
+                  <div className={ui.reference}>
+                    <span>就诊原因</span>
                     {clinicalText(context.visit.values?.rehab_visit_reason) ||
                       clinicalText(context.visit.values?.symptoms) ||
                       '—'}
                   </div>
-                  <div>
-                    过敏信息　
+                  <div className={ui.reference}>
+                    <span>过敏信息</span>
                     {context.allergy?.state === 'recorded'
                       ? context.allergy.text || '请核对原记录'
                       : '暂无可见记录，请另行核对'}
@@ -794,10 +857,17 @@ export default function InitialReport({
             </div>
             <div className={ui.foot}>
               <span>
-                已选 {selected.length} 项功能问题　
-                {!ready && !data.confirmed
-                  ? '确认前请完成全部初评、综合结论并勾选至少一项已填写基线的功能问题。'
-                  : ''}
+                已选 {selected.length} 项功能问题
+                {gap && (!data.confirmed || amending) && (
+                  <>
+                    <span className={ui.gap}>{gap.reason}</span>
+                    {gap.field && !readonly && (
+                      <Button type="link" size="small" onClick={locate}>
+                        去填写
+                      </Button>
+                    )}
+                  </>
+                )}
               </span>
               {amending ? (
                 <Space>

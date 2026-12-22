@@ -188,3 +188,39 @@
     overflow-wrap: anywhere;
   }
 }
+
+.controls {
+  flex: none;
+}
+.stage {
+  margin-inline-end: 0;
+  white-space: nowrap;
+}
+@container assessment (min-width: 1000px) {
+  .controls {
+    display: grid;
+    grid-template-columns: minmax(290px, auto) minmax(650px, 1fr);
+    align-items: center;
+    gap: 16px;
+    padding: 10px 12px;
+    border-bottom: 1px solid var(--ant-color-border-secondary, #edf0f2);
+  }
+  .switch {
+    padding: 0;
+    gap: 8px;
+  }
+  .toolbar {
+    padding: 0;
+    border: 0;
+    grid-template-columns: 128px 128px minmax(160px, 1fr) auto auto;
+  }
+  .switch [class~="ant-tag"] {
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+}
+@container assessment (1000px <= width < 1350px) {
+  .switch small {
+    display: none;
+  }
+}

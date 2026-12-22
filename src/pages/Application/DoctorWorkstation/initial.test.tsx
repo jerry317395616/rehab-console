@@ -4,6 +4,7 @@ import { page } from 'vitest/browser';
 import { render } from 'vitest-browser-react';
 import TaskDrawer from '../AssessmentWorkstation/TaskDrawer';
 import AssessmentOrders from './AssessmentOrders';
+import { catalogView, priorScales, scaleDomains } from './assessmentCatalog';
 import InitialReport from './InitialReport';
 import type { Context } from './service';
 
@@ -129,6 +130,8 @@ it('does not allow confirming without a problem linked to a completed source', a
     </App>,
   );
   await expect.element(button('确认评定并制定目标')).toBeDisabled();
+  await button('去填写').click();
+  await expect.element(button('添加功能问题')).toHaveFocus();
   await button('添加功能问题').click();
   await page.getByLabelText('功能问题 1', { exact: true }).fill('合成功能问题');
   await page.getByLabelText('基线表现 1', { exact: true }).fill('合成基线');
@@ -341,3 +344,218 @@ it.each(['本人评估', '科室分派'])(
     if (route === '科室分派') expect(order[0].assignee).toBeUndefined();
   },
 );
+
+it('offers only eligible completed scales in this encounter and never copies earlier scores into an interim order', async () => {
+  await page.viewport(1440, 900);
+  const add = vi.fn();
+  const past = {
+    name: 'R1',
+    assessment_template: 'A',
+    stage: 'Initial',
+    status: 'Completed',
+    patient_encounter: 'E1',
+    total_score: 18,
+  };
+  const visit = {
+    ...context,
+    assessment_history: [
+      past,
+      {
+        ...past,
+        name: 'R2',
+        assessment_template: 'B',
+        patient_encounter: 'E2',
+      },
+      { ...past, name: 'R3', assessment_template: 'B', status: 'Assigned' },
+      { ...past, name: 'R4', assessment_template: 'B', stage: 'Interim' },
+      { ...past, name: 'R5', assessment_template: 'C' },
+    ],
+  };
+  const catalog = {
+    user: 'doc',
+    scales,
+    favorites: [],
+    recent: [],
+    bundles: [],
+    version: 'V1',
+  };
+  request.mockReset().mockImplementation(async (url: string) => ({
+    message: url.endsWith('.picker')
+      ? catalog
+      : url.endsWith('.check_scale')
+        ? { required: false }
+        : [],
+  }));
+  await render(
+    <App>
+      <AssessmentOrders
+        pending={[]}
+        context={visit}
+        stage="Interim"
+        siteNow="2026-12-21 10:00:00"
+        disabled={false}
+        onDirty={vi.fn()}
+        onClose={vi.fn()}
+        single={vi.fn()}
+        add={add}
+      />
+    </App>,
+  );
+  await button('本次就诊已评').click();
+  await expect.element(button('选择活动评估')).toBeVisible();
+  expect(button('选择能力评估').query()).toBeNull();
+  await button('选择活动评估').click();
+  await page.getByText('本人评估', { exact: true }).click();
+  await page
+    .getByPlaceholder('填写评估目的、重点及注意事项')
+    .fill('核对本次功能变化');
+  await button('加入待开清单').click();
+  expect(add).toHaveBeenCalledWith(
+    [
+      {
+        kind: 'Assessment',
+        template: 'A',
+        stage: 'Interim',
+        assignee: 'doc',
+        role: 'Rehab Physician',
+        due_date: '2026-12-21',
+        notes: '核对本次功能变化',
+        reuse_assessment: false,
+        clinical_reviewer: undefined,
+      },
+    ],
+    'queue',
+  );
+});
+
+it('isolates unfinished assessments without dropping a completed zero score or unlocking confirmation', async () => {
+  await page.viewport(1366, 768);
+  request.mockReset().mockResolvedValue({
+    message: {
+      patient,
+      key,
+      version: 'v1',
+      confirmed: false,
+      author: '医师',
+      rows: [rows[0], { ...rows[1], status: 'Assigned', total_score: null }],
+    },
+  });
+  await render(
+    <App>
+      <InitialReport
+        context={context}
+        onActivity={vi.fn()}
+        close={vi.fn()}
+        goals={vi.fn()}
+      />
+    </App>,
+  );
+  await expect.element(page.getByText('0 分', { exact: true })).toBeVisible();
+  await button('只看未完成（1）').click();
+  await expect.element(page.getByText('待评估', { exact: true })).toBeVisible();
+  expect(page.getByText('0 分', { exact: true }).query()).toBeNull();
+  await button('查看全部').click();
+  await expect.element(page.getByText('0 分', { exact: true })).toBeVisible();
+  await expect.element(button('确认评定并制定目标')).toBeDisabled();
+});
+
+it('skips inactive questions when navigating and locating missing required answers', async () => {
+  await page.viewport(1366, 768);
+  const parameters = ['第一项', '条件项', '第三项'];
+  const responses = parameters.map((parameter, i) => ({
+    parameter,
+    idx: i + 1,
+    answered: 0,
+    score: null,
+    minimum_score: 0,
+    maximum_score: 2,
+  }));
+  const trace = responses.map((q) => ({
+    idx: q.idx,
+    required: q.idx !== 2,
+    state: q.idx === 2 ? 'Skipped' : 'Unanswered',
+  }));
+  request.mockReset().mockImplementation(async (url: string) => ({
+    message: url.endsWith('.preview_rule_score')
+      ? { ready: false, active: 2, answered: 0, dimensions: [], trace }
+      : {
+          task: {
+            patient,
+            name: 'A',
+            modified: 'v1',
+            status: 'Assigned',
+            assessment_template: '测试量表',
+            stage: 'Initial',
+            rule_context: {},
+            responses,
+          },
+          identity: { name: patient, patient_name: '合成患者' },
+          capabilities: { can_edit: true, can_submit: true },
+          timezone: 'Asia/Shanghai',
+        },
+  }));
+  await render(
+    <App>
+      <TaskDrawer patient={patient} name="A" close={vi.fn()} saved={vi.fn()} />
+    </App>,
+  );
+  await expect.element(button('第2题 条件项 已跳过')).toBeDisabled();
+  await button('下一题').click();
+  await expect
+    .element(button('第3题 第三项 未答'))
+    .toHaveAttribute('aria-current', 'true');
+  await button('定位未答必填题').click();
+  await expect
+    .element(button('第1题 第一项 未答'))
+    .toHaveAttribute('aria-current', 'true');
+  await button('定位未答必填题').click();
+  await expect
+    .element(button('第3题 第三项 未答'))
+    .toHaveAttribute('aria-current', 'true');
+});
+
+it('keeps inpatient reassessment within admission and matches packages, including by scale name', () => {
+  const record = {
+    name: 'I1',
+    assessment_template: 'A',
+    stage: 'Interim',
+    status: 'Completed',
+    inpatient_record: 'IP1',
+  };
+  const inpatient: Context = {
+    ...context,
+    visit: {
+      ...context.visit,
+      row: { ...context.visit.row, kind: 'inpatient', name: 'IP1' },
+    },
+    assessment_history: [
+      record,
+      { ...record, name: 'I2', stage: 'Initial' },
+      {
+        ...record,
+        name: 'I3',
+        inpatient_record: 'IP2',
+        patient_encounter: 'IP1',
+        assessment_template: 'B',
+      },
+    ],
+  };
+  const catalog = {
+    scales: [{ ...scales[0], label: '运动与平衡能力' }, scales[1]],
+    favorites: [],
+    recent: [],
+    version: 'V1',
+    bundles: [{ id: 'b1', title: '组合', projects: ['A'], unavailable: false }],
+  };
+  const final = catalogView(catalog, inpatient, 'Final', priorScales, '平衡');
+  expect(final.list.map((s) => s.value)).toEqual(['A']);
+  expect(final.earlier.get('A')).toBe('中期评估');
+  expect(final.personal.map((x) => x.id)).toEqual(['b1']);
+  expect(scaleDomains(catalog.scales[0])).toEqual(['运动功能', '平衡能力']);
+  expect(
+    catalogView(catalog, inpatient, 'Final', priorScales, '').list,
+  ).toHaveLength(1);
+  expect(
+    catalogView(catalog, inpatient, 'Initial', priorScales, '').list,
+  ).toHaveLength(0);
+});

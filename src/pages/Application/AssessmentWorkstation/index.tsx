@@ -212,8 +212,23 @@ export default function AssessmentWorkstation() {
       {row.due_date || '未指定'}
     </span>
   );
-  const stage = (row: S.Task) =>
-    Object.hasOwn(S.stages, row.stage) ? S.stages[row.stage] : row.stage;
+  const stage = (row: S.Task) => (
+    <Tag
+      variant="filled"
+      color={
+        row.stage === 'Initial'
+          ? 'cyan'
+          : row.stage === 'Interim'
+            ? 'blue'
+            : row.stage === 'Final'
+              ? 'purple'
+              : undefined
+      }
+      className={styles.stage}
+    >
+      {Object.hasOwn(S.stages, row.stage) ? S.stages[row.stage] : row.stage}
+    </Tag>
+  );
 
   const columns: ProColumns<S.Task>[] = mobile
     ? [
@@ -296,7 +311,7 @@ export default function AssessmentWorkstation() {
         {
           title: '阶段',
           hideInTable: compact || grouped,
-          width: 84,
+          width: 100,
           render: (_, row) => stage(row),
         },
         {
@@ -360,88 +375,91 @@ export default function AssessmentWorkstation() {
         variant="outlined"
         styles={{ body: { padding: 0 } }}
       >
-        <div className={styles.switch}>
-          <TeamInbox refresh={refresh} />
-          <Segmented
-            options={[
-              { label: '患者视图', value: 'patient' },
-              { label: '任务视图', value: 'task' },
-            ]}
-            value={filters.layout}
-            onChange={(v) =>
-              filter({ layout: v as S.QueueFilters['layout'], patient: '' })
-            }
-          />
-          {filters.patient ? (
-            <Tag closable onClose={() => filter({ patient: '' })}>
-              患者编号 {filters.patient}
-            </Tag>
-          ) : (
-            <small>
-              {grouped
-                ? '同一患者合并展示，任务按就诊分别办理'
-                : '每张量表显示一条任务'}
-            </small>
-          )}
-        </div>
-        <form
-          className={styles.toolbar}
-          onSubmit={(event) => {
-            event.preventDefault();
-            filter({});
-          }}
-        >
-          <Select
-            variant="outlined"
-            aria-label="任务范围"
-            value={filters.scope}
-            options={[
-              { value: 'mine', label: '分配给我' },
-              { value: 'visible', label: '授权范围' },
-            ]}
-            onChange={(scope) => filter({ scope })}
-          />
-          <Select
-            variant="outlined"
-            aria-label="评估阶段"
-            value={filters.stage || ''}
-            options={stages}
-            onChange={(stage) => filter({ stage })}
-          />
-          <Input
-            className={styles.search}
-            variant="outlined"
-            type="search"
-            aria-label="搜索评估任务"
-            placeholder="患者、量表或任务编号"
-            allowClear
-            maxLength={100}
-            value={search}
-            prefix={
-              <Button
-                type="text"
-                size="small"
-                htmlType="submit"
-                aria-label="查询评估任务"
-                icon={<SearchOutlined />}
-              />
-            }
-            onChange={(event) => {
-              setSearch(event.target.value);
-              if (!event.target.value && filters.search) filter({ search: '' });
+        <div className={styles.controls}>
+          <div className={styles.switch}>
+            <TeamInbox refresh={refresh} />
+            <Segmented
+              options={[
+                { label: '患者视图', value: 'patient' },
+                { label: '任务视图', value: 'task' },
+              ]}
+              value={filters.layout}
+              onChange={(v) =>
+                filter({ layout: v as S.QueueFilters['layout'], patient: '' })
+              }
+            />
+            {filters.patient ? (
+              <Tag closable onClose={() => filter({ patient: '' })}>
+                患者编号 {filters.patient}
+              </Tag>
+            ) : (
+              <small>
+                {grouped
+                  ? '同一患者合并展示，任务按就诊分别办理'
+                  : '每张量表显示一条任务'}
+              </small>
+            )}
+          </div>
+          <form
+            className={styles.toolbar}
+            onSubmit={(event) => {
+              event.preventDefault();
+              filter({});
             }}
-          />
-          <Button disabled={!filtered && !search} onClick={clear}>
-            重置
-          </Button>
-          <Button
-            className={styles.refresh}
-            aria-label="刷新评估任务"
-            title="刷新评估任务"
-            icon={<ReloadOutlined />}
-            onClick={refresh}
-          />
-        </form>
+          >
+            <Select
+              variant="outlined"
+              aria-label="任务范围"
+              value={filters.scope}
+              options={[
+                { value: 'mine', label: '分配给我' },
+                { value: 'visible', label: '授权范围' },
+              ]}
+              onChange={(scope) => filter({ scope })}
+            />
+            <Select
+              variant="outlined"
+              aria-label="评估阶段"
+              value={filters.stage || ''}
+              options={stages}
+              onChange={(stage) => filter({ stage })}
+            />
+            <Input
+              className={styles.search}
+              variant="outlined"
+              type="search"
+              aria-label="搜索评估任务"
+              placeholder="患者、量表或任务编号"
+              allowClear
+              maxLength={100}
+              value={search}
+              prefix={
+                <Button
+                  type="text"
+                  size="small"
+                  htmlType="submit"
+                  aria-label="查询评估任务"
+                  icon={<SearchOutlined />}
+                />
+              }
+              onChange={(event) => {
+                setSearch(event.target.value);
+                if (!event.target.value && filters.search)
+                  filter({ search: '' });
+              }}
+            />
+            <Button disabled={!filtered && !search} onClick={clear}>
+              重置
+            </Button>
+            <Button
+              className={styles.refresh}
+              aria-label="刷新评估任务"
+              title="刷新评估任务"
+              icon={<ReloadOutlined />}
+              onClick={refresh}
+            />
+          </form>
+        </div>
         {current?.error ? (
           <Alert
             className={styles.error}
