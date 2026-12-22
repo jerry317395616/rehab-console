@@ -8,13 +8,17 @@
 }
 .chips button {
   flex: none;
+  border-radius: 6px;
+  min-height: 30px;
   font-variant-numeric: tabular-nums;
 }
 .chips button[aria-pressed="true"] {
   font-weight: 600;
 }
 .chips button span + span {
-  opacity: 0.85;
+  padding-inline: 5px;
+  border-radius: 5px;
+  background: var(--ant-color-fill-tertiary);
 }
 .details {
   overflow-wrap: anywhere;
@@ -27,5 +31,13 @@
   .chips {
     gap: 2px;
     padding: 7px 8px;
+  }
+}
+.chips button[aria-pressed="true"] span + span {
+  background: #ffffff26;
+}
+@media (max-width: 767px) {
+  .chips button {
+    min-height: 36px;
   }
 }

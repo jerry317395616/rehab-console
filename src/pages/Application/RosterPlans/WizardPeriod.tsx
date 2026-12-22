@@ -7,6 +7,7 @@ import { ProFormDateRangePicker } from '@ant-design/pro-components';
 import { Button, Form, type FormInstance } from 'antd';
 import dayjs, { type Dayjs } from 'dayjs';
 import { useState } from 'react';
+import calendar from '../DateRange.module.css';
 import styles from './PlanWizard.module.css';
 
 const iso = 'YYYY-MM-DD';
@@ -133,7 +134,7 @@ export default function WizardPeriod({
           fieldProps={{
             format: iso,
             style: { width: '100%' },
-            classNames: { popup: { root: styles.datePopup } },
+            classNames: { popup: { root: calendar.datePopup } },
           }}
           rules={[
             { required: true, message: '请选择计划的开始日期和结束日期' },

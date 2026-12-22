@@ -12,6 +12,7 @@ import {
 } from 'antd';
 import dayjs from 'dayjs';
 import { useState } from 'react';
+import calendar from '../DateRange.module.css';
 import s from './Jobs.module.css';
 import { call, issue, type Overview } from './workspace';
 
@@ -61,6 +62,7 @@ export function AuditFilters({
             />
           )}
           <DatePicker.RangePicker
+            classNames={{ popup: { root: calendar.datePopup } }}
             aria-label="操作日期范围"
             placeholder={['变更起日', '变更止日']}
             value={

@@ -476,3 +476,179 @@ it('applies the prior eligible physician and return-visit type only on demand', 
       rehab_visit_type: '复诊',
     });
 });
+
+it.each([true, false])(
+  'checks permission again and keeps the selected patient ID across intake tabs (still authorized: %s)',
+  async (authorized) => {
+    await page.viewport(390, 844);
+    const preview = backend(true);
+    const original = api.getMockImplementation();
+    if (!original) throw new Error('缺少就诊测试接口');
+    let reads = 0;
+    api.mockImplementation(async (url, config) => {
+      const method = String(url).split('.').pop();
+      if (method === 'get_options') {
+        const response = await original(url, config);
+        const archive = String(url).includes('.patient_registration_console.');
+        return {
+          message: {
+            ...response.message,
+            read_fields: [],
+            genders: [],
+            can_create: archive ? false : ++reads === 1 || authorized,
+            can_read_visits: true,
+            can_read_outpatient: true,
+          },
+        };
+      }
+      if (method === 'get_patients') {
+        return {
+          message: {
+            success: true,
+            total: 2,
+            data: ['P17', 'P18'].map((name) => ({
+              name,
+              patient_name: existing.patient_name,
+              status: name === 'P17' ? 'Active' : 'Disabled',
+            })),
+          },
+        };
+      }
+      return original(url, config);
+    });
+    await render(
+      <ConfigProvider theme={{ token: { motion: false } }}>
+        <App>
+          <PatientIntake initialTab="profiles" visits profiles />
+        </App>
+      </ConfigProvider>,
+    );
+    const action = { name: '登记就诊' };
+    const active = page.getByRole('row').filter({ hasText: 'P17' });
+    const inactive = page.getByRole('row').filter({ hasText: 'P18' });
+    await expect.element(active.getByRole('button', action)).toBeVisible();
+    await expect
+      .element(inactive.getByRole('button', action))
+      .not.toBeInTheDocument();
+    await active.getByRole('button', action).click();
+    if (authorized) {
+      await expect
+        .element(page.getByRole('button', { name: '继续本次就诊' }))
+        .toBeVisible();
+      await expect.element(page.getByText('患者编号 P17')).toBeVisible();
+      await expect
+        .element(page.getByRole('button', { name: '另建一次门诊' }))
+        .toBeVisible();
+    } else {
+      await expect
+        .element(page.getByText('当前无法登记门诊，请核对就诊权限。'))
+        .toBeVisible();
+      expect(
+        api.mock.calls.some(
+          ([url, config]) =>
+            String(url).endsWith('.get_visits') && config.params.patient,
+        ),
+      ).toBe(false);
+      await expect.element(page.getByRole('dialog')).not.toBeInTheDocument();
+    }
+    expect(preview).not.toHaveBeenCalled();
+  },
+);
+
+it('keeps custom dates effective on a phone, clears them on return to today, and resets the search', async () => {
+  await page.viewport(390, 844);
+  backend(false);
+  const params = () =>
+    api.mock.calls
+      .filter(([url]) => String(url).endsWith('.get_visits'))
+      .at(-1)?.[1].params;
+  await render(
+    <ConfigProvider theme={{ token: { motion: false } }}>
+      <App>
+        <PatientVisits />
+      </App>
+    </ConfigProvider>,
+  );
+  const query = page.getByRole('searchbox', { name: '姓名、患者编号或就诊号' });
+  await query.fill('P17');
+  await userEvent.keyboard('{Enter}');
+  await expect.poll(() => params()?.keyword).toBe('P17');
+  await page.getByRole('button', { name: '更多筛选' }).click();
+  await expect.element(page.getByText(/指定日期范围后/)).toBeVisible();
+  const start = document.querySelector<HTMLInputElement>(
+    '.ant-modal .ant-picker-input input',
+  );
+  if (!start) throw new Error('缺少日期输入');
+  await userEvent.click(start);
+  const panel = () =>
+    document.querySelector<HTMLElement>(
+      '.ant-picker-dropdown .ant-picker-panel',
+    );
+  await expect.poll(() => panel()?.clientWidth).toBeGreaterThan(0);
+  const popup = panel()?.closest('.ant-picker-dropdown');
+  expect(popup?.getBoundingClientRect().right).toBeLessThanOrEqual(391);
+  const pick = async (i: number) => {
+    const day = panel()?.querySelectorAll<HTMLElement>(
+      'td.ant-picker-cell-in-view',
+    )[i];
+    if (!day) throw new Error('缺少日期');
+    await userEvent.click(day);
+    return day.title;
+  };
+  const from = await pick(1);
+  const to = await pick(5);
+  await page.getByRole('button', { name: '应用筛选' }).click();
+  await expect.poll(params).toMatchObject({
+    view: 'all',
+    date_from: from,
+    date_to: to,
+    keyword: 'P17',
+  });
+  await expect
+    .element(page.getByRole('button', { name: `移除筛选 ${from} 至 ${to}` }))
+    .toBeVisible();
+  await page.getByText('今日就诊', { exact: true }).click();
+  await expect.poll(() => params()?.view).toBe('today');
+  expect(params().date_from).toBeFalsy();
+  expect(params().date_to).toBeFalsy();
+  await page.getByRole('button', { name: '重置筛选' }).click();
+  await expect.poll(() => params()?.keyword).toBe('');
+  await expect.element(query).toHaveValue('');
+});
+
+it('only offers direct workstation entry for an active encounter and passes its exact key', async () => {
+  await page.viewport(1366, 768);
+  backend(false);
+  const original = api.getMockImplementation();
+  if (!original) throw new Error('缺少就诊测试接口');
+  const open = vi.fn();
+  api.mockImplementation(async (url, config) => {
+    if (String(url).endsWith('.get_visits'))
+      return {
+        message: {
+          data: [
+            { ...existing, reception_state: 'waiting' },
+            {
+              ...existing,
+              name: 'V20',
+              key: 'pe:V20',
+              reception_state: 'active',
+            },
+          ],
+          total: 2,
+          success: true,
+        },
+      };
+    return original(url, config);
+  });
+  await render(
+    <App>
+      <PatientVisits onOpenWorkstation={open} />
+    </App>,
+  );
+  const enter = page.getByRole('button', { name: '进入诊疗' });
+  await expect.element(enter).toBeVisible();
+  await enter.click();
+  expect(open).toHaveBeenCalledWith('pe:V20');
+  expect(open).toHaveBeenCalledOnce();
+});

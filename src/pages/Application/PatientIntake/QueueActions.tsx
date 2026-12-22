@@ -1,3 +1,4 @@
+import { ScheduleOutlined } from '@ant-design/icons';
 import {
   ModalForm,
   ProFormCheckbox,
@@ -9,6 +10,7 @@ import { useRef, useState } from 'react';
 import { errorMessage } from '../ChargeCatalog/feedback';
 import { post } from '../ChargeCatalog/service';
 import { references } from '../PatientVisits/service';
+import { ClinicalTitle } from './ClinicalSection';
 import { PatientIdentity } from './PatientIdentity';
 
 export type Flow = {
@@ -213,7 +215,12 @@ export default function QueueActions({
       {op && (
         <ModalForm<Values>
           key={op.id}
-          title={queueActions[op.name]}
+          title={
+            <ClinicalTitle icon={<ScheduleOutlined />}>
+              {' '}
+              {queueActions[op.name]}
+            </ClinicalTitle>
+          }
           width={510}
           open
           modalProps={{ destroyOnHidden: true, mask: { closable: false } }}

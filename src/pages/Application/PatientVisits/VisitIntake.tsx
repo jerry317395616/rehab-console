@@ -6,7 +6,6 @@ import {
   Grid,
   Input,
   Space,
-  Steps,
   Table,
   Typography,
 } from 'antd';
@@ -22,10 +21,12 @@ import { PatientIdentity } from '../PatientIntake/PatientIdentity';
 import PatientEditor from '../PatientRegistration/PatientEditor';
 import * as P from '../PatientRegistration/service';
 import * as S from './service';
+import VisitSteps from './VisitSteps';
 
 type Props = {
   open: boolean;
   today: string;
+  initialKeyword?: string;
   fixedPatient?: string;
   patientLabel?: string;
   allowRegistration: boolean;
@@ -39,6 +40,7 @@ export default function VisitIntake({
   open,
   today,
   fixedPatient,
+  initialKeyword = '',
   patientLabel,
   allowRegistration,
   onClose,
@@ -47,7 +49,7 @@ export default function VisitIntake({
   onBooking,
 }: Props) {
   const screens = Grid.useBreakpoint();
-  const [keyword, setKeyword] = useState('');
+  const [keyword, setKeyword] = useState(initialKeyword);
   const [results, setResults] = useState<{
     data: P.Patient[];
     total: number;
@@ -168,21 +170,12 @@ export default function VisitIntake({
         title={
           <ClinicalTitle icon={<CalendarOutlined />}>登记就诊</ClinicalTitle>
         }
-        size={screens.md ? 760 : '100%'}
+        classNames={{ body: ui.editorBody }}
+        size={screens.md ? 840 : '100%'}
         open={open && !creating}
         onClose={onClose}
       >
-        <Steps
-          size="small"
-          responsive={false}
-          className={ui.flow}
-          current={0}
-          items={[
-            { title: '核对患者' },
-            { title: '填写接诊' },
-            { title: '核对保存' },
-          ]}
-        />
+        <VisitSteps current={0} />
         <Space orientation="vertical" size="middle" style={{ width: '100%' }}>
           {!selected ? (
             <ClinicalSection title="查找患者档案" icon={<FileSearchOutlined />}>
@@ -191,6 +184,9 @@ export default function VisitIntake({
                   aria-label="查找患者"
                   placeholder="姓名、手机号或患者编号"
                   enterButton="查找患者"
+                  autoFocus
+                  autoComplete="off"
+                  allowClear
                   value={keyword}
                   maxLength={120}
                   loading={loading}
@@ -266,7 +262,10 @@ export default function VisitIntake({
                 {results &&
                   allowRegistration &&
                   registrationOptions?.can_create && (
-                    <Button onClick={() => setCreating(true)}>
+                    <Button
+                      type={results.total ? 'default' : 'primary'}
+                      onClick={() => setCreating(true)}
+                    >
                       新建患者档案
                     </Button>
                   )}

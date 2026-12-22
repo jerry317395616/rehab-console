@@ -34,6 +34,7 @@ import { useEffect, useRef, useState } from 'react';
 import { errorMessage } from '../ChargeCatalog/feedback';
 import { post } from '../ChargeCatalog/service';
 import type { Choice, Options, Row } from '../PatientVisits/service';
+import { ClinicalTitle } from './ClinicalSection';
 import type { Flow } from './QueueActions';
 import css from './ReceptionTools.module.css';
 
@@ -193,7 +194,12 @@ function Pass({
         </Popconfirm>
       )}
       <Modal
-        title={title[kind]}
+        title={
+          <ClinicalTitle icon={<QrcodeOutlined />}>
+            {' '}
+            {title[kind]}
+          </ClinicalTitle>
+        }
         width={440}
         open={!!grant}
         onCancel={close}
@@ -305,7 +311,12 @@ function Handle({
   const disabled = !!detail && !detail.create && !detail.candidates.length;
   return (
     <ModalForm<Values>
-      title={rejecting ? '退回登记' : '核对身份并登记就诊'}
+      title={
+        <ClinicalTitle icon={<QrcodeOutlined />}>
+          {' '}
+          {rejecting ? '退回登记' : '核对身份并登记就诊'}
+        </ClinicalTitle>
+      }
       open
       width={610}
       modalProps={{ mask: { closable: false }, destroyOnHidden: true }}
@@ -725,7 +736,9 @@ export default function ReceptionTools({
       <Drawer
         open={open}
         size="min(820px, 100%)"
-        title="接待服务"
+        title={
+          <ClinicalTitle icon={<QrcodeOutlined />}> 接待服务</ClinicalTitle>
+        }
         destroyOnHidden
         onClose={() => show(false)}
       >

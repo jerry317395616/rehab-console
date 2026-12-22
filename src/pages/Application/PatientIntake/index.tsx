@@ -1,9 +1,20 @@
-import { CalendarOutlined, IdcardOutlined } from '@ant-design/icons';
+import {
+  CalendarOutlined,
+  FieldTimeOutlined,
+  IdcardOutlined,
+  MedicineBoxOutlined,
+  SwapOutlined,
+} from '@ant-design/icons';
 import { Grid, Tabs } from 'antd';
 import { useEffect, useState } from 'react';
 import PatientRegistration from '../PatientRegistration';
 import PatientVisits from '../PatientVisits';
-import { type Options, options, type Row } from '../PatientVisits/service';
+import {
+  type Choice,
+  type Options,
+  options,
+  type Row,
+} from '../PatientVisits/service';
 import ClinicBoard from './ClinicBoard';
 import Consultations, { ConsultRequest } from './Consultations';
 import styles from './intake.module.css';
@@ -26,7 +37,14 @@ export default function PatientIntake({
   onBooking,
   onOpenWorkstation,
 }: Props) {
-  const compact = !Grid.useBreakpoint().md;
+  const screens = Grid.useBreakpoint();
+  const compact = !screens.lg;
+  const [tab, setTab] = useState<string>(initialTab);
+  const [registration, setRegistration] = useState<Choice>();
+  function changeTab(key: string) {
+    setRegistration(undefined);
+    setTab(key);
+  }
   const [actionHost, setActionHost] = useState<HTMLDivElement | null>(null);
   const extras = {
     left: <h1 className={styles.pageTitle}>{intakeTitle}</h1>,
@@ -54,11 +72,12 @@ export default function PatientIntake({
       ? [
           {
             key: 'visits',
-            icon: <CalendarOutlined />,
+            icon: <CalendarOutlined aria-hidden="true" />,
             label: '就诊登记',
             children: (
               <PatientVisits
                 initialKind={initialKind}
+                initialPatient={registration}
                 onCapabilities={setCaps}
                 actionHost={actionHost}
                 allowRegistration={profiles}
@@ -73,6 +92,7 @@ export default function PatientIntake({
       ? [
           {
             key: 'queue',
+            icon: <FieldTimeOutlined aria-hidden="true" />,
             label: '候诊管理',
             children: (
               <ClinicBoard
@@ -89,6 +109,7 @@ export default function PatientIntake({
       ? [
           {
             key: 'ward',
+            icon: <MedicineBoxOutlined aria-hidden="true" />,
             label: '住院康复',
             children: (
               <ClinicBoard
@@ -107,6 +128,7 @@ export default function PatientIntake({
       ? [
           {
             key: 'consult',
+            icon: <SwapOutlined aria-hidden="true" />,
             label: '康复会诊',
             children: (
               <Consultations host={actionHost} onOpen={onOpenWorkstation} />
@@ -118,10 +140,18 @@ export default function PatientIntake({
       ? [
           {
             key: 'profiles',
-            icon: <IdcardOutlined />,
+            icon: <IdcardOutlined aria-hidden="true" />,
             label: '患者档案',
             children: (
               <PatientRegistration
+                onRegister={
+                  visits && caps?.can_create && caps.can_read_outpatient
+                    ? (patient) => {
+                        setRegistration(patient);
+                        setTab('visits');
+                      }
+                    : undefined
+                }
                 actionHost={actionHost}
                 onBooking={onBooking}
                 onOpenWorkstation={onOpenWorkstation}
@@ -143,9 +173,12 @@ export default function PatientIntake({
         <Tabs
           className={styles.navigation}
           animated={false}
-          tabBarGutter={compact ? 6 : 22}
+          tabBarGutter={screens.md ? 22 : 6}
           tabBarExtraContent={compact ? undefined : extras}
-          defaultActiveKey={initialTab}
+          activeKey={
+            items.some((item) => item.key === tab) ? tab : items[0]?.key
+          }
+          onChange={changeTab}
           destroyOnHidden
           items={items}
         />

@@ -6,7 +6,6 @@ import {
   DatePicker,
   Empty,
   Grid,
-  Input,
   Select,
   Space,
   Tag,
@@ -18,6 +17,7 @@ import { errorMessage } from '../ChargeCatalog/feedback';
 import { post } from '../ChargeCatalog/service';
 import * as V from '../PatientVisits/service';
 import css from './ClinicBoard.module.css';
+import DirectorySearch from './DirectorySearch';
 import IntakePanel from './IntakePanel';
 import ui from './intake.module.css';
 import QueueActions, { type Flow } from './QueueActions';
@@ -92,7 +92,6 @@ export default function ClinicBoard({
     date: '',
     page: 1,
   });
-  const [input, type] = useState('');
   const [version, bump] = useState(0);
   const refresh = () => bump((n) => n + 1);
   const [snapshot, put] = useState<{
@@ -250,14 +249,11 @@ export default function ClinicBoard({
             r.actions?.includes('arrive') && (
               <ScanVisit row={r} refresh={refresh} />
             )}
-          {onOpen &&
-            (ward
-              ? r.status === 'Admitted' || r.status === 'Discharge Scheduled'
-              : r.reception_state === 'active') && (
-              <Button type="link" size="small" onClick={() => onOpen(r.key)}>
-                进入诊疗
-              </Button>
-            )}
+          {onOpen && V.canOpenClinicalVisit(r) && (
+            <Button type="link" size="small" onClick={() => onOpen(r.key)}>
+              进入诊疗
+            </Button>
+          )}
           {ward &&
             onConsult &&
             ['Admitted', 'Discharge Scheduled'].includes(r.status) &&
@@ -318,20 +314,30 @@ export default function ClinicBoard({
             }
           />
         )}
-        <Input.Search
-          aria-label="查找就诊"
+        <DirectorySearch
+          label="查找就诊"
           placeholder={
             ward ? '姓名、患者编号或住院号' : '姓名、患者编号、就诊号或 #候诊号'
           }
-          className={ui.quickSearch}
-          style={{ maxWidth: 310 }}
-          value={input}
-          onChange={(e) => {
-            type(e.target.value);
-            if (!e.target.value) change({ keyword: '' });
-          }}
-          onSearch={(v) => change({ keyword: v.trim() })}
-          allowClear
+          active={
+            !!(
+              filters.keyword ||
+              filters.status ||
+              filters.date ||
+              filters.company ||
+              filters.department
+            )
+          }
+          onSearch={(keyword) => change({ keyword })}
+          onReset={() =>
+            change({
+              keyword: '',
+              status: '',
+              company: '',
+              department: '',
+              date: '',
+            })
+          }
         />
         {(['company', 'department'] as const).map((k) => (
           <Select
@@ -346,7 +352,7 @@ export default function ClinicBoard({
             onChange={(v) => change({ [k]: v || '' })}
           />
         ))}
-        <Typography.Text type="secondary">
+        <Typography.Text className={ui.toolbarHint} type="secondary">
           {ward
             ? '住院资料来自已授权的住院记录'
             : !current

@@ -15,7 +15,6 @@ import {
   Drawer,
   Empty,
   Grid,
-  Input,
   Select,
   Space,
   Tag,
@@ -26,7 +25,9 @@ import { useEffect, useRef, useState } from 'react';
 import { errorMessage } from '../ChargeCatalog/feedback';
 import { post } from '../ChargeCatalog/service';
 import type { Choice, Row } from '../PatientVisits/service';
+import { ClinicalTitle } from './ClinicalSection';
 import css from './ClinicBoard.module.css';
+import DirectorySearch from './DirectorySearch';
 import IntakePanel from './IntakePanel';
 import ui from './intake.module.css';
 import { PatientIdentity } from './PatientIdentity';
@@ -172,7 +173,9 @@ export function ConsultRequest({
   }, [key, patient, department]);
   return (
     <ModalForm<RequestData & { doctor: string; department: string }>
-      title="申请康复会诊"
+      title={
+        <ClinicalTitle icon={<SwapOutlined />}> 申请康复会诊</ClinicalTitle>
+      }
       open
       width={630}
       modalProps={{ destroyOnHidden: true, mask: { closable: false } }}
@@ -298,7 +301,9 @@ function Process({
   const base = { name: row.name, box };
   return (
     <ModalForm
-      title={verbs[action]}
+      title={
+        <ClinicalTitle icon={<SwapOutlined />}> {verbs[action]}</ClinicalTitle>
+      }
       width={580}
       open
       onOpenChange={(v) => {
@@ -588,14 +593,14 @@ export default function Consultations({
           options={options(labels)}
           onChange={(status) => change({ status: status || '' })}
         />
-        <Input.Search
-          className={ui.quickSearch}
-          style={{ maxWidth: 320 }}
+        <DirectorySearch
+          label="查找会诊"
           placeholder={routing ? '编号、医生或科室' : '患者、编号、医生或科室'}
-          allowClear
-          onSearch={(v) => change({ keyword: v.trim() })}
+          active={!!(filters.keyword || filters.status)}
+          onSearch={(keyword) => change({ keyword })}
+          onReset={() => change({ keyword: '', status: '' })}
         />
-        <Typography.Text type="secondary">
+        <Typography.Text className={ui.toolbarHint} type="secondary">
           {routing
             ? '仅展示本科室分派信息'
             : '从就诊登记的详情或住院康复申请会诊'}
@@ -630,7 +635,7 @@ export default function Consultations({
         }}
       />
       <Drawer
-        title="康复会诊"
+        title={<ClinicalTitle icon={<SwapOutlined />}> 康复会诊</ClinicalTitle>}
         size={wide ? 680 : '100%'}
         open={!!selected}
         onClose={() => show(undefined)}

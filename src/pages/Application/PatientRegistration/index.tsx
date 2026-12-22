@@ -1,7 +1,9 @@
 import {
+  CalendarOutlined,
   IdcardOutlined,
   PlusOutlined,
   ReloadOutlined,
+  SafetyOutlined,
 } from '@ant-design/icons';
 import {
   type ActionType,
@@ -50,10 +52,12 @@ function archiveStatus(status: string) {
 
 export default function PatientRegistration({
   actionHost,
+  onRegister,
   onBooking,
   onOpenWorkstation,
 }: {
   actionHost?: HTMLDivElement | null;
+  onRegister?: (patient: import('../PatientVisits/service').Choice) => void;
   onBooking?: import('../PatientVisits/service').BookingLink;
   onOpenWorkstation?: (key: string) => void;
 } = {}) {
@@ -119,6 +123,7 @@ export default function PatientRegistration({
     }
   }
   const read = (key: string) => opts?.read_fields.includes(key);
+  const register = opts?.can_read_visits ? onRegister : undefined;
   const showSex = read('sex');
   const showAge = read('dob');
   const demographicsTitle = [showSex && '性别', showAge && '年龄']
@@ -192,6 +197,11 @@ export default function PatientRegistration({
           <DirectorySearch
             label="姓名、患者编号、证件或完整电话"
             onSearch={setKeyword}
+            active={!!(keyword || status)}
+            onReset={() => {
+              setStatus('');
+              setKeyword('');
+            }}
           />
           <Select
             variant="outlined"
@@ -273,17 +283,21 @@ export default function PatientRegistration({
               search: false,
               render: (_, row) => (
                 <div className={ui.patientInfo}>
-                  <strong>{row.patient_name || row.name}</strong>
+                  <div className={ui.patientLine}>
+                    <Button
+                      type="link"
+                      className={ui.patientLink}
+                      onClick={() => view(row.name)}
+                    >
+                      {row.patient_name || row.name}
+                    </Button>
+                    {!screens.md && archiveStatus(row.status)}
+                  </div>
                   {!screens.lg && (
                     <small className={ui.meta}>患者编号 {row.name}</small>
                   )}
-                  {!screens.md && (
-                    <>
-                      {demographicsTitle && (
-                        <small className={ui.meta}>{demographics(row)}</small>
-                      )}
-                      {archiveStatus(row.status)}
-                    </>
+                  {!screens.md && demographicsTitle && (
+                    <small className={ui.meta}>{demographics(row)}</small>
                   )}
                 </div>
               ),
@@ -325,9 +339,24 @@ export default function PatientRegistration({
             {
               title: '操作',
               valueType: 'option',
-              width: screens.md ? 108 : 112,
+              width: screens.md && register ? 184 : 108,
               render: (_, row) => (
                 <div className={ui.actions}>
+                  {register && row.status === 'Active' && (
+                    <Button
+                      size={screens.md ? 'small' : 'middle'}
+                      type="primary"
+                      ghost
+                      onClick={() =>
+                        register({
+                          value: row.name,
+                          label: row.patient_name || row.name,
+                        })
+                      }
+                    >
+                      登记就诊
+                    </Button>
+                  )}
                   <Button
                     size={screens.md ? 'small' : 'middle'}
                     type="link"
@@ -354,10 +383,15 @@ export default function PatientRegistration({
         <PatientEditor
           options={opts}
           context={editor.context}
+          allowContinue={!editor.context && !!register}
           onClose={() => setEditor(undefined)}
           onViewPatient={view}
-          onSaved={(patient) => {
+          onSaved={(patient, continueVisit) => {
             setEditor(undefined);
+            if (continueVisit && register) {
+              register(patient);
+              return;
+            }
             table.current?.reload();
             void view(patient.value);
           }}
@@ -533,7 +567,9 @@ export default function PatientRegistration({
       </Drawer>
       <ModalForm
         scrollToFirstError={{ focus: true }}
-        title="查看敏感资料"
+        title={
+          <ClinicalTitle icon={<SafetyOutlined />}>查看敏感资料</ClinicalTitle>
+        }
         open={revealOpen}
         onOpenChange={setRevealOpen}
         modalProps={{ destroyOnHidden: true }}
@@ -572,7 +608,9 @@ export default function PatientRegistration({
         />
       </ModalForm>
       <Drawer
-        title="本患者就诊"
+        title={
+          <ClinicalTitle icon={<CalendarOutlined />}>本患者就诊</ClinicalTitle>
+        }
         size={screens.md ? 1200 : '100%'}
         open={!!visitPatient}
         onClose={() => setVisitPatient(undefined)}

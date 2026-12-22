@@ -11,6 +11,7 @@ import {
 import { Alert, App, Button, Form } from 'antd';
 import dayjs from 'dayjs';
 import { useRef, useState } from 'react';
+import calendar from '../DateRange.module.css';
 import { OpsReview, OpsReviewSteps } from '../OpsWorkspace';
 import styles from './SlotForms.module.css';
 import SlotSummary, { slotTime } from './SlotSummary';
@@ -371,7 +372,7 @@ export default function ChangeModal({
               <>
                 <ProFormDateRangePicker
                   fieldProps={{
-                    classNames: { popup: { root: styles.datePopup } },
+                    classNames: { popup: { root: calendar.datePopup } },
                   }}
                   name="candidate_dates"
                   label="候选班次日期范围"

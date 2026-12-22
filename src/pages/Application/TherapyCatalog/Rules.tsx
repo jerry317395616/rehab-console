@@ -21,6 +21,7 @@ import {
   TimePicker,
 } from 'antd';
 import dayjs from 'dayjs';
+import calendar from '../DateRange.module.css';
 import s from './Center.module.css';
 import { Lookup } from './Checks';
 import type { Booking, Slot } from './service';
@@ -203,6 +204,7 @@ export function Rules({
                 }}
               />
               <DatePicker.RangePicker
+                classNames={{ popup: { root: calendar.datePopup } }}
                 allowClear={false}
                 value={[dayjs(r.valid_from), dayjs(r.valid_to)]}
                 onChange={(v) => {

@@ -1,4 +1,10 @@
-import { EditOutlined, UserAddOutlined } from '@ant-design/icons';
+import {
+  ContactsOutlined,
+  EditOutlined,
+  FileDoneOutlined,
+  IdcardOutlined,
+  UserAddOutlined,
+} from '@ant-design/icons';
 import {
   DrawerForm,
   ProFormDatePicker,
@@ -148,9 +154,19 @@ export default function PatientEditor({
     <DrawerForm
       scrollToFirstError={{ focus: true, block: 'center' }}
       title={
-        <ClinicalTitle icon={editing ? <EditOutlined /> : <UserAddOutlined />}>
-          {editing ? '修改患者资料' : '新增患者'}
-        </ClinicalTitle>
+        <div className={ui.editorHeading}>
+          <ClinicalTitle
+            icon={editing ? <EditOutlined /> : <UserAddOutlined />}
+          >
+            {editing ? '修改患者资料' : '新增患者'}
+          </ClinicalTitle>
+          {editing && (
+            <PatientIdentity
+              name={editing.patient_name}
+              patient={editing.name}
+            />
+          )}
+        </div>
       }
       form={form}
       open
@@ -174,7 +190,7 @@ export default function PatientEditor({
         else onClose();
       }}
       grid
-      width={screens.md ? 760 : '100%'}
+      width={screens.md ? 820 : '100%'}
       rowProps={{ gutter: 16 }}
       onValuesChange={() => {
         dirty.current = true;
@@ -183,6 +199,7 @@ export default function PatientEditor({
       }}
       onFinish={check}
       drawerProps={{
+        classNames: { body: ui.editorBody },
         destroyOnHidden: true,
         mask: { closable: !busy },
         closable: !busy,
@@ -229,15 +246,10 @@ export default function PatientEditor({
           current={preview ? 1 : 0}
           items={[{ title: '填写患者资料' }, { title: '查重与核对' }]}
         />
-        {editing && (
-          <PatientIdentity
-            name={editing.patient_name}
-            patient={editing.name}
-            spaced
-          />
-        )}
         <Alert
           type="info"
+          showIcon
+          className={ui.intro}
           title={
             editing
               ? '敏感字段留空表示保留原值；填写新值表示替换，清空请使用下方选项。'
@@ -246,7 +258,7 @@ export default function PatientEditor({
         />
       </Col>
       {['first_name', 'middle_name', 'last_name', 'sex', 'dob'].some(input) && (
-        <ClinicalFormGroup title="身份资料">
+        <ClinicalFormGroup icon={<IdcardOutlined />} title="身份资料">
           {['first_name', 'middle_name', 'last_name'].filter(input).map((k) => (
             <ProFormText
               key={k}
@@ -287,7 +299,7 @@ export default function PatientEditor({
         'rehab_contact_phone',
         'rehab_registration_address',
       ].some(input) && (
-        <ClinicalFormGroup title="证件与联系信息">
+        <ClinicalFormGroup icon={<ContactsOutlined />} title="证件与联系信息">
           {input('rehab_id_type') && (
             <ProFormSelect
               name="rehab_id_type"
@@ -341,7 +353,7 @@ export default function PatientEditor({
           )}
         </ClinicalFormGroup>
       )}
-      <ClinicalFormGroup title="登记记录">
+      <ClinicalFormGroup icon={<FileDoneOutlined />} title="登记记录">
         {input('rehab_registration_source') && (
           <ProFormSelect
             name="rehab_registration_source"

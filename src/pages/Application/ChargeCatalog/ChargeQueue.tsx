@@ -22,6 +22,7 @@ import {
 } from 'antd';
 import type { Dayjs } from 'dayjs';
 import { useEffect, useRef, useState } from 'react';
+import calendar from '../DateRange.module.css';
 import panel from '../QueueWorkspace.module.css';
 import styles from './ChargeQueue.module.css';
 import { chargeReadError } from './chargeRetry';
@@ -303,6 +304,7 @@ export default function ChargeQueue({
             />
           </form>
           <DatePicker.RangePicker
+            classNames={{ popup: { root: calendar.datePopup } }}
             variant="outlined"
             className={styles.dates}
             placeholder={['治疗开始日期', '治疗结束日期']}

@@ -1,0 +1,17 @@
+@media (max-width: 600px) {
+  /* Keep both navigation directions on the single visible month. */
+  .datePopup [class~="ant-picker-panels"] > :nth-child(2) {
+    display: none;
+  }
+  .datePopup
+    [class~="ant-picker-panels"]
+    > :first-child
+    [class~="ant-picker-header-next-btn"],
+  .datePopup
+    [class~="ant-picker-panels"]
+    > :first-child
+    [class~="ant-picker-header-super-next-btn"] {
+    /* biome-ignore lint/complexity/noImportantStyles: rc-picker applies inline visibility for the desktop two-month layout. */
+    visibility: visible !important;
+  }
+}

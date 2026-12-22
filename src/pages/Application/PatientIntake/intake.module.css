@@ -61,7 +61,11 @@
   padding-inline: 4px;
 }
 .flow {
-  padding: 4px 0 16px;
+  padding: 10px 16px;
+  margin-bottom: 12px;
+  background: var(--ant-color-bg-container, white);
+  border: 1px solid var(--ant-color-border-secondary);
+  border-radius: 10px;
 }
 .subject {
   display: flex;
@@ -79,41 +83,6 @@
 }
 .subject small {
   font-size: 13px;
-}
-@media (max-width: 767px) {
-  .header {
-    padding: 14px 12px;
-  }
-  .views {
-    padding: 4px 0;
-  }
-  .views [class~="ant-segmented-group"] {
-    flex-wrap: wrap;
-  }
-  .panel [class~="ant-pro-table-search"] {
-    padding-inline: 12px;
-  }
-  .panel [class~="ant-pro-card-body"] {
-    padding-inline: 8px;
-  }
-  .panel [class~="ant-table-cell"] {
-    padding-inline: 8px;
-  }
-  .actions > button,
-  .views [class~="ant-segmented-item-label"],
-  .header button {
-    min-height: 44px;
-  }
-  .views [class~="ant-segmented-item-label"] {
-    display: flex;
-    align-items: center;
-  }
-  .notice {
-    margin-inline: 12px;
-  }
-  .flow [class~="ant-steps-item-description"] {
-    display: none;
-  }
 }
 
 .navigation {
@@ -141,7 +110,9 @@
   font-size: 20px;
   font-weight: 600;
   line-height: 1.3;
-  margin: 0 24px 0 0;
+  margin: 0 18px 0 0;
+  padding-inline-end: 18px;
+  border-inline-end: 1px solid var(--ant-color-border);
 }
 .primaryAction {
   padding-left: 8px;
@@ -151,21 +122,23 @@
   gap: 8px;
   align-items: center;
   flex-wrap: wrap;
-  padding: 10px 12px;
+  padding: 12px 16px;
   flex: none;
   border-bottom: 1px solid var(--ant-color-border-secondary);
 }
 .quickSearch {
-  flex: 1 1 180px;
+  flex: 1 1 218px;
+  max-width: 420px;
   min-width: 0;
 }
 .quickSelect {
-  flex: 0 1 160px;
+  flex: 0 1 132px;
   min-width: 96px;
 }
 .toolbar .views {
   flex: none;
-  padding: 2px;
+  padding: 3px;
+  background: var(--ant-color-fill-alter);
 }
 .directoryToolbar > button:last-child {
   margin-inline-start: auto;
@@ -189,17 +162,223 @@
   flex: none;
   margin: 4px 12px;
 }
+.intakeShell {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+  container-type: inline-size;
+}
+.mobileBar {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 40px;
+}
+
+.navigation > [class~="ant-tabs-nav"] [class~="ant-tabs-tab-icon"] {
+  margin-inline-end: 6px;
+}
+.navigation > [class~="ant-tabs-nav"] [class~="ant-tabs-tab-active"] {
+  font-weight: 600;
+}
+.mobileBar .pageTitle {
+  border: none;
+  padding-inline-end: 0;
+}
+.workspacePanel {
+  border-radius: 10px;
+  box-shadow: 0 2px 6px #17394a05;
+}
+.workspacePanel [class~="ant-table-thead"] > tr > th {
+  color: var(--ant-color-text-secondary);
+  background: var(--ant-color-fill-alter);
+  font-size: 13px;
+}
+.workspacePanel [class~="ant-table-cell"]:first-child {
+  padding-inline-start: 16px;
+}
+.workspacePanel [class~="ant-table-tbody"] [class~="ant-table-cell"] {
+  padding-block: 9px;
+}
+.toolbarHint {
+  margin-inline-start: auto;
+  font-size: 12px;
+}
+.toolbar .reset {
+  order: 1;
+  padding-inline: 6px;
+  color: var(--ant-color-primary-text);
+}
+.quickSearch [class~="ant-input-affix-wrapper"] {
+  padding-inline-end: 4px;
+}
+.quickSearch button {
+  color: var(--ant-color-primary);
+}
+.activeFilters {
+  border: none;
+  margin: 0;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--ant-color-border-secondary);
+}
+.activeFilters button {
+  background: var(--ant-color-primary-bg);
+  color: var(--ant-color-primary-text);
+  max-width: 100%;
+  height: auto;
+  padding-block: 3px;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.activeFilters [class~="anticon"] {
+  font-size: 11px;
+}
+.patientInfo .patientLink {
+  justify-self: start;
+  justify-content: flex-start;
+  height: auto;
+  max-width: 100%;
+  padding: 0;
+  border: none;
+  text-align: start;
+  font-weight: 600;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.pair {
+  display: flex;
+  flex-direction: column;
+  align-items: baseline;
+  gap: 2px;
+}
+.editorBody[class~="ant-drawer-body"] {
+  background: var(--ant-color-bg-layout, #f2f6f9);
+  padding: 16px;
+}
+.editorBody .intro {
+  margin-bottom: 12px;
+}
+.editorBody [class~="ant-pro-card"] {
+  border-radius: 10px;
+}
+.editorBody [class~="ant-pro-card-header"] {
+  background: var(--ant-color-bg-container);
+  min-height: 44px;
+}
+.editorBody [class~="ant-form-item"] {
+  margin-bottom: 16px;
+}
+.editorBody [class~="ant-form-item-label"] {
+  padding-bottom: 5px;
+}
+.editorBody [class~="ant-form-item-label"] > label {
+  font-weight: 500;
+}
+@container (max-width: 960px) {
+  .navigation > [class~="ant-tabs-nav"] [class~="ant-tabs-tab-icon"] {
+    display: none;
+  }
+  .toolbar .views {
+    flex: 1 0 100%;
+  }
+  .toolbar .views [class~="ant-segmented-item"] {
+    flex: 1;
+  }
+}
+@media (min-width: 1500px) {
+  .pair {
+    flex-direction: row;
+    flex-wrap: wrap;
+    gap: 2px 10px;
+  }
+}
+
+.patientLine {
+  display: flex;
+  flex-wrap: wrap;
+  min-width: 0;
+  gap: 2px 10px;
+  align-items: center;
+}
+.visitType {
+  background: var(--ant-color-fill-alter);
+  color: var(--ant-color-text-secondary);
+  font-size: 12px;
+  border-radius: 4px;
+  padding: 0 6px;
+}
+.toolbar .views [class~="ant-segmented-item-label"] {
+  justify-content: center;
+}
+
+.editorHeading {
+  display: flex;
+  align-items: center;
+  gap: 6px 16px;
+  flex-wrap: wrap;
+  overflow-wrap: anywhere;
+}
+.editorHeading > section {
+  flex: 1 1 280px;
+  max-height: min(120px, 24dvh);
+  overflow: auto;
+  font-weight: 400;
+  padding: 6px 10px;
+}
+
 @media (max-width: 767px) {
+  .header {
+    padding: 14px 12px;
+  }
+  .views {
+    padding: 4px 0;
+  }
+  .views [class~="ant-segmented-group"] {
+    flex-wrap: wrap;
+  }
+  .panel [class~="ant-pro-table-search"] {
+    padding-inline: 12px;
+  }
+  .panel [class~="ant-pro-card-body"] {
+    padding-inline: 8px;
+  }
+  .panel [class~="ant-table-cell"] {
+    padding-inline: 8px;
+  }
+  .header button {
+    min-height: 44px;
+  }
+  .views [class~="ant-segmented-item-label"] {
+    display: flex;
+    align-items: center;
+  }
+  .notice {
+    margin-inline: 12px;
+  }
+  .flow [class~="ant-steps-item-description"] {
+    display: none;
+  }
   .pageTitle {
     font-size: 16px;
-    margin-right: 12px;
+    margin-right: 8px;
+    padding-inline-end: 0;
+    border: none;
   }
   .navigation > [class~="ant-tabs-nav"] [class~="ant-tabs-tab-icon"] {
     display: none;
   }
   .navigation > [class~="ant-tabs-nav"] [class~="ant-tabs-tab"] {
     margin-inline-start: 0;
-    padding-inline: 5px;
+    padding: 8px 5px;
   }
   .toolbar {
     gap: 6px;
@@ -212,30 +391,52 @@
     flex: 1 1 84px;
     min-width: 84px;
   }
-  .toolbar .quickSearch {
-    flex: 1 1 150px;
-  }
-}
-.intakeShell {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  min-height: 0;
-  height: 100%;
-}
-.mobileBar {
-  flex: none;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  min-height: 40px;
-}
-@media (max-width: 767px) {
   .navigation > [class~="ant-tabs-nav"] {
     min-height: 40px;
   }
-  .navigation > [class~="ant-tabs-nav"] [class~="ant-tabs-tab"] {
-    padding-block: 8px;
+
+  .toolbar .quickSearch {
+    flex-basis: 100%;
+    max-width: none;
+  }
+  .toolbar .views [class~="ant-segmented-item-label"] {
+    padding: 2px 4px;
+    min-height: 32px;
+    font-size: 13px;
+  }
+  .workspacePanel [class~="ant-table-cell"]:first-child {
+    padding-inline-start: 10px;
+  }
+  .patientInfo .patientLink {
+    min-height: 32px;
+  }
+  .actions > button {
+    min-height: 40px;
+  }
+  .activeFilters {
+    padding: 6px 8px;
+  }
+  .editorBody[class~="ant-drawer-body"] {
+    padding: 10px;
+  }
+  .flow {
+    padding: 10px 8px;
+  }
+  .flow [class~="ant-steps-item-title"] {
+    font-size: 12px;
+    white-space: nowrap;
+  }
+  .patientInfo {
+    gap: 2px;
+  }
+  .actions {
+    gap: 0;
+  }
+  .actions > button {
+    min-width: 40px;
+    padding-inline: 2px;
+  }
+  .editorHeading > section {
+    flex-basis: 100%;
   }
 }

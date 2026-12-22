@@ -208,21 +208,6 @@
   background: #205e58;
 }
 @media (max-width: 600px) {
-  /* The desktop range picker puts forward navigation on its second month. */
-  .datePopup [class~="ant-picker-panels"] > :nth-child(2) {
-    display: none;
-  }
-  .datePopup
-    [class~="ant-picker-panels"]
-    > :first-child
-    [class~="ant-picker-header-next-btn"],
-  .datePopup
-    [class~="ant-picker-panels"]
-    > :first-child
-    [class~="ant-picker-header-super-next-btn"] {
-    /* biome-ignore lint/complexity/noImportantStyles: rc-picker hides these navigation buttons with an inline style. */
-    visibility: visible !important;
-  }
   .drawer [class~="ant-drawer-header"] {
     padding: 12px 15px;
   }

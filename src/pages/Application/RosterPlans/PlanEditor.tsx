@@ -28,6 +28,7 @@ import {
 } from 'antd';
 import dayjs from 'dayjs';
 import { useEffect, useRef, useState } from 'react';
+import calendar from '../DateRange.module.css';
 import { medicalOptions } from '../DepartmentList/medicalService';
 import { OpsDetailTable, OpsSection, revealOpsField } from '../OpsWorkspace';
 import DetailDrawer from '../RosterSlots/DetailDrawer';
@@ -563,6 +564,10 @@ export default function PlanEditor({
               <OpsSection title="计划归属与有效期" columns={2}>
                 {identityFields}
                 <ProFormDateRangePicker
+                  fieldProps={{
+                    classNames: { popup: { root: calendar.datePopup } },
+                    style: { width: '100%' },
+                  }}
                   name="dates"
                   label="有效日期范围"
                   disabled={!editable}

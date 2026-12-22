@@ -10,6 +10,7 @@ import { Alert, Button, Form, Result, Tag } from 'antd';
 import dayjs from 'dayjs';
 import { useEffect, useRef, useState } from 'react';
 import { statusOf } from '@/services/rehab/auth';
+import calendar from '../DateRange.module.css';
 import { OpsDetailTable, OpsReview, OpsSection } from '../OpsWorkspace';
 import useConfirmFormClose from '../useConfirmFormClose';
 import styles from './roster.module.css';
@@ -330,6 +331,7 @@ export default function Generation({
                       },
                     ]}
                     fieldProps={{
+                      classNames: { popup: { root: calendar.datePopup } },
                       disabledDate: (d) =>
                         d.format('YYYY-MM-DD') < plan.site_today ||
                         d.format('YYYY-MM-DD') < plan.starts_on ||

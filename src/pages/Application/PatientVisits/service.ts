@@ -205,3 +205,11 @@ export const confirmAction = (token: string, reviewed = false) =>
     'confirm_complete',
     reviewed ? { token, chart_checked: true } : { token },
   );
+
+export function canOpenClinicalVisit(
+  row: Pick<Row, 'kind' | 'status' | 'reception_state'>,
+) {
+  return row.kind === 'inpatient'
+    ? row.status === 'Admitted' || row.status === 'Discharge Scheduled'
+    : row.reception_state === 'active';
+}
