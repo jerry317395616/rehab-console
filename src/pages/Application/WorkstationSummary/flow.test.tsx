@@ -1,6 +1,6 @@
 import dayjs from 'dayjs';
 import { beforeEach, expect, it, vi } from 'vitest';
-import { page } from 'vitest/browser';
+import { page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-react';
 import {
   type Block,
@@ -162,7 +162,10 @@ it.each([680, 390, 320])(
     await open(report, false);
     await expect.element(page.getByText('2 项待核对')).toBeVisible();
     if (width < 576) {
+      // The virtual list opens at the first flagged stage, not necessarily at the top.
       await page.getByLabelText('选择业务环节').click();
+      await expect.element(page.getByText(/到诊签到 · 无记录/)).toBeVisible();
+      await userEvent.keyboard('{ArrowUp}{ArrowUp}');
       await page.getByText(/初期评定 · 无记录/).click();
     } else await btn(/初期评定/).click();
     await expect.element(page.getByText('所选期间暂无可见记录')).toBeVisible();

@@ -299,3 +299,79 @@ it.each(['Accepted', 'Returned'])(
     });
   },
 );
+
+it.each(['pe:V18', 'ip:W22'])(
+  'hands the consultation opinion back only to its original encounter %s',
+  async (key) => {
+    await page.viewport(1366, 900);
+    const open = vi.fn();
+    const record = {
+      name: 'C107',
+      status: 'Feedback',
+      modified: 'm3',
+      company: '示例医院',
+      kind: key.startsWith('pe:') ? 'outpatient' : 'inpatient',
+      key,
+      patient: 'P19',
+      patient_name: '示例患者',
+      source_department: '骨科',
+      target_department: '康复科',
+      recipient: '会诊医生甲',
+      expected_at: '2026-12-18 11:30:00',
+    };
+    const feedback = {
+      outcome: 'Suitable',
+      assessment: '合成评估意见',
+      plan: '另行安排康复接诊',
+    };
+    fixture(true, true);
+    const intakeApi = api.getMockImplementation();
+    if (!intakeApi) throw new Error('Missing intake fixture');
+    api.mockImplementation(async (url, config) => {
+      if (!String(url).includes('consult_console.'))
+        return intakeApi(url, config);
+      const body = config.data.data;
+      if (String(url).endsWith('inbox')) {
+        const rows = body.box === 'sent' ? [record] : [];
+        return { message: { rows, total: rows.length } };
+      }
+      if (
+        String(url).endsWith('detail') &&
+        body.box === 'sent' &&
+        body.name === record.name
+      )
+        return { message: { ...record, feedback } };
+      throw new Error(url);
+    });
+    await render(
+      <App>
+        <PatientIntake
+          profiles={false}
+          visits
+          initialTab="visits"
+          onOpenWorkstation={open}
+        />
+      </App>,
+    );
+    await page.getByRole('tab', { name: '康复会诊' }).click();
+    await page.getByRole('combobox', { name: '会诊范围' }).click();
+    await page.getByText('我申请的', { exact: true }).last().click();
+    await page.getByRole('button', { name: /查\s*看/ }).click();
+    const dialog = page.getByRole('dialog');
+    await expect.element(dialog.getByText(feedback.plan)).toBeVisible();
+    await expect
+      .element(dialog.getByText(/治疗请由有权限的医师另行下达/))
+      .toBeVisible();
+    await expect
+      .element(dialog.getByRole('button', { name: '更正意见' }))
+      .not.toBeInTheDocument();
+    expect(open).not.toHaveBeenCalled();
+    await dialog.getByRole('button', { name: '返回原就诊' }).click();
+    expect(open).toHaveBeenCalledExactlyOnceWith(key);
+    expect(
+      api.mock.calls.some(([url]) =>
+        String(url).endsWith('consult_console.process'),
+      ),
+    ).toBe(false);
+  },
+);

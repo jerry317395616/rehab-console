@@ -173,6 +173,15 @@ it('切换为行政科室不保留旧的医疗关联或默认值', async () => {
   await dialog.getByText('这是该机构的首批关联').click();
   await dialog.getByRole('combobox', { name: '部门分类' }).click();
   await page.getByText('行政', { exact: true }).last().click();
+  await expect
+    .element(dialog.getByRole('radio', { name: '暂不开通' }))
+    .toBeChecked();
+  await expect
+    .element(dialog.getByRole('combobox', { name: /同时关联科室/ }))
+    .not.toBeInTheDocument();
+  await expect
+    .element(dialog.getByText('这是该机构的首批关联'))
+    .not.toBeInTheDocument();
   await dialog.getByRole('button', { name: '创建科室' }).click();
   await expect
     .poll(() => payload('create'))
