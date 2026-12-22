@@ -971,7 +971,9 @@ export default function DoctorWorkstation({
         {options.can_review && (
           <ReviewInbox disabled={locked || contextLoading} />
         )}
-        <ScaleReviewInbox disabled={locked || contextLoading || dirty} />
+        {options.can_review_scales && (
+          <ScaleReviewInbox disabled={locked || contextLoading || dirty} />
+        )}
         {options.outpatient_followup && (
           <Button
             type="text"

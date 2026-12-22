@@ -79,7 +79,11 @@ function context(visit: typeof first, records: unknown[], can_open = true) {
 }
 const write = vi.fn();
 const readPath = vi.fn();
-async function mount(width: number, read: (key: string) => unknown) {
+async function mount(
+  width: number,
+  read: (key: string) => unknown,
+  scaleReviewer = false,
+) {
   await page.viewport(width, 768);
   write.mockReset();
   readPath.mockReset();
@@ -101,10 +105,14 @@ async function mount(width: number, read: (key: string) => unknown) {
         return {
           message: {
             doctor: [{ value: 'D-TEST' }],
+            can_review_scales: scaleReviewer,
             site_now: '2026-12-31 11:00:00',
             patient_sources: [{ kind: 'outpatient', today: true }],
           },
         };
+      case 'get_my_pending_reviews':
+        if (!scaleReviewer) throw new Error('Unexpected inbox request');
+        return { message: { eligible: true, items: [] } };
       case 'get_patient_choices':
       case 'get_patient_encounters':
         return { message: { data: [second], total: 1 } };
@@ -143,6 +151,24 @@ async function mount(width: number, read: (key: string) => unknown) {
 const button = (name: string) =>
   page.getByRole('button', { name, exact: true });
 const tab = (name: string) => page.getByRole('tab', { name, exact: true });
+it.each([false, true])(
+  'loads the personal scale inbox only for an eligible doctor (%s)',
+  async (eligible) => {
+    await mount(1366, () => context(first, []), eligible);
+    const inbox = button('待我审核的量表');
+    if (eligible) {
+      await inbox.click();
+      await expect.element(page.getByText('暂无待我审核的量表')).toBeVisible();
+    } else {
+      await expect.element(inbox).not.toBeInTheDocument();
+    }
+    const reads = api.mock.calls.filter(([url]) =>
+      url.endsWith('scale_bank.get_my_pending_reviews'),
+    );
+    expect(reads.length > 0).toBe(eligible);
+    expect(write).not.toHaveBeenCalled();
+  },
+);
 it.each([1366, 1024, 390, 320])(
   'keeps patient, filters, actions and pagination in view while scrolling at %i × 768',
   async (width) => {

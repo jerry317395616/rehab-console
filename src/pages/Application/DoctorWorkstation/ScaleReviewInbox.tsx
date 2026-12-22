@@ -41,8 +41,8 @@ export default function ScaleReviewInbox({ disabled }: { disabled: boolean }) {
       .then(
         (result) => {
           if (!current) return;
-          setItems(result.eligible ? result.items : undefined);
-          if (!result.eligible) setOpen(false);
+          setItems(result?.eligible ? result.items : undefined);
+          if (!result?.eligible) setOpen(false);
         },
         (e) => {
           if (!current) return;
