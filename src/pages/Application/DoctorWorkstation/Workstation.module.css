@@ -46,6 +46,7 @@
 }
 .heading {
   padding: 10px 0 0;
+  flex-wrap: wrap;
 }
 .heading h1 {
   font-size: 20px;

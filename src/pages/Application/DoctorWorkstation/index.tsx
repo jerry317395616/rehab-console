@@ -82,6 +82,7 @@ import type { Bound, Seed, Stage } from './pathway';
 import Reception from './Reception';
 import { ReviewInbox } from './ReportHistory';
 import * as reception from './receptionApi';
+import ScaleReviewInbox from './ScaleReviewInbox';
 import * as S from './service';
 import { stopLabel, stopNotice } from './stopStatus';
 import layout from './Workstation.module.css';
@@ -970,6 +971,7 @@ export default function DoctorWorkstation({
         {options.can_review && (
           <ReviewInbox disabled={locked || contextLoading} />
         )}
+        <ScaleReviewInbox disabled={locked || contextLoading || dirty} />
         {options.outpatient_followup && (
           <Button
             type="text"

@@ -206,6 +206,15 @@ export type CaseResult = {
   error?: string;
   passes: boolean;
 };
+export type PendingScale = Pick<
+  Header,
+  'name' | 'title' | 'version' | 'modified'
+>;
+export const myPendingReviews = () =>
+  get<{ eligible: boolean; items: PendingScale[] }>(
+    api,
+    'get_my_pending_reviews',
+  );
 export const catalog = (params: Record<string, unknown>) =>
   get<{
     data: CatalogRow[];
