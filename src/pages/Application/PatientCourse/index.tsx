@@ -1,4 +1,5 @@
 import {
+  BranchesOutlined,
   CalendarOutlined,
   FlagOutlined,
   FormOutlined,
@@ -7,6 +8,7 @@ import {
 import {
   Alert,
   Button,
+  Checkbox,
   Empty,
   Form,
   Input,
@@ -34,14 +36,23 @@ import GoalBoard, { type Goal, MetricFields } from './GoalBoard';
 
 type Props = CourseProps & {
   initialEpisode?: string;
+  continueFrom?: string;
   patient: string;
   encounterKey: string;
   encounterName: string;
   onActivityChange?: (state: Activity) => void;
 };
 type Choice = { value: string; label: string };
+type Prior = {
+  name: string;
+  title: string;
+  encounter_key: string;
+  closed_at: string;
+  modified: string;
+};
 type Episode = {
   name: string;
+  predecessor?: string;
   title: string;
   status: string;
   starts_on?: string;
@@ -75,6 +86,7 @@ const required = [{ required: true, message: '请填写此项' }];
 
 function CourseView({
   initialEpisode,
+  continueFrom,
   context,
   onIssue,
   onAssess,
@@ -86,7 +98,14 @@ function CourseView({
 }: Props) {
   const [data, setData] = useState<Workspace>();
   const [selected, setSelected] = useState(initialEpisode || '');
-  const [mode, setMode] = useState<'create' | 'save_goal' | 'attach_order'>();
+  const [mode, setMode] = useState<
+    'create' | 'save_goal' | 'attach_order' | undefined
+  >(continueFrom ? 'create' : undefined);
+  const [fixedPrior, fixPrior] = useState(continueFrom);
+  const [continuing, resume] = useState(!!continueFrom);
+  const [priors, setPriors] = useState<Prior[]>();
+  const [sourceError, failSource] = useState('');
+  const [revision, refreshSources] = useState(0);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [version, setVersion] = useState(0);
@@ -102,6 +121,55 @@ function CourseView({
   const writing = useRef(false);
   const [form] = Form.useForm();
   const [prompt, dialog] = Modal.useModal();
+  const priorId = Form.useWatch('predecessor', form);
+  const previous = priors?.find((p) => p.name === priorId);
+  useEffect(() => {
+    if (!continuing || !data) return;
+    let active = true;
+    setPriors(undefined);
+    failSource('');
+    get<{ patient: string; encounter_key: string; rows: Prior[] }>(
+      api,
+      'predecessors',
+      { patient, encounter_key: encounterKey },
+    )
+      .then((v) => {
+        if (!active) return;
+        if (
+          v.patient !== patient ||
+          v.encounter_key !== encounterKey ||
+          !Array.isArray(v.rows)
+        )
+          throw new Error();
+        const rows = fixedPrior
+          ? v.rows.filter((p) => p.name === fixedPrior)
+          : v.rows;
+        setPriors(rows);
+        const source = rows.find((p) => p.name === (fixedPrior || selected));
+        form.setFieldsValue({ predecessor: source?.name, confirmed: false });
+        if (!rows.length)
+          failSource(
+            fixedPrior
+              ? '上一疗程已变化或已续建，请刷新后核对。'
+              : '本机构暂无可延续的已结案疗程，请核对就诊权限及结案状态。',
+          );
+      })
+      .catch((e) => {
+        if (active) failSource(errorMessage(e));
+      });
+    return () => {
+      active = false;
+    };
+  }, [
+    patient,
+    encounterKey,
+    continuing,
+    data,
+    revision,
+    form,
+    fixedPrior,
+    selected,
+  ]);
   const editTitle = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (mode) editTitle.current?.focus();
@@ -181,7 +249,11 @@ function CourseView({
     }
   }, [mode, dirty, form, problemIndex, reports, sourceReport]);
   const episode = data?.episodes.find((e) => e.name === selected);
-  function open(action: typeof mode, parent?: Goal) {
+  function open(action: typeof mode, parent?: Goal, follow = false) {
+    fixPrior(undefined);
+    resume(follow);
+    setPriors(undefined);
+    failSource('');
     setParent(parent);
     if (action === 'save_goal') {
       source(undefined);
@@ -198,6 +270,15 @@ function CourseView({
   async function save(input: Record<string, unknown>) {
     const { measure, metric, ...values } = input;
     if (!mode || !data || writing.current) return;
+    if (
+      continuing &&
+      (!previous ||
+        previous.name !== values.predecessor ||
+        values.confirmed !== true)
+    ) {
+      setError('请核对上一疗程并确认续建。');
+      return;
+    }
     writing.current = true;
     setBusy(true);
     setError('');
@@ -205,7 +286,9 @@ function CourseView({
       const order = data.orders.find((o) => o.name === values.order);
       const fields =
         mode === 'create'
-          ? values
+          ? continuing && previous
+            ? { ...values, previous_modified: previous.modified }
+            : values
           : mode === 'save_goal'
             ? {
                 episode: selected,
@@ -231,15 +314,35 @@ function CourseView({
       const key = JSON.stringify([mode, payload]);
       if (request.current?.key !== key)
         request.current = { key, id: crypto.randomUUID() };
-      const result = await post<{ name: string }>(api, mode, {
+      const result = await post<{
+        name: string;
+        predecessor?: string;
+        patient?: string;
+        encounter_key?: string;
+        status?: string;
+      }>(api, mode, {
         ...payload,
         request: request.current.id,
       });
-      if (mode === 'create') setSelected(result.name);
+      if (mode === 'create') {
+        if (
+          !result.name ||
+          (continuing &&
+            (result.predecessor !== previous?.name ||
+              result.patient !== patient ||
+              result.encounter_key !== encounterKey ||
+              result.status !== 'Active'))
+        )
+          throw new Error('疗程回执不匹配');
+        setSelected(result.name);
+        onSelect?.(result.name);
+      }
       open(undefined);
       setNotice(
         mode === 'create'
-          ? '疗程已建立'
+          ? continuing
+            ? '下一疗程已建立，请核对评估依据并制定本疗程目标。'
+            : '疗程已建立'
           : mode === 'save_goal'
             ? '康复目标已保存'
             : `医嘱已关联，治疗计划 ${result.name}`,
@@ -319,9 +422,17 @@ function CourseView({
               {!mode &&
                 data.editable &&
                 !data.episodes.some((e) => e.status === 'Active') && (
-                  <Button type="primary" onClick={() => open('create')}>
-                    建立疗程
-                  </Button>
+                  <Space wrap>
+                    <Button type="primary" onClick={() => open('create')}>
+                      建立疗程
+                    </Button>
+                    <Button
+                      icon={<BranchesOutlined aria-hidden />}
+                      onClick={() => open('create', undefined, true)}
+                    >
+                      延续已结案疗程
+                    </Button>
+                  </Space>
                 )}
               {!mode && episode && (
                 <CourseJourney
@@ -372,6 +483,16 @@ function CourseView({
                     </strong>
                   </div>
                 </div>
+                {episode.predecessor && (
+                  <div className={ui.note}>
+                    上一疗程　
+                    {
+                      data.episodes.find((p) => p.name === episode.predecessor)
+                        ?.title
+                    }{' '}
+                    {episode.predecessor}
+                  </div>
+                )}
                 {episode.indication && (
                   <div className={ui.note}>康复指征　{episode.indication}</div>
                 )}
@@ -480,7 +601,7 @@ function CourseView({
             <ClinicalSection
               title={
                 {
-                  create: '建立疗程',
+                  create: continuing ? '建立下一疗程' : '建立疗程',
                   save_goal: '填写康复目标',
                   attach_order: '关联医嘱与执行计划',
                 }[mode]
@@ -511,12 +632,75 @@ function CourseView({
                 layout="vertical"
                 form={form}
                 disabled={busy}
-                onValuesChange={() => setDirty(true)}
+                onValuesChange={(changed) => {
+                  if (continuing && !('confirmed' in changed))
+                    form.setFieldValue('confirmed', false);
+                  setDirty(true);
+                }}
                 onFinish={save}
                 preserve={false}
               >
                 {mode === 'create' && (
                   <>
+                    {continuing && (
+                      <>
+                        <Form.Item
+                          name="predecessor"
+                          label="上一疗程"
+                          rules={required}
+                        >
+                          <Select
+                            showSearch={{ optionFilterProp: 'label' }}
+                            loading={!priors && !sourceError}
+                            disabled={!!fixedPrior || !priors?.length || busy}
+                            placeholder="选择本患者在本机构已结案的疗程"
+                            options={priors?.map((p) => ({
+                              value: p.name,
+                              label: [
+                                p.title,
+                                p.name,
+                                p.closed_at.slice(0, 10) + ' 结案',
+                              ].join(' · '),
+                            }))}
+                            onChange={() =>
+                              form.setFieldValue('confirmed', false)
+                            }
+                          />
+                        </Form.Item>
+                        {sourceError && (
+                          <Alert
+                            showIcon
+                            type="warning"
+                            title={sourceError}
+                            action={
+                              <Button
+                                onClick={() => refreshSources((v) => v + 1)}
+                              >
+                                重新核对
+                              </Button>
+                            }
+                          />
+                        )}
+                        {previous && (
+                          <Alert
+                            showIcon
+                            type="info"
+                            title={
+                              previous.encounter_key === encounterKey
+                                ? '同次就诊续建'
+                                : '跨就诊续建'
+                            }
+                            description={
+                              <>
+                                原就诊 {previous.encounter_key} ·{' '}
+                                {previous.closed_at.slice(0, 10)}{' '}
+                                结案。仅关联上一疗程，目标、方案、医嘱和预约均不复制。
+                              </>
+                            }
+                          />
+                        )}
+                      </>
+                    )}
                     <Form.Item name="title" label="疗程名称" rules={required}>
                       <Input
                         maxLength={140}
@@ -534,12 +718,28 @@ function CourseView({
                       name="starts_on"
                       rules={required}
                     >
-                      <Input type="date" />
+                      <Input
+                        type="date"
+                        min={previous?.closed_at.slice(0, 10)}
+                      />
                     </Form.Item>
                     <Form.Item
                       label="计划结束日期"
                       name="ends_on"
-                      rules={required}
+                      dependencies={['starts_on']}
+                      rules={[
+                        ...required,
+                        ({ getFieldValue }) => ({
+                          validator: (_, value) =>
+                            !value ||
+                            !getFieldValue('starts_on') ||
+                            value >= getFieldValue('starts_on')
+                              ? Promise.resolve()
+                              : Promise.reject(
+                                  new Error('结束日期不能早于开始日期'),
+                                ),
+                        }),
+                      ]}
                     >
                       <Input type="date" />
                     </Form.Item>
@@ -789,6 +989,24 @@ function CourseView({
                     </Form.Item>
                   </>
                 )}
+                {continuing && (
+                  <Form.Item
+                    name="confirmed"
+                    valuePropName="checked"
+                    rules={[
+                      {
+                        validator: (_, v) =>
+                          v === true
+                            ? Promise.resolve()
+                            : Promise.reject(new Error('请确认本次续建')),
+                      },
+                    ]}
+                  >
+                    <Checkbox disabled={!previous || busy}>
+                      已核对上一疗程和本次就诊，确认建立下一疗程
+                    </Checkbox>
+                  </Form.Item>
+                )}
                 <Space wrap className={ui.actions}>
                   <Button disabled={busy} onClick={() => open(undefined)}>
                     取消编辑
@@ -798,6 +1016,7 @@ function CourseView({
                     htmlType="submit"
                     loading={busy}
                     disabled={
+                      (continuing && !previous) ||
                       (mode === 'save_goal' && !reports?.length) ||
                       (mode === 'attach_order' && !availableOrders.length)
                     }
@@ -805,7 +1024,9 @@ function CourseView({
                     {mode === 'attach_order'
                       ? '确认关联医嘱与计划'
                       : mode === 'create'
-                        ? '保存疗程'
+                        ? continuing
+                          ? '确认续建'
+                          : '保存疗程'
                         : '保存目标'}
                   </Button>
                 </Space>

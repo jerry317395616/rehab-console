@@ -136,7 +136,7 @@ const finalFacts = {
     title: '功能量表',
     current: { name: 'f', at: '2026-12-20 14:00:00', score: 0 },
     baseline: { name: 'i', at: '2026-12-10 10:00:00', score: 6 },
-    previous: null,
+    previous: { name: 'm', at: '2026-12-15 14:00:00', score: 3 },
   },
   goals: [
     {
@@ -154,6 +154,7 @@ const btn = (name: string) => page.getByRole('button', { name, exact: true });
 const startOutcome = async (
   section: 'summary' | 'close',
   read: () => unknown,
+  onContinue?: (name: string) => void,
 ) => {
   let episode = {
     name: context.episode,
@@ -178,6 +179,7 @@ const startOutcome = async (
           episode,
           actor: 'doctor',
           can_manage: true,
+          can_continue: episode.status === 'Closed',
           can_write_summary: true,
           assessments: [
             {
@@ -205,6 +207,7 @@ const startOutcome = async (
         <PatientOutcome
           patient={context.patient}
           encounterKey={context.encounter}
+          onContinue={onContinue}
           initialSection={section}
           initialEpisode={context.episode}
           initialAssessment="f"
@@ -231,9 +234,13 @@ it('keeps manual notes and zero scores, and requires an explicit inclusion and s
     action: 'save_summary',
     reference: { name: 'f', stamp: 'source-1' },
     summary: {
-      assessment: expect.stringMatching(/原有内容\n功能量表.*0 分.*6 分/),
+      assessment: expect.stringMatching(
+        /原有内容\n功能量表.*0 分.*6 分.*较初评 -6 分.*较中评 -3 分/,
+      ),
       treatment: expect.stringMatching(/训练甲 2 次/),
-      goals: expect.stringMatching(/目标甲 · 已达成/),
+      goals: expect.stringMatching(
+        /可见评价 1\/1 项，已达成 1 项\n目标甲 · 已达成/,
+      ),
       outcome: '',
       followup: '',
     },
@@ -256,19 +263,23 @@ it('never presents facts from another course and retains manually entered conten
   await expect.element(field).toHaveValue('手动记录');
 });
 it('lists all blocking tasks then rechecks before closing with explicit confirmation and the latest stamp', async () => {
+  const next = vi.fn();
   let open = true;
-  const submit = await startOutcome('close', () =>
-    open
-      ? {
-          ...ready,
-          stamp: 'bad',
-          ready: false,
-          issues: [
-            { code: 'therapy', message: '有未完成治疗' },
-            { code: 'nursing', message: '有待处理护理任务' },
-          ],
-        }
-      : ready,
+  const submit = await startOutcome(
+    'close',
+    () =>
+      open
+        ? {
+            ...ready,
+            stamp: 'bad',
+            ready: false,
+            issues: [
+              { code: 'therapy', message: '有未完成治疗' },
+              { code: 'nursing', message: '有待处理护理任务' },
+            ],
+          }
+        : ready,
+    next,
   );
   await expect.element(page.getByText('有未完成治疗')).toBeVisible();
   await expect.element(page.getByText('有待处理护理任务')).toBeVisible();
@@ -286,6 +297,9 @@ it('lists all blocking tasks then rechecks before closing with explicit confirma
   await expect.element(page.getByText('确认结束本次康复疗程？')).toBeVisible();
   await btn('确认结案').last().click();
   await expect.element(page.getByText('本疗程已结案')).toBeVisible();
+  expect(next).not.toHaveBeenCalled();
+  await btn('建立下一疗程').click();
+  expect(next).toHaveBeenCalledExactlyOnceWith(context.episode);
   expect(submit).toHaveBeenCalledExactlyOnceWith(
     expect.objectContaining({
       ...context,
@@ -324,4 +338,101 @@ it('allows rechecking a changed source and undoing only untouched excerpts', asy
   await expect.element(treatment).toHaveValue('医生补充');
   await expect.element(btn('追加到小结')).toBeEnabled();
   expect(save).not.toHaveBeenCalled();
+});
+
+it('adds handoff instructions only to the draft and preserves manual text', async () => {
+  const save = await startOutcome('summary', () => finalFacts);
+  const handoff = page.getByRole('textbox', { name: '后续安排与随访交接' });
+  await handoff.fill('已告知家属');
+  await btn('填写后续安排与居家指导').click();
+  await page.getByLabelText('疗程去向').click();
+  await page.getByTitle('居家康复', { exact: true }).click();
+  await page
+    .getByPlaceholder('填写下一步安排、复诊或随访时间及交接对象')
+    .fill('院内随访');
+  await btn('追加至小结').click();
+  await expect.element(page.getByText('请填写居家康复指导')).toBeVisible();
+  await page
+    .getByPlaceholder('由医师填写已确认的居家训练内容、频次和注意要点')
+    .fill('指导内容样例');
+  await btn('追加至小结').click();
+  await expect
+    .element(page.getByText('请同时填写居家康复的注意事项'))
+    .toBeVisible();
+  await page
+    .getByPlaceholder('请填写需告知患者和家属的风险及处理方式')
+    .fill('交接注意事项样例');
+  await btn('追加至小结').click();
+  await expect
+    .element(handoff)
+    .toHaveValue(
+      '已告知家属\n疗程去向　居家康复\n居家康复指导　指导内容样例\n注意事项　交接注意事项样例\n后续安排　院内随访',
+    );
+  expect(save).not.toHaveBeenCalled();
+});
+
+it('shows only archived guidance at handoff without granting continuation or bypassing discharge', async () => {
+  const episode = { name: 'ip-course', title: '住院疗程', status: 'Closed' };
+  const note = (status: string, followup: string) => ({
+    name: status,
+    status,
+    payload: {
+      participants: [],
+      title: '小结' + status,
+      summary: {
+        followup,
+        assessment: '',
+        goals: '',
+        treatment: '',
+        outcome: '',
+      },
+    },
+  });
+  api.mockReset().mockImplementation(async (url, config) => {
+    expect(config.method).toBe('GET');
+    if (url.endsWith('.episodes')) return { message: [episode] };
+    if (url.endsWith('.workspace'))
+      return {
+        message: {
+          episode,
+          can_continue: false,
+          summaries: [
+            note('Draft', '未归档内容'),
+            note('Archived', '已确认指导'),
+          ],
+          assessments: [],
+          documents: [],
+          templates: [],
+        },
+      };
+    throw Error(url);
+  });
+  await render(
+    <ConfigProvider theme={{ token: { motion: false } }}>
+      <App>
+        <PatientOutcome
+          patient="qa"
+          encounterKey="ip:qa"
+          visitStatus="Admitted"
+          initialEpisode="ip-course"
+          initialSection="close"
+          onContinue={vi.fn()}
+        />
+      </App>
+    </ConfigProvider>,
+  );
+  await expect.element(page.getByText('本疗程已结案')).toBeVisible();
+  expect(btn('建立下一疗程').elements()).toHaveLength(0);
+  await btn('查看小结').click();
+  await expect
+    .element(page.getByRole('textbox', { name: '后续安排与随访交接' }))
+    .toHaveValue('已确认指导');
+  await btn('查看结案安排').click();
+  await btn('随访交接').click();
+  await page.getByText(/居家指导与随访交接 · 小结Archived/).click();
+  await expect.element(page.getByText('已确认指导')).toBeVisible();
+  expect(page.getByText('未归档内容').elements()).toHaveLength(0);
+  await expect
+    .element(page.getByText('当前住院记录尚未确认出院'))
+    .toBeVisible();
 });

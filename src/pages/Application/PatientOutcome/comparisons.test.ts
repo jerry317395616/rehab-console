@@ -59,3 +59,21 @@ describe('疗程内初末评对照', () => {
     ).toEqual([]);
   });
 });
+
+it('按终评时间选择更早的同版本最近中评，不混入不同时点的更正或其他疗程', () => {
+  const initial = entry('i', 'Initial', '2026-12-01');
+  const interim = entry('m', 'Interim', '2026-12-09');
+  const final = entry('f', 'Final', '2026-12-20');
+  expect(
+    compareAssessments([
+      final,
+      interim,
+      initial,
+      entry('past', 'Interim', '2026-12-03'),
+      entry('same', 'Interim', '2026-12-20'),
+      entry('other', 'Interim', '2026-12-17', { linked: false }),
+      entry('other-series', 'Interim', '2026-12-17', { series_key: 'v2' }),
+      entry('void', 'Interim', '2026-12-13', { validity: 'Voided' }),
+    ]),
+  ).toEqual([{ initial, interim, final }]);
+});

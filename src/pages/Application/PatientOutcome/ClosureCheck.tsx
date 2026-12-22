@@ -23,6 +23,7 @@ import styles from './closure.module.css';
 import * as S from './service';
 
 type Props = {
+  onContinue?: () => void;
   scope: S.Context;
   value: S.Workspace;
   disabled: boolean;
@@ -50,21 +51,37 @@ export default function ClosureCheck(props: Props) {
         type="success"
         title="本疗程已结案"
         description={
-          scope.encounter.startsWith('ip:')
-            ? '可在确认出院后办理随访交接。'
-            : '请返回诊疗进程核对接诊状态及后续安排。'
-        }
-        action={
-          scope.encounter.startsWith('ip:') ? (
-            <Button onClick={() => go('handoff')}>随访交接</Button>
-          ) : (
+          <Space orientation="vertical" size={8}>
+            <div>
+              {scope.encounter.startsWith('ip:')
+                ? '确认出院后可办理出院随访。'
+                : '门诊随访计划由本次接诊医师另行确认。'}
+            </div>
+            <div>
+              {value.can_continue && props.onContinue
+                ? '如需继续康复，可关联本疗程重新制定目标与计划。'
+                : '复诊时，可在新就诊的「疗程与治疗计划」中选择「延续已结案疗程」。'}
+            </div>
             <Space wrap>
-              <Button onClick={() => go('summary')}>查看小结</Button>
-              <Button type="primary" onClick={() => go('handoff')}>
-                门诊随访计划
+              <Button disabled={props.disabled} onClick={() => go('summary')}>
+                查看小结
               </Button>
+              <Button
+                type="primary"
+                disabled={props.disabled}
+                onClick={() => go('handoff')}
+              >
+                {scope.encounter.startsWith('ip:')
+                  ? '随访交接'
+                  : '门诊随访计划'}
+              </Button>
+              {value.can_continue && props.onContinue && (
+                <Button disabled={props.disabled} onClick={props.onContinue}>
+                  建立下一疗程
+                </Button>
+              )}
             </Space>
-          )
+          </Space>
         }
       />
     );

@@ -338,3 +338,111 @@ it('requires a confirmed link before using an encounter-only interim report in a
     confirmed: true,
   });
 });
+
+async function continuation(direct: boolean, mismatch = false) {
+  const prior = {
+    ...course,
+    status: 'Closed',
+    closed_at: '2026-12-20 10:00',
+    modified: 'rev-3',
+    encounter_key: direct ? bound.key : 'pe:prior',
+  };
+  const save = vi.fn(),
+    select = vi.fn();
+  const episodes = direct ? [prior] : [];
+  const identity = { patient: bound.patient, encounter_key: bound.key };
+  api.mockReset().mockImplementation(async (url, config) => {
+    if (url.endsWith('.workspace'))
+      return { message: { ...fixture, episodes, goals: [] } };
+    if (url.endsWith('.predecessors'))
+      return {
+        message: {
+          ...identity,
+          patient: mismatch ? 'other' : bound.patient,
+          rows: [prior],
+        },
+      };
+    if (url.endsWith('.create')) {
+      save(config.data.data);
+      return {
+        message: {
+          ...identity,
+          name: 'next',
+          status: 'Active',
+          predecessor: 'ep',
+        },
+      };
+    }
+    throw Error(url);
+  });
+  await page.viewport(1366, 900);
+  await render(
+    <ConfigProvider theme={{ token: { motion: false } }}>
+      <App>
+        <PatientCourse
+          context={
+            {
+              context: bound,
+              visit: { row: { ...bound, kind: 'outpatient' } },
+            } as Context
+          }
+          patient={bound.patient}
+          encounterKey={bound.key}
+          encounterName="qa"
+          initialEpisode={direct ? 'ep' : undefined}
+          continueFrom={direct ? 'ep' : undefined}
+          onSelect={select}
+        />
+      </App>
+    </ConfigProvider>,
+  );
+  if (!direct) await button('延续已结案疗程').click();
+  return { save, select };
+}
+
+it.each([true, false])(
+  'requires fresh confirmation to continue an authorized course (direct %s)',
+  async (direct) => {
+    const { save, select } = await continuation(direct);
+    if (!direct) {
+      await page.getByLabelText('上一疗程').click();
+      await page.getByText(/隔离疗程 · ep · 2026-12-20 结案/).click();
+    }
+    await expect
+      .element(page.getByText(direct ? '同次就诊续建' : '跨就诊续建'))
+      .toBeVisible();
+    await page.getByLabelText('疗程名称').fill('新疗程');
+    await page.getByLabelText('责任治疗组').click();
+    await page.getByText('测试组', { exact: true }).click();
+    await page.getByLabelText('计划开始日期').fill('2026-12-21');
+    await page.getByLabelText('计划结束日期').fill('2026-12-28');
+    const ack = page.getByRole('checkbox', { name: /已核对上一疗程/ });
+    await ack.click();
+    await page.getByLabelText('康复指征').fill('本次复评后继续康复');
+    await expect.element(ack).not.toBeChecked();
+    expect(save).not.toHaveBeenCalled();
+    await ack.click();
+    await button('确认续建').click();
+    await expect.poll(() => select.mock.calls.length).toBe(1);
+    expect(select).toHaveBeenCalledWith('next');
+    expect(save).toHaveBeenCalledExactlyOnceWith({
+      patient: bound.patient,
+      encounter_key: bound.key,
+      predecessor: 'ep',
+      previous_modified: 'rev-3',
+      confirmed: true,
+      title: '新疗程',
+      team: 'qa-team',
+      starts_on: '2026-12-21',
+      ends_on: '2026-12-28',
+      indication: '本次复评后继续康复',
+      request: expect.any(String),
+    });
+  },
+);
+it('does not offer a mismatched patient as a predecessor', async () => {
+  const { save } = await continuation(true, true);
+  await expect.element(button('重新核对')).toBeVisible();
+  await expect.element(button('确认续建')).toBeDisabled();
+  expect(save).not.toHaveBeenCalled();
+});

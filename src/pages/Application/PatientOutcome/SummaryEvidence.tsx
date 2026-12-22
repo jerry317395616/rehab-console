@@ -2,6 +2,7 @@ import { FileSearchOutlined, ReloadOutlined } from '@ant-design/icons';
 import { ProCard } from '@ant-design/pro-components';
 import { Alert, App, Button, Select, Space, Spin, Tag } from 'antd';
 import { useEffect, useState } from 'react';
+import { diff } from '../AssessmentProgress/model';
 import { errorMessage } from '../ChargeCatalog/feedback';
 import { confirmProps } from '../DoctorWorkstation/ClinicalSurface';
 import { decisions } from '../DoctorWorkstation/pathway';
@@ -24,17 +25,28 @@ function excerpts(data: S.Facts) {
   const assessment = [
     `${title} · 终评 ${current.at.slice(0, 16)}（${current.name}）${current.score} 分`,
     baseline &&
-      `初评 ${baseline.at.slice(0, 10)} ${baseline.score} 分（${baseline.name}）`,
+      `初评 ${baseline.at.slice(0, 10)} ${baseline.score} 分（${baseline.name}），终评较初评 ${diff(baseline.score, current.score)} 分`,
     previous &&
-      `中评 ${previous.at.slice(0, 10)} ${previous.score} 分（${previous.name}）`,
+      `中评 ${previous.at.slice(0, 10)} ${previous.score} 分（${previous.name}），终评较中评 ${diff(previous.score, current.score)} 分`,
   ]
     .filter(Boolean)
     .join('，');
   const goals = data.goals.flatMap((g) =>
-    g.reading && decisions[g.reading.outcome]
+    !g.restricted &&
+    g.reading?.assessment === current.name &&
+    decisions[g.reading.outcome]
       ? [`${g.title} · ${decisions[g.reading.outcome]}`]
       : [],
   );
+  const counts = Object.entries(decisions).flatMap(([key, label]) => {
+    const count = data.goals.filter(
+      (g) =>
+        !g.restricted &&
+        g.reading?.assessment === current.name &&
+        g.reading.outcome === key,
+    ).length;
+    return count ? [label + ' ' + count + ' 项'] : [];
+  });
   const projects = new Map<string, number>();
   for (const item of data.sessions)
     projects.set(item.project, 1 + (projects.get(item.project) || 0));
@@ -44,7 +56,7 @@ function excerpts(data: S.Facts) {
   return {
     assessment,
     goals: goals.length
-      ? `终评（${current.name}）目标评价　${goals.join('、')}`
+      ? `终评（${current.name}）目标评价　可见评价 ${goals.length}/${data.goals.length} 项，${counts.join('、')}\n${goals.join('、')}`
       : '',
     treatment,
   };

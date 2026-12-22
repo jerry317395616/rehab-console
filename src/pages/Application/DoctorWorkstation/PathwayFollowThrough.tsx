@@ -175,7 +175,7 @@ export function Closure({ actions }: { actions: P.Actions }) {
         title={closed ? '本疗程已结案' : '请核对当前疗程与本次就诊的相关记录'}
         description={
           closed
-            ? '可继续办理接诊或随访。'
+            ? '可查看结案与续建安排，或继续办理接诊和随访。'
             : '以下为可见记录，结案条件以提交前的服务端核对为准。'
         }
       />

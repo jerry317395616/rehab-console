@@ -1,4 +1,5 @@
 import { CalendarOutlined, LineChartOutlined } from '@ant-design/icons';
+import { ProCard } from '@ant-design/pro-components';
 import { Alert, Button, Collapse, Select, Space, Spin, Tag } from 'antd';
 import { useEffect, useState } from 'react';
 import { ProgressButton } from '../AssessmentProgress';
@@ -10,7 +11,7 @@ import InterimActions from './InterimActions';
 import ui from './InterimReview.module.css';
 import styles from './Pathway.module.css';
 import { Goals } from './PlanPanel';
-import type * as P from './pathway';
+import * as P from './pathway';
 
 type Point = { name: string; at: string; score: number };
 type Detail = P.Bound & {
@@ -337,6 +338,8 @@ function Review({
   if (!view || !episode) return <Spin />;
   const { goals, detail } = view;
   const stats = analyseGoals(goals);
+  const { course, summary } = P.status(data);
+  const closed = course?.status === 'Closed';
   return (
     <>
       <ScoreCard final={final} actions={actions} detail={detail} />
@@ -374,21 +377,47 @@ function Review({
         actions={{ ...actions, data: { ...data, goals } }}
       />
       {final ? (
-        <div className={styles.footer}>
-          <Button
-            disabled={activity !== 'idle'}
-            onClick={() => actions.panel('closure')}
-          >
-            核对结案条件
-          </Button>
-          <Button
-            type="primary"
-            disabled={activity !== 'idle'}
-            onClick={() => actions.jump('summary', undefined, report.name)}
-          >
-            {data.editable ? '撰写康复小结' : '查看康复小结'}
-          </Button>
-        </div>
+        <ProCard title="终评后安排" variant="outlined">
+          <p>
+            {closed
+              ? '本疗程已结案。可查看小结和随访安排，继续康复时请核对原疗程与本次就诊。'
+              : summary
+                ? '本疗程已有归档小结，请核对本次终评、疗效评价和后续安排，再检查结案条件。'
+                : '请核对目标达成情况，在康复小结中填写疗效、疗程去向和居家指导。归档后可办理结案。'}
+          </p>
+          <div className={styles.footer}>
+            {closed ? (
+              <>
+                <Button
+                  disabled={activity !== 'idle'}
+                  onClick={() => actions.jump('close')}
+                >
+                  查看结案与续建
+                </Button>
+                <Button
+                  disabled={activity !== 'idle'}
+                  onClick={() => actions.jump('handoff')}
+                >
+                  随访交接
+                </Button>
+              </>
+            ) : (
+              <Button
+                disabled={activity !== 'idle'}
+                onClick={() => actions.panel('closure')}
+              >
+                核对结案条件
+              </Button>
+            )}
+            <Button
+              type="primary"
+              disabled={activity !== 'idle'}
+              onClick={() => actions.jump('summary', undefined, report.name)}
+            >
+              {!closed && data.editable ? '撰写康复小结' : '查看康复小结'}
+            </Button>
+          </div>
+        </ProCard>
       ) : (
         <InterimActions report={report} actions={actions} revise={revise} />
       )}

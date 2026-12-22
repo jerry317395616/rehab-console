@@ -62,6 +62,7 @@ export type Assessment = {
   linked: boolean;
 };
 export type Workspace = {
+  can_continue?: boolean;
   actor: string;
   episode: Episode;
   assessments: Assessment[] | null;

@@ -3,7 +3,12 @@ import type { Assessment } from './service';
 /** Keep each final assessment paired only with an earlier, comparable baseline. */
 export function compareAssessments(rows: Assessment[]) {
   const baseline = new Map<string, Assessment>();
-  const comparisons: { initial: Assessment; final: Assessment }[] = [];
+  const middle = new Map<string, Assessment>();
+  const comparisons: {
+    initial: Assessment;
+    interim?: Assessment;
+    final: Assessment;
+  }[] = [];
   const eligible = rows.filter(
     (r) =>
       r.series_key !== null &&
@@ -19,7 +24,7 @@ export function compareAssessments(rows: Assessment[]) {
   for (const item of eligible.sort(
     (a, b) =>
       String(a.assessed_at).localeCompare(String(b.assessed_at)) ||
-      Number(a.stage === 'Initial') - Number(b.stage === 'Initial') ||
+      Number(b.stage === 'Final') - Number(a.stage === 'Final') ||
       a.name.localeCompare(b.name),
   )) {
     const key = JSON.stringify([
@@ -31,10 +36,11 @@ export function compareAssessments(rows: Assessment[]) {
       item.scale_max,
     ]);
     if (item.stage === 'Initial') baseline.set(key, item);
+    if (item.stage === 'Interim') middle.set(key, item);
     if (item.stage === 'Final') {
       const initial = baseline.get(key);
       if (initial && String(initial.assessed_at) < String(item.assessed_at))
-        comparisons.push({ initial, final: item });
+        comparisons.push({ initial, interim: middle.get(key), final: item });
     }
   }
   return comparisons;

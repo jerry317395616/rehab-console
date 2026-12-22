@@ -23,6 +23,7 @@ import {
 } from 'antd';
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { ProgressButton } from '../AssessmentProgress';
+import { diff } from '../AssessmentProgress/model';
 import { errorMessage } from '../ChargeCatalog/feedback';
 import { confirmProps, popProps } from '../DoctorWorkstation/ClinicalSurface';
 import ui from '../DoctorWorkstation/ClinicalSurface.module.css';
@@ -32,12 +33,14 @@ import { ClinicalSection } from '../PatientIntake/ClinicalSection';
 import styles from '../PatientIntake/clinical.module.css';
 import ClosureCheck from './ClosureCheck';
 import { compareAssessments } from './comparisons';
+import Guidance from './Guidance';
 import SummaryEvidence from './SummaryEvidence';
 import * as S from './service';
 
 const OutpatientPlan = lazy(() => import('../Followup/OutpatientPlan'));
 const Followup = lazy(() => import('../Followup'));
 export type OutcomeProps = {
+  onContinue?: (episode: string) => void;
   visitStatus?: string | null;
   initialSection?: 'chart' | 'close' | 'compare' | 'summary' | 'handoff';
   initialEpisode?: string;
@@ -57,7 +60,7 @@ const states: Record<string, string> = {
 const stages: Record<string, string> = {
   Initial: '初评',
   Interim: '中期评估',
-  Final: '末评',
+  Final: '终评',
 };
 const blank = { title: '', ...S.emptySummary };
 const wide = { width: '100%' } as const;
@@ -104,6 +107,7 @@ export default function PatientOutcome(props: OutcomeProps) {
 }
 
 function EpisodePicker({
+  onContinue,
   visitStatus,
   initialEpisode,
   initialAssessment,
@@ -191,6 +195,7 @@ function EpisodePicker({
       </ClinicalSection>
       {selected && (
         <Work
+          onContinue={onContinue}
           initialAssessment={
             selected === initialEpisode ? initialAssessment : undefined
           }
@@ -210,6 +215,7 @@ function EpisodePicker({
 }
 
 type WorkProps = S.Context & {
+  onContinue?: OutcomeProps['onContinue'];
   initialAssessment?: string;
   visitStatus?: string | null;
   initialSection?: OutcomeProps['initialSection'];
@@ -218,6 +224,7 @@ type WorkProps = S.Context & {
   switchTo: (fn: () => void) => void;
 };
 function Work({
+  onContinue,
   initialAssessment,
   visitStatus,
   initialSection,
@@ -297,7 +304,16 @@ function Work({
     };
   }, [tab, patient, encounter, episode, revision, awaitingDischarge]);
   const chart = value?.documents?.find((r) => r.name === id);
-  const note = value?.summaries.find((r) => r.name === id);
+  const archived =
+    value?.summaries.filter((r) => r.status === 'Archived') || [];
+  const note =
+    value?.summaries.find((r) => r.name === id) ??
+    (tab === 'summary' &&
+    !id &&
+    value?.episode.status === 'Closed' &&
+    archived.length === 1
+      ? archived[0]
+      : undefined);
   useEffect(() => {
     const n = tab === 'summary' ? note : undefined;
     const d = tab === 'chart' ? chart : undefined;
@@ -471,8 +487,8 @@ function Work({
       aria-label={hint}
       placeholder={hint}
       style={wide}
-      value={id || undefined}
-      allowClear
+      value={id || (tab === 'summary' ? note?.name : undefined)}
+      allowClear={!!id}
       options={options}
       onChange={(v) => switchTo(() => select(v || ''))}
     />
@@ -525,6 +541,29 @@ function Work({
         {value.episode.close_reason && (
           <p>结案原因 · {value.episode.close_reason}</p>
         )}
+        {tab === 'handoff' &&
+          value.summaries
+            .filter(
+              (item) =>
+                item.status === 'Archived' &&
+                item.payload.summary.followup?.trim(),
+            )
+            .map((item) => (
+              <details key={item.name} style={{ marginBottom: 12 }}>
+                <summary style={{ cursor: 'pointer' }}>
+                  居家指导与随访交接 · {item.payload.title} · 已归档
+                </summary>
+                <div
+                  style={{
+                    whiteSpace: 'pre-wrap',
+                    overflowWrap: 'anywhere',
+                    padding: 12,
+                  }}
+                >
+                  {item.payload.summary.followup}
+                </div>
+              </details>
+            ))}
         {tab === 'handoff' &&
           encounter.startsWith('pe:') &&
           value.episode.status === 'Closed' && (
@@ -731,10 +770,10 @@ function Work({
                 label="查看本疗程分析"
               />
               <ClinicalRows
-                title="同版本初评与末评"
+                title="同版本初评、中评与终评"
                 rowKey={(p) => p.final.name}
                 rows={compareAssessments(value.assessments || [])}
-                emptyText="本疗程暂无可对照的同版本初评、末评"
+                emptyText="本疗程暂无可对照的同版本初评和终评"
                 fields={[
                   {
                     title: '本疗程对照',
@@ -748,9 +787,25 @@ function Work({
                       `${p.initial.total_score ?? '—'} 分 · ${p.initial.assessed_at}`,
                   },
                   {
-                    title: '末评',
+                    title: '中评（最近一次）',
+                    value: (p) =>
+                      p.interim
+                        ? `${p.interim.total_score ?? '—'} 分 · ${p.interim.assessed_at}`
+                        : '无可比中评',
+                  },
+                  {
+                    title: '终评',
                     value: (p) =>
                       `${p.final.total_score ?? '—'} 分 · ${p.final.assessed_at}`,
+                  },
+                  {
+                    title: '终评较初评',
+                    value: (p) =>
+                      p.initial.total_score == null ||
+                      p.final.total_score == null
+                        ? '—'
+                        : diff(p.initial.total_score, p.final.total_score) +
+                          ' 分',
                   },
                 ]}
               />
@@ -907,6 +962,17 @@ function Work({
                     ))}
                   </div>
                   {noteEdit && (
+                    <Guidance
+                      key={'guidance-' + id}
+                      existing={draft.followup}
+                      disabled={disabled}
+                      append={(followup) => {
+                        setDraft({ ...draft, followup });
+                        dirty();
+                      }}
+                    />
+                  )}
+                  {noteEdit && (
                     <Form.Item label="共同参与及交接人员">
                       <Select
                         mode="multiple"
@@ -924,7 +990,25 @@ function Work({
                     </Form.Item>
                   )}
                   {!noteEdit && note && (
-                    <p>参与人员　{note.payload.participants.join('、')}</p>
+                    <>
+                      <p>参与人员　{note.payload.participants.join('、')}</p>
+                      {note.status === 'Archived' && (
+                        <Button
+                          type="primary"
+                          disabled={disabled}
+                          onClick={() =>
+                            switchTo(() => {
+                              select('');
+                              setTab('close');
+                            })
+                          }
+                        >
+                          {value.episode.status === 'Closed'
+                            ? '查看结案安排'
+                            : '核对结案条件'}
+                        </Button>
+                      )}
+                    </>
                   )}
                   {noteEdit && (
                     <Space wrap className={ui.actions}>
@@ -975,6 +1059,11 @@ function Work({
           )}
           {tab === 'close' && (
             <ClosureCheck
+              onContinue={
+                onContinue
+                  ? () => switchTo(() => onContinue(episode))
+                  : undefined
+              }
               scope={scope}
               value={value}
               disabled={disabled}

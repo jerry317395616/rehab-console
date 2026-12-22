@@ -95,6 +95,7 @@ const Interruptions = lazy(() => import('./Interruptions'));
 const clinicalTools = {
   initialReport: '初期康复综合评定报告',
   course: '疗程与治疗计划',
+  continuation: '建立下一疗程',
   outcome: '患者病历与结案',
   compare: '评估对照与关联',
   summary: '康复小结',
@@ -106,6 +107,7 @@ const clinicalTools = {
 const toolSkins: Record<keyof typeof clinicalTools, SurfaceKind> = {
   initialReport: 'assessment',
   course: 'plan',
+  continuation: 'plan',
   outcome: 'chart',
   close: 'close',
   interruptions: 'interruptions',
@@ -1434,12 +1436,19 @@ export default function DoctorWorkstation({
                 patient={context.context.patient}
                 onActivityChange={setClinicalActivity}
               />
-            ) : clinicalTool === 'course' ? (
+            ) : clinicalTool === 'course' || clinicalTool === 'continuation' ? (
               <PendingPrescription.Provider value={pending}>
                 <PatientCourse
+                  continueFrom={
+                    clinicalTool === 'continuation' ? episode : undefined
+                  }
                   context={context}
                   onIssue={fromPlan}
-                  onSelect={setEpisode}
+                  onSelect={(name) => {
+                    setEpisode(name);
+                    if (clinicalTool === 'continuation')
+                      setClinicalTool('course');
+                  }}
                   onAssess={openAssessment}
                   initialEpisode={episode}
                   key={context.context.key}
@@ -1459,6 +1468,11 @@ export default function DoctorWorkstation({
               />
             ) : (
               <PatientOutcome
+                onContinue={(name) => {
+                  setEpisode(name);
+                  setClinicalActivity('idle');
+                  setClinicalTool('continuation');
+                }}
                 initialAssessment={
                   clinicalTool === 'summary' ? summaryReport : undefined
                 }
