@@ -78,6 +78,7 @@ import PhysicianChart from './PhysicianChart';
 import { PendingPrescription } from './PlanBatch';
 import PlanConsult from './PlanConsult';
 import { planState } from './PlanControl';
+import PlanReviewInbox from './PlanReviewInbox';
 import type { Bound, Seed, Stage } from './pathway';
 import Reception from './Reception';
 import { ReviewInbox } from './ReportHistory';
@@ -970,6 +971,9 @@ export default function DoctorWorkstation({
         />
         {options.can_review && (
           <ReviewInbox disabled={locked || contextLoading} />
+        )}
+        {options.can_review_plans && (
+          <PlanReviewInbox disabled={locked || contextLoading || dirty} />
         )}
         {options.can_review_scales && (
           <ScaleReviewInbox disabled={locked || contextLoading || dirty} />

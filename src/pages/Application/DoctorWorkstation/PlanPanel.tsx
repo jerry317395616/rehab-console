@@ -897,7 +897,11 @@ function Decision({
             showSearch
             rules={required}
             debounceTime={350}
-            extra="仅列出具备复核授权、可读取本次就诊及关联评估的其他医师。"
+            extra="标有「仅复核本方案」的医师只会看到本版方案、目标和初评摘要，不会取得本次接诊权限。"
+            fieldProps={{
+              notFoundContent:
+                '暂无匹配医师，请核对姓名、机构复核授权、有效期和资料范围。',
+            }}
             request={async ({ keyWords }) => {
               try {
                 const rows = await P.reviewers(
