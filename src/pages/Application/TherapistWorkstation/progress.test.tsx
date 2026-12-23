@@ -129,10 +129,56 @@ it('stores partial facts with version checks, restores the draft and finishes on
     action: 'execution_finish',
     data: {
       draft_revision: 'd1',
+      time_mode: 'Now',
       amount: '20',
       unit: '分钟',
       result: '阶段记录',
       reaction: '实际反应',
+    },
+  });
+});
+it('requires a reason for recorded finishes and preserves the exact hospital timestamp', async () => {
+  const actualEnd = '2026-12-01 09:11:00.123456';
+  responses(
+    detail,
+    {},
+    {
+      ...detail,
+      run: {
+        ...run,
+        execution: { ...execution, status: 'Ended', actual_end: actualEnd },
+        can_record: false,
+      },
+    },
+  );
+  await mount();
+  await button('结束治疗').click();
+  await drawer().getByLabelText('实际执行量').fill('10');
+  await drawer()
+    .getByRole('combobox', { name: /执行量单位/ })
+    .click();
+  await page.getByText('分钟', { exact: true }).last().click();
+  await drawer().getByLabelText('实际治疗结果').fill('模拟结果');
+  await drawer().getByLabelText('患者反应').fill('模拟反应');
+  await drawer()
+    .getByRole('checkbox', { name: /补录已发生/ })
+    .click();
+  await expect.element(button('保存草稿')).not.toBeInTheDocument();
+  await drawer().getByLabelText('实际结束时间（医院时间）').fill(actualEnd);
+  await button('确认结束治疗').click();
+  await expect.element(drawer().getByText('请输入补录说明')).toBeVisible();
+  expect(api).toHaveBeenCalledTimes(1);
+  await drawer().getByLabelText('补录说明').fill('模拟计时记录');
+  await button('确认结束治疗').click();
+  await expect
+    .element(drawer().getByText('治疗已结束，尚未提交治疗记录'))
+    .toBeVisible();
+  expect(api.mock.calls[1][1].data).toMatchObject({
+    action: 'execution_finish',
+    data: {
+      time_mode: 'Recorded',
+      actual_end: actualEnd,
+      entry_reason: '模拟计时记录',
     },
   });
 });
