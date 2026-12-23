@@ -329,7 +329,13 @@ export default function TaskDrawer({
             unit: values.unit,
             expected_modified: run?.modified,
             amount: String(values.amount),
-            time_mode: 'Now',
+            ...(values.recordEnd === true
+              ? {
+                  time_mode: 'Recorded',
+                  actual_end: String(values.actual_end || '').trim(),
+                  entry_reason: String(values.entry_reason || '').trim(),
+                }
+              : { time_mode: 'Now' }),
             draft_revision: content.run.draft?.name || '',
           });
           break;
@@ -791,6 +797,7 @@ function ModeForm({
   const entry = useRef<HTMLDivElement>(null);
   const [form] = Form.useForm<Record<string, unknown>>();
   const interrupt = mode === 'interrupt';
+  const recorded = Form.useWatch('recordEnd', form) === true;
   const { result, loading, reload } = useInterruptionReceivers(
     content,
     interrupt,
@@ -885,7 +892,7 @@ function ModeForm({
               <Button onClick={close} disabled={busy}>
                 返回
               </Button>
-              {mode === 'finish' && content.run.can_save_draft && (
+              {mode === 'finish' && content.run.can_save_draft && !recorded && (
                 <Button
                   disabled={busy}
                   onClick={() => void submit(form.getFieldsValue(), true)}
@@ -1098,8 +1105,35 @@ function ModeForm({
             {!interrupt && (
               <Col span={24}>
                 <Typography.Paragraph type="secondary">
-                  以确认时的医院时间登记结束。暂存草稿可稍后继续填写，不会结束治疗。
+                  默认以确认时的医院时间登记结束。已按计时完成且稍后登记时，请填写实际结束时间和依据。
                 </Typography.Paragraph>
+                <ProFormCheckbox name="recordEnd">
+                  补录已发生的实际结束时间
+                </ProFormCheckbox>
+                {recorded && (
+                  <>
+                    <ProFormText
+                      name="actual_end"
+                      label="实际结束时间（医院时间）"
+                      placeholder="YYYY-MM-DD HH:mm:ss.ffffff"
+                      extra={`实际开始 ${content.run.execution?.actual_start}，可精确至微秒，结束不得晚于当前时间。`}
+                      rules={[
+                        ...required,
+                        {
+                          pattern:
+                            /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(?:\.\d{1,6})?$/,
+                          message: '请填写完整日期和时间',
+                        },
+                      ]}
+                    />
+                    <ProFormTextArea
+                      name="entry_reason"
+                      label="补录说明"
+                      rules={[{ required: true, whitespace: true }]}
+                      fieldProps={{ maxLength: 4000 }}
+                    />
+                  </>
+                )}
               </Col>
             )}
             <ProFormDigit
