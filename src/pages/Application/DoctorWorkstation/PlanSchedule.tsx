@@ -44,6 +44,11 @@ export default function PlanSchedule({
             period_limit: l,
             planned_duration: s?.planned_duration ?? limits?.planned_duration,
           });
+          if (l !== undefined) {
+            void form
+              .validateFields([['items', i, 'schedule']], { recursive: true })
+              .catch(() => {});
+          }
           dirty();
         };
         if (line?.frequency && !s)

@@ -25,6 +25,9 @@ export type Task = {
   patient_name: string;
   rehab_order: string;
   assigned_to: string;
+  therapist_label?: string;
+  room_label?: string;
+  equipment_label?: string;
   starts_at: string;
   ends_at: string;
   status: string;
@@ -37,7 +40,7 @@ export type Task = {
     joined_at?: string;
     left_at?: string;
   }[];
-  rehab_equipments?: { equipment: string }[];
+  rehab_equipments?: { equipment: string; equipment_label?: string }[];
 };
 export type TaskDetail = {
   task: Task;

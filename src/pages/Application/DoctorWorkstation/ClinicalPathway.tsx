@@ -292,6 +292,17 @@ export default function ClinicalPathway({
       o.stop_state !== 'Stopped' &&
       o.execution_stage !== 'Completed',
   );
+  const pendingPlans =
+    data?.editable && !data.plan_rights?.length
+      ? inProgress.filter((order) =>
+          data.orders.some(
+            (o) =>
+              o.name === order.name &&
+              o.plans?.length === 0 &&
+              (!o.episode || o.episode === data.focus),
+          ),
+        ).length
+      : 0;
   const steps: [string, string, () => void, boolean?][] = [
     [
       '康复病历',
@@ -335,12 +346,15 @@ export default function ClinicalPathway({
     ],
     [
       '执行跟踪',
-      inProgress.length
-        ? `${inProgress.length} 项已下达`
-        : orders.length
-          ? `${orders.length} 条医嘱`
-          : '分派与预约',
+      pendingPlans
+        ? `${pendingPlans} 项待生成执行计划`
+        : inProgress.length
+          ? `${inProgress.length} 项已下达`
+          : orders.length
+            ? `${orders.length} 条医嘱`
+            : '分派与预约',
       () => setPanel('trace'),
+      pendingPlans > 0,
     ],
     [
       '中期评估',

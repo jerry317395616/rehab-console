@@ -358,6 +358,12 @@ function AssessmentForm({
       r.can_edit &&
       ['Assigned', 'In Progress'].includes(r.status),
   );
+  const canArchive = !!(
+    capabilities.can_submit &&
+    ready &&
+    assessed &&
+    conclusion.trim()
+  );
   const save = async (submit: boolean, automatic = false, next?: string) => {
     if (
       pending.current ||
@@ -366,10 +372,7 @@ function AssessmentForm({
       (submit && data.coordination?.issue)
     )
       return;
-    if (
-      submit &&
-      (!capabilities.can_submit || !ready || !assessed || !conclusion.trim())
-    ) {
+    if (submit && !canArchive) {
       setError('请完成量表要求的作答，并填写实际评估时间和评估结论。');
       if (missing != null) {
         stage(false);
@@ -512,9 +515,7 @@ function AssessmentForm({
           />
         )}
         <Tag>{S.stages[task.stage] || task.stage}</Tag>
-        <span>
-          {identity.scope_label} {identity.episode?.name}
-        </span>
+        <span>{S.visitCaption(data)}</span>
         <span>
           {identity.sex}{' '}
           {identity.age != null ? String(identity.age) + ' 岁' : ''}
@@ -1064,6 +1065,7 @@ function AssessmentForm({
             </Button>
             {!selecting && capabilities.can_submit && nextTask && (
               <Popconfirm
+                disabled={!canArchive}
                 title="提交本项并打开下一张量表？"
                 description={
                   identity.patient_name +
@@ -1077,6 +1079,7 @@ function AssessmentForm({
                 onConfirm={() => save(true, false, nextTask.name)}
               >
                 <Button
+                  onClick={canArchive ? undefined : () => void save(true)}
                   disabled={
                     !!data.coordination?.issue || busy || (advanced && !rule)
                   }
@@ -1087,6 +1090,7 @@ function AssessmentForm({
             )}
             {!selecting && capabilities.can_submit && (
               <Popconfirm
+                disabled={!canArchive}
                 title="提交并归档本次评估？"
                 description={
                   <div
@@ -1111,6 +1115,7 @@ function AssessmentForm({
               >
                 <Button
                   type="primary"
+                  onClick={canArchive ? undefined : () => void save(true)}
                   loading={busy}
                   disabled={!!data.coordination?.issue || (advanced && !rule)}
                 >

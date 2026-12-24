@@ -21,6 +21,7 @@ const question: Question = {
 };
 const task = {
   patient: 'P-01',
+  patient_encounter: 'V-01',
   patient_name: '用例患者',
   name: 'A-01',
   assessment_template: '活动量表',
@@ -192,6 +193,13 @@ it.each([414, 1366])(
       await expect.element(page.getByText(/已答 1 \/ 1 题/)).toBeVisible();
       expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(width);
     } else {
+      await expect.element(page.getByText(/任务关联就诊号 V-01/)).toBeVisible();
+      await page.getByRole('button', { name: '提交评估' }).click();
+      await expect
+        .element(page.getByText(/请完成量表要求的作答/))
+        .toBeVisible();
+      expect(page.getByText('提交并归档本次评估？').elements()).toHaveLength(0);
+      expect(mutations).toHaveLength(0);
       await page.getByRole('button', { name: '定位未答必填题' }).click();
       await expect
         .poll(

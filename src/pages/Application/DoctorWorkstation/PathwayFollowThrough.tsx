@@ -17,10 +17,18 @@ function section<T>(
   title: string,
   rows: T[] | null,
   render: (r: T) => ReactNode,
+  summary?: ReactNode,
 ) {
   return (
     <ProCard variant="outlined" title={title}>
-      {rows === null ? (
+      {rows === null && summary ? (
+        <Space orientation="vertical" size={4}>
+          {summary}
+          <span className={styles.meta}>
+            仅展示本次医嘱进度，明细需另行授权。
+          </span>
+        </Space>
+      ) : rows === null ? (
         <Alert
           type="warning"
           showIcon
@@ -60,30 +68,57 @@ export function Details({
   if (!detail) return <ProCard loading />;
   return (
     <>
-      {section('责任分派', detail.assignments, (r) => (
-        <div key={r.name}>
-          <Tag color={r.active ? 'success' : 'default'}>
-            {r.active ? '当前生效' : r.action}
-          </Tag>
-          {r.therapist || '—'} · {r.team || '—'}{' '}
-          <div className={styles.meta}>{r.effective.slice(0, 16)} 生效</div>
-        </div>
-      ))}
-      {section('预约与治疗任务', detail.tasks, (r) => (
-        <div key={r.name}>
-          <Tag>{taskLabels[r.status] || r.status}</Tag>
-          {r.starts.slice(0, 16)} 至 {r.ends.slice(0, 16)}
-          <div className={styles.meta}>
-            {r.therapist} · {r.name}
+      {section(
+        '责任分派',
+        detail.assignments,
+        (r) => (
+          <div key={r.name}>
+            <Tag color={r.active ? 'success' : 'default'}>
+              {r.active ? '当前生效' : r.action}
+            </Tag>
+            {r.therapist || '—'} · {r.team || '—'}{' '}
+            <div className={styles.meta}>{r.effective.slice(0, 16)} 生效</div>
           </div>
-        </div>
-      ))}
-      {section('已提交的治疗记录', detail.sessions, (r) => (
-        <div key={r.name}>
-          <strong>{r.title}</strong>
-          <p>{r.body}</p>
-        </div>
-      ))}
+        ),
+        detail.summary?.assignment,
+      )}
+      {section(
+        '预约与治疗任务',
+        detail.tasks,
+        (r) => (
+          <div key={r.name}>
+            <Tag>{taskLabels[r.status] || r.status}</Tag>
+            {r.starts.slice(0, 16)} 至 {r.ends.slice(0, 16)}
+            <div className={styles.meta}>
+              {r.therapist} · {r.name}
+            </div>
+          </div>
+        ),
+        detail.summary ? (
+          <Space wrap>
+            <span>已预约 {detail.summary.booked} 次</span>
+            {detail.summary.overdue > 0 && (
+              <Tag color="warning">
+                {detail.summary.overdue} 次已过预约时段，待核对
+              </Tag>
+            )}
+            {detail.summary.next_start && (
+              <span>下次预约 {detail.summary.next_start.slice(0, 16)}</span>
+            )}
+          </Space>
+        ) : null,
+      )}
+      {section(
+        '已提交的治疗记录',
+        detail.sessions,
+        (r) => (
+          <div key={r.name}>
+            <strong>{r.title}</strong>
+            <p>{r.body}</p>
+          </div>
+        ),
+        detail.summary ? `已提交 ${detail.summary.submitted} 次` : null,
+      )}
     </>
   );
 }
@@ -135,6 +170,20 @@ export function Tracking({
           <span>执行计划　{actual?.plans?.join('、') || '未见可读计划'}</span>
           <Button onClick={() => actions.jump('course')}>疗程与执行计划</Button>
         </div>
+        {data.editable &&
+          !rights?.length &&
+          actual?.plans?.length === 0 &&
+          (!actual.episode || actual.episode === data.focus) &&
+          row.status === 'Authorized' &&
+          row.stop_state !== 'Stopped' &&
+          row.execution_stage !== 'Completed' && (
+            <Alert
+              type="warning"
+              showIcon
+              title="待生成执行计划"
+              description="治疗方案生效后，仍需在「疗程与执行计划」中核对本条医嘱并生成治疗计划，供治疗师提交治疗记录。"
+            />
+          )}
         {actual?.episode && actual.episode !== data.focus && (
           <div>该医嘱关联其他疗程，请切换疗程核对。</div>
         )}

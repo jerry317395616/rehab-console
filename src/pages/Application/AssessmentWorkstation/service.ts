@@ -58,6 +58,8 @@ export type RuleResult = {
 export type TaskResult = {
   task: Task & {
     modified: string;
+    patient_encounter?: string;
+    inpatient_record?: string;
     responses: Question[];
     total_score?: number;
     assessed_at?: string;
@@ -86,6 +88,16 @@ export type Workspace = TaskResult & {
   };
   timezone: string;
 };
+// Only display the link already authorized on this task. Never fetch a restricted chart.
+export function visitCaption({ task, identity }: Workspace) {
+  if (identity.episode?.name)
+    return `${identity.scope_label} ${identity.episode.name}`;
+  const { patient_encounter: outpatient, inpatient_record: inpatient } = task;
+  if (task.patient === identity.name && !!outpatient !== !!inpatient) {
+    return `${outpatient ? '门诊' : '住院'} · 任务关联就诊号 ${outpatient || inpatient}（仅显示编号）`;
+  }
+  return identity.scope_label || '请核对本次就诊';
+}
 export type Answer = { idx: number; answered: 0 | 1; score: number | null };
 export type QueueFilters = {
   layout?: 'patient' | 'task';

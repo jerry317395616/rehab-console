@@ -788,7 +788,13 @@ export default function TreatmentBooking({
                     dataIndex: 'status',
                     valueEnum: statuses,
                   },
-                  { title: '治疗师', dataIndex: 'assigned_to' },
+                  {
+                    title: '治疗师',
+                    render: () =>
+                      detail.task.therapist_label ||
+                      detail.task.assigned_to ||
+                      '—',
+                  },
                   ...(detail.billing
                     ? [
                         {
@@ -801,13 +807,24 @@ export default function TreatmentBooking({
                     : []),
                   { title: '开始时间', dataIndex: 'starts_at' },
                   { title: '结束时间', dataIndex: 'ends_at' },
-                  { title: '治疗场地', dataIndex: 'room' },
+                  {
+                    title: '治疗场地',
+                    render: () =>
+                      detail.task.room_label || detail.task.room || '—',
+                  },
                   {
                     title: '设备',
                     render: () =>
                       detail.task.rehab_equipments
-                        ?.map((item) => item.equipment)
+                        ?.map(
+                          (item) =>
+                            item.equipment_label ||
+                            (item.equipment === detail.task.equipment &&
+                              detail.task.equipment_label) ||
+                            item.equipment,
+                        )
                         .join('、') ||
+                      detail.task.equipment_label ||
                       detail.task.equipment ||
                       '—',
                   },

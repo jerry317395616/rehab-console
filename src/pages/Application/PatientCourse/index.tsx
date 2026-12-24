@@ -589,7 +589,15 @@ function CourseView({
                     { title: '次数', value: (o) => o.sessions },
                     {
                       title: '治疗计划',
-                      value: (o) => o.plans.join('、') || '未见可读计划',
+                      value: (o) =>
+                        o.plans.join('、') ||
+                        (data.can_create_plan &&
+                        data.can_read_plan &&
+                        episode.status === 'Active' &&
+                        data.editable &&
+                        o.stop_state !== 'Stopped'
+                          ? '待生成执行计划'
+                          : '未见可读计划'),
                     },
                   ]}
                   emptyText="本疗程暂无已确认的关联医嘱"
@@ -768,6 +776,11 @@ function CourseView({
                     <Form.Item
                       name="order"
                       label="已确认的医嘱"
+                      initialValue={
+                        availableOrders.length === 1
+                          ? availableOrders[0].name
+                          : undefined
+                      }
                       rules={required}
                     >
                       <Select

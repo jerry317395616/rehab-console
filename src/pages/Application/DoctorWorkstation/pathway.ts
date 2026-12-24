@@ -189,6 +189,13 @@ export type Pathway = Bound & {
   plan_rights?: string[];
 };
 export type Trace = Bound & {
+  summary?: {
+    assignment?: string | null;
+    booked: number;
+    submitted: number;
+    overdue: number;
+    next_start?: string | null;
+  };
   name: string;
   assignments:
     | {

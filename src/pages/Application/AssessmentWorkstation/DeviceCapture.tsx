@@ -20,7 +20,7 @@ import { useEffect, useRef, useState } from 'react';
 import { errorMessage } from '../ChargeCatalog/feedback';
 import { get, post } from '../ChargeCatalog/service';
 import ui from './capture.module.css';
-import type { Workspace } from './service';
+import { visitCaption, type Workspace } from './service';
 
 const labels = {
   idle: '设备采集',
@@ -327,7 +327,11 @@ function CapturePanel({
           <Space wrap>
             <b>{identity.patient_name}</b>
             <span>患者编号 {identity.name}</span>
-            <span>本次就诊 {identity.episode?.name || '请核对'}</span>
+            <span>
+              {identity.episode?.name
+                ? `本次就诊 ${identity.episode.name}`
+                : visitCaption(data)}
+            </span>
           </Space>
           <div>
             {task.assessment_template} · 任务 {task.name} · {data.timezone}

@@ -344,6 +344,41 @@ it('rejects a tracking response from a different patient and does not infer an e
     .toBeVisible();
   expect(page.getByText('other-patient').elements()).toHaveLength(0);
 });
+it('renders a bound prescriber summary without requesting restricted detail', async () => {
+  trace.mockReturnValueOnce({
+    ...bound,
+    name: 'o',
+    assignments: null,
+    tasks: null,
+    sessions: null,
+    summary: {
+      assignment: '已分派',
+      booked: 2,
+      overdue: 1,
+      submitted: 1,
+      next_start: '2026-12-25 10:30:00',
+    },
+  });
+  await start({
+    orders: [{ name: 'o', episode: 'ep', plans: [] }],
+    plan_rights: [],
+  });
+  await expect.element(page.getByText('1 项待生成执行计划')).toBeVisible();
+  await step('执行跟踪').click();
+  await expect
+    .element(page.getByText('待生成执行计划', { exact: true }))
+    .toBeVisible();
+  for (const value of [
+    '已分派',
+    '已预约 2 次',
+    '1 次已过预约时段，待核对',
+    '下次预约 2026-12-25 10:30',
+    '已提交 1 次',
+  ]) {
+    await expect.element(page.getByText(value, { exact: true })).toBeVisible();
+  }
+  expect(page.getByText(/相关记录暂不可读取/).elements()).toHaveLength(0);
+});
 it('distinguishes an unreadable section from visible appointment and execution records', async () => {
   trace.mockReturnValueOnce({
     ...bound,
@@ -740,7 +775,13 @@ it('loads project duration, supports a frequency shortcut and warns about capaci
     .element(page.getByLabelText('单次时长（分钟）'))
     .toHaveValue('30');
   await page.getByLabelText('计划次数').fill('5');
+  const limit = page.getByLabelText('每周期次数上限');
+  await limit.fill('1');
+  await limit.fill('');
+  const requiredWarning = page.getByText('请填写此项', { exact: true });
+  await expect.element(requiredWarning).toBeVisible();
   await button('每7天最多3次').click();
+  await expect.element(requiredWarning).not.toBeInTheDocument();
   await expect.element(page.getByText(/计划次数超过周期上限/)).toBeVisible();
   await button('每7天最多5次').click();
   await expect.element(page.getByLabelText('每周期次数上限')).toHaveValue('5');

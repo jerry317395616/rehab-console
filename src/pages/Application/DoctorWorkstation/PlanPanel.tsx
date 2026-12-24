@@ -65,7 +65,7 @@ function useWrite({ bound, data, onActivity, reload }: P.Actions) {
         values,
       );
       if (!result?.name) throw new Error('缺少保存回执');
-      message.success(notice);
+      message.success({ key: 'plan-change', content: notice, duration: 3 });
       reload();
       return true;
     } catch (e) {

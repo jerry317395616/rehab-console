@@ -8,7 +8,7 @@ import HeaderDropdown from '../HeaderDropdown';
 
 export function AvatarDropdown({ children }: { children?: React.ReactNode }) {
   const { setInitialState } = useModel('@@initialState');
-  const { message } = App.useApp();
+  const { message, notification } = App.useApp();
   const [busy, setBusy] = useState(false);
   const exit = async () => {
     if (busy) return;
@@ -22,6 +22,8 @@ export function AvatarDropdown({ children }: { children?: React.ReactNode }) {
         return;
       }
     }
+    message.destroy();
+    notification.destroy();
     await setInitialState((state) => ({
       ...state,
       currentUser: undefined,

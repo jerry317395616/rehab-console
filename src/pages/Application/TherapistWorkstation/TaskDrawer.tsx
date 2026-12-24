@@ -110,6 +110,8 @@ export default function TaskDrawer({
     title: string;
   }>();
   const lastRequest = useRef<{ key: string; id: string }>(undefined);
+  const receivedAt = useRef(0);
+  const [arrivalAt, setArrivalAt] = useState<string>();
   const writing = useRef(false);
   const dirty = useRef(false);
   const feedback = useRef<HTMLDivElement>(null);
@@ -131,6 +133,7 @@ export default function TaskDrawer({
           setError('返回的任务与所选任务不一致，请刷新任务。');
           return;
         }
+        receivedAt.current = performance.now();
         setContent(value);
       })
       .catch((reason) => {
@@ -407,12 +410,22 @@ export default function TaskDrawer({
       disabled={busy}
       onClick={() => {
         dirty.current = false;
+        if (key === 'arrival' && content) {
+          // Use the site's wall clock, including time spent reading this drawer.
+          setArrivalAt(
+            dayjs(content.now)
+              .add(performance.now() - receivedAt.current, 'millisecond')
+              .format('YYYY-MM-DD HH:mm:ss'),
+          );
+        }
         setMode(key);
         setError(undefined);
         setNotice(undefined);
       }}
     >
-      {titles[key]}
+      {key === 'arrival' && content?.arrival.status === 'Stale'
+        ? '重新登记到诊'
+        : titles[key]}
     </Button>
   );
 
@@ -504,12 +517,18 @@ export default function TaskDrawer({
                   {
                     title: '到诊状态',
                     render: () =>
-                      [content.arrival.label, content.arrival.actual_at]
+                      [
+                        content.arrival.label,
+                        content.arrival.status === 'Stale'
+                          ? null
+                          : content.arrival.actual_at,
+                      ]
                         .filter(Boolean)
                         .join(' · '),
                   },
                   { title: '医院时区', render: () => content.timezone },
-                  ...(content.arrival.queue_number
+                  ...(content.arrival.queue_number &&
+                  content.arrival.status !== 'Stale'
                     ? [
                         {
                           title: '候诊号',
@@ -549,12 +568,21 @@ export default function TaskDrawer({
             {content.arrival.reason && (
               <Alert type="warning" showIcon title={content.arrival.reason} />
             )}
+            {content.arrival.status === 'Stale' && content.can_arrive && (
+              <Alert
+                showIcon
+                type="info"
+                title="改约前的签到已失效"
+                description="请按新预约重新核对患者身份和实际到达时间，登记后将分配新的候诊号。"
+              />
+            )}
             {content.arrival_blocker && (
               <Alert
                 type="warning"
                 showIcon
                 title={
-                  content.arrival.queue_number
+                  content.arrival.queue_number &&
+                  content.arrival.status !== 'Stale'
                     ? '暂不可办理候诊'
                     : '暂不可登记到诊'
                 }
@@ -742,7 +770,11 @@ export default function TaskDrawer({
                   mode,
                 ])}
                 mode={mode}
-                content={content}
+                content={
+                  mode === 'arrival' && arrivalAt
+                    ? { ...content, now: arrivalAt }
+                    : content
+                }
                 busy={busy}
                 submit={submit}
                 onEdited={() => {
