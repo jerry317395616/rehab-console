@@ -171,6 +171,43 @@ it('locates just-created drafts, clears stale filters and returns withdrawn draf
   await expect.element(page.getByText('草稿撤回')).toBeVisible();
 });
 
+it('only reports an empty queue after the current query confirms it', async () => {
+  let finish!: (value: unknown) => void;
+  const delayed = new Promise((resolve) => {
+    finish = resolve;
+  });
+  read.mockResolvedValueOnce({ data: [], total: 0, success: true });
+  read.mockReturnValueOnce(delayed);
+  await render(
+    <App>
+      <ChargeQueue onOpen={vi.fn()} />
+    </App>,
+  );
+  await expect.element(page.getByText('暂无待收费的治疗记录')).toBeVisible();
+  await page.getByRole('tab', { name: '收费记录' }).click();
+  await vi.waitFor(() => expect(read).toHaveBeenCalledTimes(2));
+  await expect.element(page.getByText('正在查询收费记录…')).toBeInTheDocument();
+  expect(document.body.textContent).not.toContain('暂无收费记录');
+  finish({ data: [fixture(0, true)], total: 1, success: true });
+  await expect
+    .element(page.getByText('INV-12345', { exact: true }))
+    .toBeVisible();
+  expect(document.body.textContent).not.toContain('正在查询收费记录');
+});
+
+it('does not treat an incomplete reply as a confirmed empty queue', async () => {
+  read.mockResolvedValueOnce({ data: [], total: 1, success: true });
+  await render(
+    <App>
+      <ChargeQueue onOpen={vi.fn()} />
+    </App>,
+  );
+  await expect
+    .element(page.getByRole('button', { name: '重新查询' }))
+    .toBeVisible();
+  expect(document.body.textContent).not.toContain('暂无待收费的治疗记录');
+});
+
 it('hides stale rows on a failed refresh and retries the same queue', async () => {
   await page.viewport(1280, 820);
   await render(

@@ -104,16 +104,22 @@ export default function ChargeQueue({
   const [error, setError] = useState<string>();
   const [notice, setNotice] = useState<string>();
   const [reviewRevision, setReviewRevision] = useState(0);
+  const [emptyKey, setEmptyKey] = useState<string>();
+  const tableKey = `${queueKey(filters)}:${reviewRevision}`;
   const screens = Grid.useBreakpoint();
   const compact = !screens.lg;
   const mobile = !screens.md;
   const billed = filters.view === 'Billed';
   const refresh = () => {
+    setEmptyKey(undefined);
     if (error) setError(undefined);
     else table.current?.reload();
   };
   const update = (next: Filters) => {
-    if (queueKey(next) !== queueKey(filters)) latest.current++;
+    if (queueKey(next) !== queueKey(filters)) {
+      latest.current++;
+      setEmptyKey(undefined);
+    }
     setNotice(undefined);
     setError(undefined);
     setFilters(next);
@@ -122,6 +128,7 @@ export default function ChargeQueue({
 
   useEffect(() => {
     if (!receipt) return;
+    setEmptyKey(undefined);
     setNotice(receipt.message);
     if (receipt.draft || receipt.withdrawn || receipt.reviewSession) {
       latest.current++;
@@ -372,7 +379,7 @@ export default function ChargeQueue({
           />
         ) : (
           <ProTable<Row>
-            key={`${queueKey(filters)}:${reviewRevision}`}
+            key={tableKey}
             actionRef={table}
             rowKey="name"
             columns={columns}
@@ -393,18 +400,23 @@ export default function ChargeQueue({
               showTotal: (total) => `共 ${total} 条`,
             }}
             locale={{
-              emptyText: (
-                <Empty
-                  image={Empty.PRESENTED_IMAGE_SIMPLE}
-                  description={
-                    filters.keyword || filters.settlement || filters.dates
-                      ? '当前筛选条件下没有记录'
-                      : billed
-                        ? '暂无收费记录'
-                        : '暂无待收费的治疗记录'
-                  }
-                />
-              ),
+              emptyText:
+                emptyKey === tableKey ? (
+                  <Empty
+                    image={Empty.PRESENTED_IMAGE_SIMPLE}
+                    description={
+                      filters.keyword || filters.settlement || filters.dates
+                        ? '当前筛选条件下没有记录'
+                        : billed
+                          ? '暂无收费记录'
+                          : '暂无待收费的治疗记录'
+                    }
+                  />
+                ) : (
+                  <span role="status">
+                    {billed ? '正在查询收费记录…' : '正在查询待收费记录…'}
+                  </span>
+                ),
             }}
             params={{
               view: filters.view,
@@ -415,6 +427,7 @@ export default function ChargeQueue({
             }}
             request={async ({ current, pageSize, ...query }) => {
               const id = ++latest.current;
+              setEmptyKey(undefined);
               try {
                 const response = await get<{
                   data: Row[];
@@ -427,6 +440,15 @@ export default function ChargeQueue({
                 });
                 if (id !== latest.current)
                   return { data: [], total: 0, success: false };
+                if (
+                  !response?.success ||
+                  !Array.isArray(response.data) ||
+                  !Number.isInteger(response.total) ||
+                  response.total < response.data.length ||
+                  (response.total > 0 && !response.data.length)
+                )
+                  throw new Error('收费清单返回不完整');
+                if (response.total === 0) setEmptyKey(tableKey);
                 setError(undefined);
                 return response;
               } catch (reason) {
