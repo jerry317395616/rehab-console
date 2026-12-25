@@ -252,6 +252,35 @@ async function readyToConfirm() {
     confirm: modal.getByRole('button', { name: '确认影响并保存' }),
   };
 }
+it('shows the original room label after a retry for incomplete scheduling data', async () => {
+  remote.taskPost
+    .mockResolvedValueOnce({ ...options, episodes: null })
+    .mockResolvedValueOnce({
+      ...options,
+      planning: {
+        ...options.planning,
+        resources: [
+          {
+            name: task.room,
+            resource_type: 'Room',
+            resource_name: '一楼训练室',
+          },
+        ],
+      },
+    });
+  const { modal } = await openChange();
+  await expect.element(modal.getByText(/返回的预约资料不完整/)).toBeVisible();
+  await expect
+    .element(modal.getByRole('button', { name: '预览实际影响' }))
+    .toBeDisabled();
+  await modal.getByRole('button', { name: /重\s*试/ }).click();
+  await expect.element(modal.getByText(/09:30 · 一楼训练室/)).toBeVisible();
+  expect(remote.taskPost.mock.calls.map(([, method]) => method)).toEqual([
+    'get_options',
+    'get_options',
+  ]);
+});
+
 it('blocks a missing or closed episode and requires explicit selection if several are available', async () => {
   remote.taskPost
     .mockResolvedValueOnce({

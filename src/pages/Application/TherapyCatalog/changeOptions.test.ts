@@ -45,6 +45,30 @@ it('never retries permission, validation, conflict, or cancellation errors', asy
   }
 });
 
+it('distinguishes timeouts, network errors and incomplete responses', () => {
+  for (const failure of [
+    { code: 'ECONNABORTED' },
+    { code: 'ETIMEDOUT' },
+    { response: { status: 504 } },
+    { response: { status: 408 } },
+  ]) {
+    expect(changeLoadHint(failure, 'T-2', '')).toContain('读取预约资料超时');
+  }
+  expect(changeLoadHint({ code: 'ERR_NETWORK' }, 'T-2', '')).toContain(
+    '连接暂时中断',
+  );
+  expect(changeLoadHint(undefined, 'T-2', '返回的预约资料不完整')).toContain(
+    '资料不完整',
+  );
+  expect(
+    changeLoadHint(
+      { code: 'ETIMEDOUT', response: { status: 403 } },
+      'T-2',
+      '权限受限',
+    ),
+  ).toContain('权限受限');
+});
+
 it('shows the task, status and safe request reference without exposing the response body', () => {
   const failure = {
     response: {

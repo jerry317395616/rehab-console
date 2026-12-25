@@ -28,7 +28,7 @@ export async function loadChangeOptions<T>(
 }
 
 export function changeLoadHint(reason: unknown, task: string, message: string) {
-  const response = (reason as ReadFailure | null)?.response;
+  const { code, response } = (reason as ReadFailure | null) ?? {};
   const id = response?.headers?.['x-request-id'];
   const detail = [
     `预约 ${task}`,
@@ -37,6 +37,14 @@ export function changeLoadHint(reason: unknown, task: string, message: string) {
   ]
     .filter(Boolean)
     .join(' · ');
-  const hint = transient(reason) ? '连接暂时中断，请重试。' : message;
+  const timeout =
+    response?.status === 408 ||
+    response?.status === 504 ||
+    (!response?.status && (code === 'ECONNABORTED' || code === 'ETIMEDOUT'));
+  const hint = timeout
+    ? '读取预约资料超时，请重试。'
+    : transient(reason)
+      ? '连接暂时中断，请重试。'
+      : message;
   return `预约变更资料加载失败，尚未提交变更。${hint}（${detail}）`;
 }

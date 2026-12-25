@@ -195,6 +195,12 @@ function ChangeForm({
   const pending = useRef(false);
   const active = useRef(false);
   const { message } = App.useApp();
+  const originalRoom =
+    task.room_label ||
+    options?.planning?.resources.find((room) => room.name === task.room)
+      ?.resource_name ||
+    task.room ||
+    '未指定场地';
   const unavailable =
     options?.can_manage === false
       ? '当前账号没有预约变更权限，请联系管理员核对授权。'
@@ -226,9 +232,29 @@ function ChangeForm({
     )
       .then((value: ChangeOptions) => {
         if (!current) return;
+        const planning = value?.planning;
         if (
-          value?.task?.name !== task.name ||
+          !value?.task?.name ||
           !value.task.modified ||
+          !value.timezone ||
+          !Array.isArray(value.episodes) ||
+          value.episodes.some((episode) => !episode?.name) ||
+          (planning &&
+            [planning.resources, planning.teams, planning.therapists].some(
+              (rows) => !Array.isArray(rows),
+            ))
+        ) {
+          setError(
+            changeLoadHint(
+              undefined,
+              task.name,
+              '返回的预约资料不完整，请重试。',
+            ),
+          );
+          return;
+        }
+        if (
+          value.task.name !== task.name ||
           (task.modified && value.task.modified !== task.modified)
         ) {
           setError(
@@ -461,7 +487,7 @@ function ChangeForm({
             {
               key: 'prior',
               label: '原预约',
-              children: `${task.starts_at.slice(0, 16)} 至 ${task.ends_at.slice(0, 16)} · ${task.room}`,
+              children: `${task.starts_at.slice(0, 16)} 至 ${task.ends_at.slice(0, 16)} · ${originalRoom}`,
             },
           ]}
         />
