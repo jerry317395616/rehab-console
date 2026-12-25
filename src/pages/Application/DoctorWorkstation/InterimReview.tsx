@@ -12,6 +12,7 @@ import ui from './InterimReview.module.css';
 import styles from './Pathway.module.css';
 import { Goals } from './PlanPanel';
 import * as P from './pathway';
+import ReassessmentLink from './ReassessmentLink';
 
 type Point = { name: string; at: string; score: number };
 type Detail = P.Bound & {
@@ -340,9 +341,49 @@ function Review({
   const stats = analyseGoals(goals);
   const { course, summary } = P.status(data);
   const closed = course?.status === 'Closed';
+  const initials =
+    !closed && data.editable && !detail.comparison.baseline
+      ? (data.reports?.filter(
+          (row) =>
+            row.stage === 'Initial' &&
+            row.status === 'Completed' &&
+            row.link_candidate === episode &&
+            !!row.assessment_template &&
+            row.assessment_template === report.assessment_template &&
+            !!row.assessed_at &&
+            row.assessed_at < detail.comparison.current.at &&
+            !data.closure?.assessments.includes(row.name),
+        ) ?? [])
+      : [];
   return (
     <>
       <ScoreCard final={final} actions={actions} detail={detail} />
+      {initials.length > 0 && (
+        <Alert
+          type="info"
+          showIcon
+          title={`本次就诊有 ${initials.length} 份同量表初评待核对`}
+          description={
+            initials.length === 1 ? (
+              <Space wrap>
+                <span>
+                  {initials[0].name} · {initials[0].assessed_at?.slice(0, 16)}
+                </span>
+                <ReassessmentLink
+                  key={`${episode}-${initials[0].name}`}
+                  actions={actions}
+                  report={initials[0]}
+                />
+                <span>关联后仅对照版本和计分规则一致的结果。</span>
+              </Space>
+            ) : (
+              <Button onClick={() => actions.jump('compare')}>
+                关联与对照评估
+              </Button>
+            )
+          }
+        />
+      )}
       {goals.length > 0 && (
         <div className={ui.summary}>
           <div className={styles.heading}>

@@ -317,7 +317,8 @@ export default function TreatmentBooking({
               <Typography.Text strong>{row.patient_name}</Typography.Text>
               {row.therapy_type}
               <Typography.Text type="secondary">
-                {row.therapist_label} · {row.room_label || '未指定场地'}
+                {row.therapist_label} ·{' '}
+                {row.summary_only ? '科室摘要' : row.room_label || '未指定场地'}
               </Typography.Text>
               <Typography.Text type="secondary">
                 {statuses[row.status as keyof typeof statuses]?.text ||
@@ -331,7 +332,11 @@ export default function TreatmentBooking({
         { title: '患者', dataIndex: 'patient_name' },
         { title: '治疗项目', dataIndex: 'therapy_type' },
         { title: '责任治疗师', dataIndex: 'therapist_label' },
-        { title: '治疗场地', dataIndex: 'room_label' },
+        {
+          title: '治疗场地',
+          dataIndex: 'room_label',
+          render: (text, row) => (row.summary_only ? '未展示' : text),
+        },
         { title: '状态', dataIndex: 'status', valueEnum: statuses, width: 100 },
       ];
   const bookingColumns: ProColumns<Booking>[] = [
@@ -354,11 +359,19 @@ export default function TreatmentBooking({
       title: '操作',
       width: narrow ? 62 : 78,
       valueType: 'option',
-      render: (_, row) => (
-        <Button type="link" size="small" onClick={() => showDetail(row.name)}>
-          详情
-        </Button>
-      ),
+      render: (_, row) =>
+        row.summary_only ? (
+          <Typography.Text
+            type="secondary"
+            title="仅限科室预约摘要，详情请联系预约员核对"
+          >
+            只读
+          </Typography.Text>
+        ) : (
+          <Button type="link" size="small" onClick={() => showDetail(row.name)}>
+            详情
+          </Button>
+        ),
     },
   ];
   const dayError = current?.error || optionsError;
@@ -448,7 +461,7 @@ export default function TreatmentBooking({
       canBook={Boolean(options?.can_book && !saving && !change)}
       onSelect={setPickedSlot}
       onDetail={(row) => {
-        if (!saving) showDetail(row.name);
+        if (!saving && !row.summary_only) showDetail(row.name);
       }}
       onNextDate={
         saving
@@ -686,6 +699,13 @@ export default function TreatmentBooking({
                     </Button>
                   </Flex>
                   {retryAlert}
+                  {day?.incomplete && (
+                    <Alert
+                      showIcon
+                      type="warning"
+                      title="当前权限下预约记录不完整，请通过治疗分派或联系预约员核对。"
+                    />
+                  )}
                   {status === 'exceptions' && (
                     <Alert
                       type="info"

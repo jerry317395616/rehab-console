@@ -24,6 +24,7 @@ type Period = { starts_at: string; ends_at: string };
 type Segment = { start_minute: number; end_minute: number };
 export type Booking = Period &
   Segment & {
+    summary_only?: boolean;
     name: string;
     patient_name: string;
     therapy_type: string;
@@ -43,6 +44,7 @@ export type CalendarRow = {
   events: (Booking | (Segment & { busy: true; lane: number }))[];
 };
 export type Day = {
+  incomplete?: boolean;
   date: string;
   today: string;
   now: string;

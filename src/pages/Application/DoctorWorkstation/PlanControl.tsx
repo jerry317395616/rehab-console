@@ -77,6 +77,13 @@ export type Impact = {
     restricted?: boolean;
     status?: string;
     stop_state?: string;
+    summary?: {
+      progress?: { completed: number; planned: number; remaining: number };
+      booked: number;
+      overdue: number;
+      submitted: number;
+      next_start?: string | null;
+    };
     tasks?:
       | { name: string; starts: string; ends: string; status: string }[]
       | null;
@@ -171,7 +178,39 @@ export function LinkedArrangements({
                 </Tag>
               </Space>
               {o.tasks == null ? (
-                <div>预约明细无法完整读取，请另行核对。</div>
+                <div>
+                  {o.summary && (
+                    <Space wrap size={[12, 4]}>
+                      {o.summary.progress && (
+                        <span>
+                          已完成 {o.summary.progress.completed}/
+                          {o.summary.progress.planned} 次
+                        </span>
+                      )}
+                      <span>已预约 {o.summary.booked} 次</span>
+                      {o.summary.progress && (
+                        <span>剩余可约 {o.summary.progress.remaining} 次</span>
+                      )}
+                      <span>已提交治疗记录 {o.summary.submitted} 份</span>
+                      {o.summary.next_start && (
+                        <span>
+                          下次预约 {o.summary.next_start.slice(0, 16)}
+                        </span>
+                      )}
+                      {!!o.summary.overdue && (
+                        <Tag color="warning">
+                          超时待核对 {o.summary.overdue} 次
+                        </Tag>
+                      )}
+                    </Space>
+                  )}
+                  <div>
+                    {o.summary
+                      ? '仅显示授权汇总。'
+                      : '预约信息受限，不能确认是否已有预约。'}
+                    请在「执行跟踪」核对，明细请联系预约员确认。
+                  </div>
+                </div>
               ) : o.tasks.length ? (
                 o.tasks.map((t) => (
                   <div key={t.name} className={styles.booking}>

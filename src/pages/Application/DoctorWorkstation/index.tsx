@@ -86,6 +86,7 @@ import * as reception from './receptionApi';
 import ScaleReviewInbox from './ScaleReviewInbox';
 import * as S from './service';
 import { stopLabel, stopNotice } from './stopStatus';
+import TemplateReviewInbox from './TemplateReviewInbox';
 import layout from './Workstation.module.css';
 
 const InitialReport = lazy(() => import('./InitialReport'));
@@ -977,6 +978,9 @@ export default function DoctorWorkstation({
         )}
         {options.can_review_scales && (
           <ScaleReviewInbox disabled={locked || contextLoading || dirty} />
+        )}
+        {options.can_review_templates && (
+          <TemplateReviewInbox disabled={locked || contextLoading || dirty} />
         )}
         {options.outpatient_followup && (
           <Button

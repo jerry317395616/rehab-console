@@ -27,6 +27,7 @@ const task: Task = {
 };
 const therapy = { name: '运动训练', modified: 'v2' };
 const options = {
+  task,
   episodes: [{ name: 'C-01', title: '示例疗程' }],
   timezone: 'Asia/Shanghai',
   planning: {

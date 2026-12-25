@@ -27,9 +27,10 @@ export default function ReassessmentLink({
     return <Tag color="success">已关联当前疗程</Tag>;
   }
   const completed = report.status === 'Completed';
+  const suggested = !!course && report.link_candidate === course.name;
   if (
     (!completed && !bound.key.startsWith('pe:')) ||
-    report.stage === 'Initial'
+    (report.stage === 'Initial' && (!completed || !suggested))
   )
     return null;
   if (!course)
@@ -44,11 +45,7 @@ export default function ReassessmentLink({
       (course.ends_on && day > course.ends_on) ||
       day > data.now.slice(0, 10))
   )
-    return (
-      <Tag color="warning">
-        请核对{report.stage === 'Final' ? '终评' : '中评'}日期及疗程范围
-      </Tag>
-    );
+    return <Tag color="warning">请核对评估日期及疗程范围</Tag>;
   const busy = activity !== 'idle';
   async function link() {
     if (!course || busy) return;
@@ -69,15 +66,20 @@ export default function ReassessmentLink({
   return (
     <div>
       {error && <Alert showIcon type="error" title={error} />}
+      {suggested && (
+        <Tag color="processing">匹配本次就诊及疗程日期，待核对</Tag>
+      )}
       <Popconfirm
         {...popProps}
         title="确认将这项评估关联至当前疗程？"
         description={
           <>
             {report.template_name_snapshot || report.assessment_template} ·{' '}
-            {report.name}
+            {report.name} ·{' '}
+            {completed ? report.assessed_at?.slice(0, 16) : report.due_date}
             <br />
-            {course.title} · {course.starts_on} 至 {course.ends_on}
+            {course.title} · {course.name} · {course.starts_on} 至{' '}
+            {course.ends_on}
           </>
         }
         okText="确认关联"

@@ -6,6 +6,7 @@ export type Activity = 'idle' | 'dirty' | 'saving';
 export type Report = {
   name: string;
   stage: Stage;
+  link_candidate?: string;
   status: string;
   assessment_template: string;
   template_name_snapshot?: string;

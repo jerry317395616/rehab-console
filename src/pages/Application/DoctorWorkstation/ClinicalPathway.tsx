@@ -130,7 +130,7 @@ function StagePanel({
               {r.total_score != null && ` · ${r.total_score} 分`}
             </div>
             {r.conclusion && <p>{r.conclusion}</p>}
-            <ReassessmentLink actions={actions} report={r} />
+            <ReassessmentLink key={data.focus} actions={actions} report={r} />
             {r.status === 'Completed' && (
               <Button type="link" size="small" onClick={() => assess(r.name)}>
                 查看评估结果

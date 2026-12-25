@@ -123,6 +123,7 @@ const colors: Record<string, string> = {
 type HubProps = {
   options: S.Options;
   initialView?: string;
+  reviewOnly?: boolean;
   reload: number;
   create: () => void;
   view: (name: string) => void;
@@ -131,6 +132,7 @@ type HubProps = {
 export default function TemplateHub({
   options,
   initialView,
+  reviewOnly,
   reload,
   create,
   view,
@@ -139,7 +141,7 @@ export default function TemplateHub({
   const [params, set] = useState<Params>({
     page: 1,
     page_size: 20,
-    view: initialView || 'all',
+    view: reviewOnly ? 'review' : initialView || 'all',
   });
   const [keyword, search] = useState('');
   const [term, narrow] = useState('');
@@ -281,33 +283,41 @@ export default function TemplateHub({
   return (
     <div ref={hub} className={css.hub}>
       <div className={css.top}>
-        <Tabs
-          size="small"
-          activeKey={params.view}
-          items={[
-            { key: 'all', label: '模板库' },
-            { key: 'mine', label: '我的模板' },
-            ...(options.can_review
-              ? [{ key: 'review', label: '待我审核' }]
-              : []),
-          ]}
-          onChange={(view) => update({ view, status: undefined })}
-        />
-        <Space wrap size={6}>
-          <Button onClick={categories} icon={<FolderOpenOutlined />}>
-            文档分类
-          </Button>
-          <Button onClick={() => show(true)} icon={<SettingOutlined />}>
-            字段管理
-          </Button>
-          <Button
-            onClick={create}
-            type="primary"
-            icon={<PlusOutlined aria-hidden />}
-          >
-            新增模板
-          </Button>
-        </Space>
+        {reviewOnly ? (
+          <Typography.Text type="secondary">
+            仅列出授权范围内由他人提交的待审模板。请核对正文、示例预览及版本差异。
+          </Typography.Text>
+        ) : (
+          <>
+            <Tabs
+              size="small"
+              activeKey={params.view}
+              items={[
+                { key: 'all', label: '模板库' },
+                { key: 'mine', label: '我的模板' },
+                ...(options.can_review
+                  ? [{ key: 'review', label: '待我审核' }]
+                  : []),
+              ]}
+              onChange={(view) => update({ view, status: undefined })}
+            />
+            <Space wrap size={6}>
+              <Button onClick={categories} icon={<FolderOpenOutlined />}>
+                文档分类
+              </Button>
+              <Button onClick={() => show(true)} icon={<SettingOutlined />}>
+                字段管理
+              </Button>
+              <Button
+                onClick={create}
+                type="primary"
+                icon={<PlusOutlined aria-hidden />}
+              >
+                新增模板
+              </Button>
+            </Space>
+          </>
+        )}
       </div>
       <div className={css.filters}>
         <Input.Search
@@ -356,13 +366,15 @@ export default function TemplateHub({
           size="small"
           title="文档分类"
           extra={
-            <Button
-              type="text"
-              size="small"
-              aria-label="管理分类"
-              icon={<SettingOutlined />}
-              onClick={categories}
-            />
+            !reviewOnly && (
+              <Button
+                type="text"
+                size="small"
+                aria-label="管理分类"
+                icon={<SettingOutlined />}
+                onClick={categories}
+              />
+            )
           }
         >
           <Input

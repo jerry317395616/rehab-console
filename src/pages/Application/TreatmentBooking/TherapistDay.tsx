@@ -130,6 +130,13 @@ export default function TherapistDay({
 
   return (
     <Flex className={styles.frame} vertical gap={8} style={palette}>
+      {day.incomplete && (
+        <Alert
+          showIcon
+          type="warning"
+          title="当前权限下科室预约不完整，空白时段不能视作空闲。"
+        />
+      )}
       {!day.shifts_available && (
         <Alert
           type="info"
@@ -285,6 +292,30 @@ export default function TherapistDay({
                     const status =
                       statuses[event.status as keyof typeof statuses]?.text ??
                       event.status;
+                    if (event.summary_only) {
+                      const summary = `${row.label} ${range} ${label} · ${status} · 科室只读摘要`;
+                      return (
+                        <div
+                          key={event.name}
+                          className={styles.event}
+                          style={style}
+                        >
+                          <span
+                            className={styles.booking}
+                            role="note"
+                            aria-label={summary}
+                            title={summary}
+                          >
+                            <span>{label}</span>
+                            {event.end_minute - event.start_minute >= 20 && (
+                              <small>
+                                {range} · {status}
+                              </small>
+                            )}
+                          </span>
+                        </div>
+                      );
+                    }
                     return (
                       <div
                         key={event.name}

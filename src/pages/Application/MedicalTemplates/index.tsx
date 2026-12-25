@@ -38,9 +38,11 @@ type Action = keyof typeof actions;
 export default function MedicalTemplates({
   initialCategories = false,
   personal = false,
+  reviewOnly = false,
 }: {
   initialCategories?: boolean;
   personal?: boolean;
+  reviewOnly?: boolean;
 } = {}) {
   const { message, modal } = App.useApp();
   const [reload, bump] = useState(0);
@@ -65,7 +67,7 @@ export default function MedicalTemplates({
   const [busy, setBusy] = useState(false);
   const [saveError, setSaveError] = useState('');
   const row = draft?.row;
-  const editable = !row || row.can_edit;
+  const editable = !reviewOnly && (!row || row.can_edit);
   const categories = options?.categories ?? [];
   const categoryLabel = (item: S.Category) =>
     [
@@ -95,6 +97,16 @@ export default function MedicalTemplates({
     try {
       const detail = await S.detail(name);
       if (request !== viewRequest.current) return;
+      if (
+        reviewOnly &&
+        (!detail.can_review ||
+          detail.status !== 'In Review' ||
+          detail.name !== name)
+      ) {
+        message.warning('模板待审状态已变化，请核对最新列表。');
+        refresh();
+        return;
+      }
       open({ row: detail });
       request = viewRequest.current;
       if (detail.previous_template) {
@@ -115,7 +127,7 @@ export default function MedicalTemplates({
         action,
         note,
       });
-      open({ row: updated });
+      open(reviewOnly ? undefined : { row: updated });
       refresh();
       message.success(`${actions[action]}已完成`);
       return true;
@@ -216,15 +228,15 @@ export default function MedicalTemplates({
   }
 
   const operations: Action[] = [];
-  if (row?.can_edit) {
+  if (!reviewOnly && row?.can_edit) {
     if (row.scope !== 'Personal') operations.push('submit');
     else if (row.status === 'Draft') operations.push('publish');
     operations.push('discard');
   }
   if (row?.can_review) operations.push('approve', 'reject');
-  if (row?.can_recall) operations.push('recall');
-  if (row?.can_revise) operations.push('revise');
-  if (row?.can_withdraw) operations.push('withdraw');
+  if (!reviewOnly && row?.can_recall) operations.push('recall');
+  if (!reviewOnly && row?.can_revise) operations.push('revise');
+  if (!reviewOnly && row?.can_withdraw) operations.push('withdraw');
   const initial: Partial<S.Values> = draft?.copy
     ? {
         ...draft.copy,
@@ -248,16 +260,24 @@ export default function MedicalTemplates({
   return (
     <>
       {optionsError && <Alert showIcon type="error" title={optionsError} />}
-      {options && !options.writer_ready && (
+      {reviewOnly && options && !options.can_review && (
+        <Alert
+          showIcon
+          type="warning"
+          title="当前账号暂无病历模板审核资格，请核对所属机构及专项授权。"
+        />
+      )}
+      {options && !options.writer_ready && !reviewOnly && (
         <Alert
           showIcon
           type="info"
           title="本站尚未安装 Frappe Suite，可维护文本模板。"
         />
       )}
-      {options && (
+      {options && (!reviewOnly || options.can_review) && (
         <TemplateHub
           options={options}
+          reviewOnly={reviewOnly}
           initialView={personal ? 'mine' : 'all'}
           reload={reload}
           create={() => open({})}
@@ -518,12 +538,14 @@ export default function MedicalTemplates({
                   >
                     示例预览
                   </Button>
-                  <Button
-                    disabled={dirty || !row.body}
-                    onClick={() => open({ copy: row })}
-                  >
-                    复制模板
-                  </Button>
+                  {!reviewOnly && (
+                    <Button
+                      disabled={dirty || !row.body}
+                      onClick={() => open({ copy: row })}
+                    >
+                      复制模板
+                    </Button>
+                  )}
                 </>
               )}
             </Space>

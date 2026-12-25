@@ -16,10 +16,12 @@ import {
   OpsReviewSteps,
   OpsSection,
 } from '../OpsWorkspace';
+import { changeLoadHint, loadChangeOptions } from './changeOptions';
 import { errorMessage } from './service';
 import { type Planning, type Task, taskPost } from './taskService';
 
 type ChangeOptions = {
+  task: Pick<Task, 'name' | 'modified'>;
   episodes: { name: string; title: string; status?: string }[];
   can_manage?: boolean;
   planning?: Planning;
@@ -215,11 +217,25 @@ function ChangeForm({
     let current = true;
     setError(undefined);
     setOptions(undefined);
-    taskPost<ChangeOptions>('schedule_change_api', 'get_options', {
-      name: task.name,
-    })
+    loadChangeOptions(
+      () =>
+        taskPost<ChangeOptions>('schedule_change_api', 'get_options', {
+          name: task.name,
+        }),
+      () => current,
+    )
       .then((value: ChangeOptions) => {
         if (!current) return;
+        if (
+          value?.task?.name !== task.name ||
+          !value.task.modified ||
+          (task.modified && value.task.modified !== task.modified)
+        ) {
+          setError(
+            '预约信息已变化或无法核对，尚未提交变更。请关闭窗口，刷新预约记录后重新办理。',
+          );
+          return;
+        }
         const episodes = value.episodes.filter(
           (item) =>
             action === 'Cancel' ||
@@ -232,12 +248,13 @@ function ChangeForm({
         );
       })
       .catch((reason) => {
-        if (current) setError(errorMessage(reason));
+        if (current)
+          setError(changeLoadHint(reason, task.name, errorMessage(reason)));
       });
     return () => {
       current = false;
     };
-  }, [task.name, action, form, retry]);
+  }, [task.name, task.modified, action, form, retry]);
 
   function invalidate() {
     proposalVersion.current++;
