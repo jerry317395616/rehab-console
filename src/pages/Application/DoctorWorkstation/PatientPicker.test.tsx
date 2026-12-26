@@ -31,7 +31,7 @@ it.each([1440, 390])(
           department: '康复门诊',
           company: '示范医院',
           date: '2026-12-01',
-          time: '08:30:00',
+          time: '8:30:00',
         },
       ],
       total: 1,
@@ -65,7 +65,7 @@ it.each([1440, 390])(
       .toBeVisible();
     checkBody();
     await dialog.getByRole('radio', { name: /测试患者/ }).click();
-    await dialog.getByRole('radio', { name: /2026-12-01/ }).click();
+    await dialog.getByRole('radio', { name: /2026-12-01.*08:30/ }).click();
     checkBody();
     const left = dialog
       .getByRole('region', { name: '患者清单' })

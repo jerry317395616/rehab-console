@@ -15,6 +15,7 @@ import {
 import { useEffect, useState } from 'react';
 import { OpsDetailTable, OpsSection } from '../OpsWorkspace';
 import TreatmentTasks from '../TherapyCatalog/TreatmentTasks';
+import { statuses as bookingStatuses } from '../TreatmentBooking/service';
 import { HandoffNote } from './AssignmentReceipt';
 import { bookingPath } from './bookingRoute';
 import styles from './dispatch.module.css';
@@ -229,7 +230,11 @@ export default function DetailDrawer({
                           dataIndex: 'ends_at',
                           valueType: 'dateTime',
                         },
-                        { title: '状态', dataIndex: 'status' },
+                        {
+                          title: '状态',
+                          dataIndex: 'status',
+                          valueEnum: bookingStatuses,
+                        },
                       ]}
                     />
                   </Flex>

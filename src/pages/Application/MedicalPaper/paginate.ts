@@ -6,6 +6,11 @@ export type PageContext = {
   visit?: string;
   name?: string;
   watermark?: string;
+  plainRecord?: {
+    company: string;
+    visitDetails: string;
+    citations: { label: string; body?: string }[];
+  };
 };
 const allowed = new Set(
   'P BR H1 H2 H3 H4 H5 H6 STRONG B EM I U S SUB SUP UL OL LI TABLE TBODY THEAD TFOOT TR TD TH BLOCKQUOTE SPAN DIV HR'.split(
@@ -65,16 +70,17 @@ function blocks(doc: Document, html: string) {
   return result;
 }
 
+function identity(ctx: PageContext) {
+  return [
+    ctx.name,
+    ctx.patient && '患者编号 ' + ctx.patient,
+    ctx.visit && '就诊编号 ' + ctx.visit,
+  ].filter(Boolean);
+}
+
 function continuation(doc: Document, ctx: PageContext) {
   const header = doc.createElement('header');
-  const parts =
-    ctx.patient || ctx.visit
-      ? [
-          ctx.name,
-          ctx.patient && '患者编号 ' + ctx.patient,
-          ctx.visit && '就诊编号 ' + ctx.visit,
-        ]
-      : [ctx.title, '续页'];
+  const parts = ctx.patient || ctx.visit ? identity(ctx) : [ctx.title, '续页'];
   for (const part of parts)
     if (part) {
       const item = doc.createElement('span');
@@ -82,6 +88,42 @@ function continuation(doc: Document, ctx: PageContext) {
       header.append(item);
     }
   return header;
+}
+
+function paperBlocks(doc: Document, html: string, ctx: PageContext) {
+  const body = blocks(doc, html);
+  const record = ctx.plainRecord;
+  if (!record) return body;
+  // Identity, title and citation values are plain text, never Writer HTML.
+  const heading = doc.createElement('div');
+  heading.className = 'record-heading';
+  const company = doc.createElement('h3');
+  company.textContent = record.company;
+  const title = doc.createElement('h1');
+  title.textContent = ctx.title.trim() || '康复病历';
+  const patient = doc.createElement('p');
+  patient.textContent = identity(ctx).join('　');
+  heading.append(company, title, patient);
+  if (record.visitDetails) {
+    const details = doc.createElement('p');
+    details.textContent = record.visitDetails;
+    heading.append(details);
+  }
+  body.unshift(heading);
+  if (record.citations.length) {
+    const section = doc.createElement('h3');
+    section.textContent = '引用资料';
+    body.push(section);
+    record.citations.forEach(({ label, body: content }, index) => {
+      const item = doc.createElement('p');
+      const caption = doc.createElement('strong');
+      caption.textContent = `${index + 1}. ${label}`;
+      item.append(caption);
+      if (content) item.append(doc.createElement('br'), content);
+      body.push(item);
+    });
+  }
+  return body;
 }
 
 // Find an exact DOM boundary in a long paragraph or cell. Range keeps inline
@@ -338,7 +380,7 @@ export function paginate(root: HTMLElement, html: string, ctx: PageContext) {
       }
     }
   }
-  const list = blocks(doc, html);
+  const list = paperBlocks(doc, html, ctx);
   for (const [i, block] of list.entries()) {
     if (block.tagName === 'TABLE') {
       const following = list[i + 1];

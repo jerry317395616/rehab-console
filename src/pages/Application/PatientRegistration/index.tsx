@@ -32,7 +32,7 @@ import IntakePanel from '../PatientIntake/IntakePanel';
 import ui from '../PatientIntake/intake.module.css';
 import { PatientIdentity } from '../PatientIntake/PatientIdentity';
 import PatientVisits from '../PatientVisits';
-import { columns, labels } from './fields';
+import { columns, displayChanges, labels } from './fields';
 import PatientEditor, { type RegistrationEditContext } from './PatientEditor';
 import * as S from './service';
 
@@ -552,7 +552,10 @@ export default function PatientRegistration({
                             size="small"
                             rowKey="field"
                             columns={columns}
-                            dataSource={r.changes}
+                            dataSource={displayChanges(
+                              r.changes,
+                              opts?.genders ?? [],
+                            )}
                             pagination={false}
                           />
                         ),

@@ -26,7 +26,7 @@ const row: Entry = {
   registered: `${day} 08:30:00`,
   company: '隔离机构',
   date: day,
-  time: '08:30:00',
+  time: '8:16:42',
   visit_type: '初诊',
   native_status: 'Open',
   reason: '登记资料',
@@ -138,6 +138,7 @@ it('starts only the selected visit, keeps the clinical view and returns after co
   });
   await button('待接诊 1').click();
   await expect.element(page.getByText('女 · 0 岁')).toBeVisible();
+  await expect.element(page.getByText(/2026-12-16.*08:16$/)).toBeVisible();
   expect(queries.at(-1)?.state).toBe('waiting');
   await button('开始接诊').click();
   await expect.element(button('切换患者')).toBeVisible();
@@ -187,6 +188,7 @@ it('retains the search across refresh and uses native inpatient states without s
   await open(390);
   await button('查看跨日未完成').click();
   await expect.element(button('继续接诊')).toBeVisible();
+  await expect.element(page.getByText(/2026-12-16.*08:16$/)).toBeVisible();
   await page.getByLabelText('搜索患者或就诊').fill('TEST-001');
   await page.getByRole('button', { name: /查\s*询/ }).click();
   await vi.waitFor(() => expect(queries.at(-1)?.keyword).toBe('TEST-001'));

@@ -6,7 +6,7 @@ import {
 import { PageContainer, ProCard, ProLayout } from '@ant-design/pro-components';
 import { history, useLocation, useModel, useParams } from '@umijs/max';
 import { Avatar, Button, Drawer, Empty, Grid, Result, Spin } from 'antd';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import rehabLogo from '@/assets/rehab.svg';
 import { AvatarDropdown } from '@/components/RightContent/AvatarDropdown';
 import {
@@ -270,6 +270,13 @@ function Application({ appName, user }: { appName: string; user: RehabUser }) {
     !fullHeight && !!selectedItem && !loading && !failure,
     itemId,
   );
+  const focusAfterSelection = useRef(false);
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    if (!focusAfterSelection.current) return;
+    focusAfterSelection.current = false;
+    heading.current?.focus({ preventScroll: true });
+  }, [location.key]);
   return (
     <ProLayout
       {...defaultSettings}
@@ -298,6 +305,9 @@ function Application({ appName, user }: { appName: string; user: RehabUser }) {
           nodeKey={selectedNavigation?.item.key ?? nodeKey}
           collapsed={Boolean(props.collapsed && !props.isMobile)}
           onNavigate={() => {
+            focusAfterSelection.current = Boolean(
+              props.collapsed && !props.isMobile,
+            );
             if (props.isMobile) props.onCollapse?.(true);
           }}
         />
@@ -350,7 +360,15 @@ function Application({ appName, user }: { appName: string; user: RehabUser }) {
             : navigationStyles.directoryPage
         }
         pageHeaderRender={fullHeight ? false : undefined}
-        title={<h1 style={{ margin: 0, font: 'inherit' }}>{pageTitle}</h1>}
+        title={
+          <h1
+            ref={heading}
+            tabIndex={-1}
+            style={{ margin: 0, font: 'inherit' }}
+          >
+            {pageTitle}
+          </h1>
+        }
         subTitle={
           selectedItem
             ? [

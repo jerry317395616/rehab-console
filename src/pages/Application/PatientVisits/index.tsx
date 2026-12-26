@@ -64,6 +64,7 @@ import IntakeAdvice from './IntakeAdvice';
 import * as S from './service';
 import VisitIntake from './VisitIntake';
 import VisitSteps from './VisitSteps';
+import { formatVisitTime } from './visitTime';
 
 type VisitFilters = {
   company?: string;
@@ -121,13 +122,6 @@ function visitStatus(row: S.Row) {
     >
       {S.visitLabel(row)}
     </Tag>
-  );
-}
-
-function visitTime(value?: string) {
-  return value?.replace(
-    /^(\d{1,2}):(\d{2})(?::.*)?$/,
-    (_, hour: string, minute: string) => `${hour.padStart(2, '0')}:${minute}`,
   );
 }
 
@@ -496,7 +490,7 @@ export default function PatientVisits({
                 {r.department} {r.practitioner_name}
               </span>
               <small className={ui.meta}>
-                {r.date} {visitTime(r.time)}
+                {r.date} {formatVisitTime(r.time)}
               </small>
             </div>
           )}
@@ -544,7 +538,9 @@ export default function PatientVisits({
       render: (_, r) => (
         <div className={ui.pair}>
           <span>{r.date || '未记录'}</span>
-          {r.time && <small className={ui.meta}>{visitTime(r.time)}</small>}
+          {r.time && (
+            <small className={ui.meta}>{formatVisitTime(r.time)}</small>
+          )}
         </div>
       ),
     },

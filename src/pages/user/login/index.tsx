@@ -1,15 +1,16 @@
 import { LockOutlined, UserOutlined } from '@ant-design/icons';
 import { LoginForm, ProFormText } from '@ant-design/pro-components';
 import { Helmet, history, useModel } from '@umijs/max';
-import { Alert, Button, Card, Flex, QRCode, Typography } from 'antd';
+import { Alert, Button, Card, Flex, QRCode, Spin, Typography } from 'antd';
 import { createStyles } from 'antd-style';
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import illustration from '@/assets/login/rehab-collaboration.png';
 import rehabLogo from '@/assets/rehab.svg';
 import {
   authErrorMessage,
   getSession,
   login,
+  statusOf,
   type Verification,
 } from '@/services/rehab/auth';
 import { loginDestination } from '@/services/rehab/session';
@@ -96,12 +97,55 @@ const useStyles = createStyles(({ token }) => ({
 
 export default function Login() {
   const { styles } = useStyles();
-  const { setInitialState } = useModel('@@initialState');
+  const { initialState, setInitialState } = useModel('@@initialState');
+  const user = initialState?.currentUser;
+  const submitting = useRef(false);
+  const [handoff, setHandoff] = useState<
+    | { step: 'loading' }
+    | { step: 'ready'; id: string }
+    | { step: 'failed'; reason: string }
+  >();
   const [error, setError] = useState('');
   const [capsLock, setCapsLock] = useState(false);
   const [challenge, setChallenge] = useState<Challenge>();
   const [resetRequired, setResetRequired] = useState(false);
+  useEffect(() => {
+    // Umi schedules setInitialState before notifying its subscribers. A cached
+    // desktop can run its route guard with the previous guest state if we
+    // navigate before this login's identity reaches the shared model.
+    if (handoff?.step !== 'ready' || user?.userid !== handoff.id) return;
+    history.replace(
+      loginDestination(
+        new URLSearchParams(window.location.search).get('redirect'),
+        user.rehab_home ?? user.physician_home,
+      ),
+    );
+  }, [handoff, user]);
+  const confirmSession = async () => {
+    setHandoff({ step: 'loading' });
+    try {
+      const currentUser = await getSession();
+      if (!currentUser.userid) throw new Error('Missing session identity');
+      await setInitialState((state) => ({
+        ...state,
+        currentUser,
+        authFailure: undefined,
+      }));
+      setHandoff({ step: 'ready', id: currentUser.userid });
+    } catch (failure) {
+      if (statusOf(failure) === 401) {
+        setHandoff(undefined);
+        setError(
+          '登录状态未生效，请确认浏览器允许本站使用 Cookie 后重新登录。',
+        );
+        return;
+      }
+      setHandoff({ step: 'failed', reason: authErrorMessage(failure) });
+    }
+  };
   const submit = async (values: LoginValues) => {
+    if (submitting.current || handoff) return false;
+    submitting.current = true;
     setError('');
     try {
       const result = await login(
@@ -129,24 +173,44 @@ export default function Login() {
         setError('登录尚未完成，请联系管理员核对账号状态。');
         return false;
       }
-      const user = await getSession();
-      await setInitialState((state) => ({
-        ...state,
-        currentUser: user,
-        authFailure: undefined,
-      }));
-      history.replace(
-        loginDestination(
-          new URLSearchParams(window.location.search).get('redirect'),
-          user.rehab_home ?? user.physician_home,
-        ),
-      );
+      setChallenge(undefined);
+      await confirmSession();
       return true;
     } catch (failure) {
       setError(authErrorMessage(failure));
       return false;
+    } finally {
+      submitting.current = false;
     }
   };
+  if (handoff) {
+    return (
+      <Flex
+        vertical
+        align="center"
+        justify="center"
+        className={styles.page}
+        gap="middle"
+      >
+        {handoff.step === 'failed' ? (
+          <Alert
+            type="warning"
+            showIcon
+            title="登录成功，暂时无法加载账号资料"
+            description={handoff.reason}
+            action={<Button onClick={confirmSession}>重新加载</Button>}
+          />
+        ) : (
+          <>
+            <Spin size="large" />
+            <Typography.Text role="status">
+              登录成功，正在进入工作台…
+            </Typography.Text>
+          </>
+        )}
+      </Flex>
+    );
+  }
   const secret = challenge?.verification.otp_secret;
   return (
     <div className={styles.page}>

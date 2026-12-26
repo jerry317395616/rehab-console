@@ -80,7 +80,16 @@ beforeEach(() => {
           row: sample,
           clinical_notes: '测试就诊注意事项',
           history: [],
-          tasks: [],
+          tasks: [
+            'Scheduled',
+            'Accepted',
+            'Completed',
+            'Not Completed',
+            'Cancelled',
+          ].map((status, index) => ({
+            name: `TASK-${index}`,
+            status,
+          })),
           queue: [],
         };
       default:
@@ -311,6 +320,13 @@ it.each([1440, 390])(
     await identity.click();
     const detail = page.getByRole('dialog', { name: '治疗分派详情' });
     await expect.element(detail.getByText('测试就诊注意事项')).toBeVisible();
+    await detail.getByRole('tab', { name: '预约与任务' }).click();
+    const tasks = detail.getByRole('tabpanel', { name: '预约与任务' });
+    for (const state of ['已预约', '已接单', '已完成', '未执行', '已取消']) {
+      await expect
+        .element(tasks.getByText(state, { exact: true }))
+        .toBeVisible();
+    }
     await detail.getByRole('tab', { name: '分派历史' }).click();
     await expect
       .element(detail.getByRole('tab', { name: '分派历史' }))

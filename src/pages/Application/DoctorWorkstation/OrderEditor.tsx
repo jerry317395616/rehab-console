@@ -77,16 +77,12 @@ const assessorRoles = (person?: S.Choice) =>
   Object.entries(roles)
     .filter(([value]) => person?.roles?.includes(value))
     .map(([value, label]) => ({ value, label }));
-const results = {
-  Clear: '已核对，可按要求治疗',
-  Precaution: '需注意',
-  Contraindicated: '存在禁忌',
-  Unknown: '尚未核实',
-};
-const riskResults = Object.entries(results).map(([value, label]) => ({
-  value,
-  label,
-}));
+const riskResults = Object.entries(S.riskCheckResults).map(
+  ([value, label]) => ({
+    value,
+    label,
+  }),
+);
 const ruleFields = new Set([
   'period_kind',
   'period_days',

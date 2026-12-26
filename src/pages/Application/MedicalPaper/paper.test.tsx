@@ -62,6 +62,38 @@ it('preserves long rich paragraphs and table cell content across numbered sheets
     frame.remove();
   }
 });
+it('measures the generated first page and paginates long plain-text citations without interpreting their markup', () => {
+  const { root, frame } = workspace();
+  try {
+    const body = '正文段落。'.repeat(450);
+    const reference = '<img src=x>' + '引用资料核对。'.repeat(580);
+    const pages = paginate(root, '<p>' + body + '</p>', {
+      ...ctx,
+      title: '<b>标题</b>',
+      plainRecord: {
+        company: '测试机构',
+        visitDetails: '康复科　08:16',
+        citations: [{ label: '<script>标题</script>', body: reference }],
+      },
+    });
+    expect(pages).toBeGreaterThan(3);
+    expect(root.querySelectorAll('.record-heading')).toHaveLength(1);
+    expect(root.querySelector('.record-heading')?.textContent).toContain(
+      'P-001',
+    );
+    expect(root.querySelector('h1')?.textContent).toBe('<b>标题</b>');
+    expect(root.querySelector('img,b,script')).toBeNull();
+    const main = [...root.querySelectorAll('main')];
+    const content = main.map((node) => node.textContent).join('');
+    expect(content).toContain(body);
+    expect(content).toContain(reference);
+    expect(root.querySelectorAll('header')).toHaveLength(pages - 1);
+    for (const el of main)
+      expect(el.scrollHeight).toBeLessThanOrEqual(el.clientHeight + 1);
+  } finally {
+    frame.remove();
+  }
+});
 it('repeats column headings, keeps row order and clears the preceding visit on replacement', () => {
   const { root, frame } = workspace();
   try {

@@ -28,11 +28,12 @@ import {
   Tag,
   Typography,
 } from 'antd';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { errorMessage } from '../ChargeCatalog/feedback';
 import { MedicalPaper } from '../MedicalPaper';
 import MedicalTemplates from '../MedicalTemplates';
 import PatientOutcome from '../PatientOutcome';
+import { formatVisitTime } from '../PatientVisits/visitTime';
 import css from './Chart.module.css';
 import { confirmProps } from './ClinicalSurface';
 import ui from './ClinicalSurface.module.css';
@@ -434,15 +435,42 @@ function Chart({
   }
   const base = selected?.identity ?? initial.identity;
   const title = selected?.title ?? draft.title;
+  const refs = selected ? (selected.refs ?? []) : draft.refs;
+  const metadata = selected ? selected.template : draft.template;
+  const time = formatVisitTime(base.time);
+  // Only the untemplated paper needs a generated header and citation blocks.
+  // Never merge them into the Writer content or the saved clinical snapshot.
+  const plainRecord = useMemo(() => {
+    if (metadata || (!proof && !selected)) return;
+    return {
+      company: base.company,
+      visitDetails: [
+        base.department,
+        [base.date?.slice(0, 10), time].filter(Boolean).join(' '),
+        base.practitioner_name && `接诊医师 ${base.practitioner_name}`,
+      ]
+        .filter(Boolean)
+        .join('　'),
+      citations: refs.map((row) => {
+        if (row.unavailable) return { label: '原资料已失效或无权查看' };
+        if (row.changed) return { label: '原资料已变化，请重新核对' };
+        return {
+          label: [kinds[row.kind], row.title, row.name]
+            .filter(Boolean)
+            .join(' · '),
+          body: row.body,
+        };
+      }),
+    };
+  }, [metadata, proof, selected, base, time, refs]);
   const pageContext = {
     name: base.patient_name,
     patient: base.patient,
     visit: base.name,
     title,
     watermark: selected?.status === 'Completed' ? undefined : '草稿',
+    plainRecord,
   };
-  const refs = selected?.refs ?? draft.refs;
-  const metadata = selected ? selected.template : draft.template;
   const status =
     busy === 'saving'
       ? '保存中…'
@@ -675,7 +703,7 @@ function Chart({
               <b>{details(base)}</b>
               <span>
                 {base.company} · 患者 {base.patient} · 来源就诊 {base.name}
-                {base.time ? ` · ${base.time.slice(0, 5)}` : ''}
+                {time ? ` · ${time}` : ''}
               </span>
             </>
           ) : (
@@ -683,7 +711,7 @@ function Chart({
               {[
                 base.company,
                 base.date?.slice(0, 10),
-                base.time?.slice(0, 5),
+                time,
                 base.practitioner_name && `接诊 ${base.practitioner_name}`,
               ]
                 .filter(Boolean)

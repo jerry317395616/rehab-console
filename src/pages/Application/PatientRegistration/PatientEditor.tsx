@@ -33,7 +33,7 @@ import {
 } from '../PatientIntake/ClinicalSection';
 import ui from '../PatientIntake/intake.module.css';
 import { PatientIdentity } from '../PatientIntake/PatientIdentity';
-import { labels } from './fields';
+import { displayChanges, labels } from './fields';
 import * as S from './service';
 
 export type RegistrationEditContext = Awaited<ReturnType<typeof S.editContext>>;
@@ -450,7 +450,7 @@ export default function PatientEditor({
               )}
               <ClinicalRows
                 rowKey={(r) => r.field}
-                rows={preview.changes}
+                rows={displayChanges(preview.changes, options.genders)}
                 fields={[
                   { title: '属性', value: (r) => r.label || labels[r.field] },
                   { title: '原值', value: (r) => r.before || '—' },

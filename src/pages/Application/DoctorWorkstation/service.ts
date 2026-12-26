@@ -285,6 +285,12 @@ export type Receipt = {
   message?: string;
   blocked?: boolean;
 };
+export const riskCheckResults: Record<string, string> = {
+  Clear: '已核对，可按要求治疗',
+  Precaution: '需注意',
+  Contraindicated: '存在禁忌',
+  Unknown: '尚未核实',
+};
 export const states: Record<string, string> = {
   Draft: '草稿',
   'Pending Review': '待医生复核',

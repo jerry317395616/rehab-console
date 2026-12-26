@@ -8,8 +8,10 @@ const api = vi.hoisted(() => vi.fn());
 vi.mock('@umijs/max', () => ({ request: api }));
 vi.mock('./WriterFrame', async () => {
   const { useEffect } = await import('react');
+  const { ReadOnly } =
+    await vi.importActual<typeof import('./WriterFrame')>('./WriterFrame');
   return {
-    ReadOnly: ({ html }: { html: string }) => <section>{html}</section>,
+    ReadOnly,
     default: ({
       initial,
       onChange,
@@ -39,6 +41,7 @@ const identity = {
   department: '康复科',
   name: 'VISIT',
   kind: 'outpatient',
+  time: '8:16:42',
 };
 const bound = { patient: 'PATIENT', key: 'pe:VISIT' };
 const summary = {
@@ -71,6 +74,7 @@ const source = {
 const mount = async (
   write: (data: Record<string, unknown>) => Promise<unknown>,
   withHistory = false,
+  saved: Record<string, unknown> = detail,
 ) => {
   await page.viewport(1366, 850);
   api.mockReset().mockImplementation(async (url: string, { params, data }) => {
@@ -100,7 +104,7 @@ const mount = async (
         message:
           params.revision === 1
             ? { ...detail, revision: 1, html: '第一版' }
-            : detail,
+            : saved,
       };
     if (method === 'save') return { message: await write(data.data) };
     throw new Error('unexpected');
@@ -117,6 +121,75 @@ const mount = async (
 };
 const editor = () => page.getByLabelText('模拟病历正文');
 const save = () => page.getByRole('button', { name: /保存草稿/ });
+const paper = (title: string) =>
+  document
+    .querySelector<HTMLIFrameElement>(`iframe[title="${title}"]`)
+    ?.contentDocument?.querySelector('#pages');
+
+it('prints an untemplated draft with visit identity, normalized time and authorized references without editing the source', async () => {
+  const write = vi.fn().mockResolvedValue({ ...summary, revision: 1 });
+  await mount(write);
+  await editor().fill('手写正文');
+  await page.getByRole('tab', { name: '引用资料' }).click();
+  await page.getByRole('button', { name: /运动功能.*引用/ }).click();
+  await save().click();
+  await expect.element(page.getByText(/已保存 · V1/)).toBeVisible();
+  await expect.element(page.getByText(/测试机构 · 08:16/)).toBeVisible();
+  await page.getByRole('button', { name: /分页预览/ }).click();
+  const proof = () => paper('病历草稿分页预览');
+  await expect.poll(() => proof()?.textContent).toContain('示例评分');
+  expect(proof()?.querySelectorAll('.sheet')).toHaveLength(1);
+  expect(proof()?.querySelector('h1')?.textContent).toBe('门诊康复病历');
+  for (const text of [
+    '患者编号 PATIENT',
+    '就诊编号 VISIT',
+    '隔离示例',
+    '08:16',
+    '手写正文',
+    '评估结果 · 运动功能 · T1',
+    '草稿',
+  ]) {
+    expect(proof()?.textContent).toContain(text);
+  }
+  await expect.element(editor()).toHaveValue('手写正文');
+  expect(write).toHaveBeenCalledTimes(1);
+  expect(write.mock.calls[0][0].html).toBe('手写正文');
+});
+
+it('uses the selected version and omits unavailable or changed source content from printable history', async () => {
+  await mount(vi.fn(), true, {
+    ...detail,
+    identity: { ...identity, name: 'ORIGINAL', time: '7:10:42' },
+    refs: [
+      { ...source, body: '已失效原文', unavailable: true },
+      { ...source, body: '旧结果', changed: true },
+    ],
+  });
+  await page.getByRole('button', { name: /本人上次记录/ }).click();
+  const proof = () => paper('病历正文预览')?.textContent;
+  await expect.poll(proof).toContain('原资料已失效或无权查看');
+  expect(proof()).toContain('原资料已变化');
+  expect(proof()).toContain('就诊编号 ORIGINAL');
+  expect(proof()).toContain('07:10');
+  expect(proof()).not.toMatch(/VISIT|旧结果|运动功能|已失效原文|source1/);
+});
+
+it('keeps a template’s own heading, patient fields and citations without adding a second set', async () => {
+  await mount(vi.fn(), true, {
+    ...detail,
+    template: { name: 'T', title: '复诊', revision: 2 },
+    html: '<h1>复诊病历</h1><p>患者编号 PATIENT 就诊编号 VISIT</p><p>示例评分</p>',
+    refs: [source],
+  });
+  await page.getByRole('button', { name: /本人上次记录/ }).click();
+  const proof = () => paper('病历正文预览');
+  await expect.poll(() => proof()?.textContent).toContain('复诊病历');
+  expect(proof()?.querySelectorAll('h1')).toHaveLength(1);
+  expect(proof()?.textContent?.match(/患者编号/g)).toHaveLength(1);
+  expect(proof()?.textContent?.match(/示例评分/g)).toHaveLength(1);
+  expect(proof()?.querySelector('.record-heading')).toBeNull();
+});
+
 it('retains unsaved edits on failure and sends only authorized reference pointers on retry', async () => {
   const write = vi
     .fn()

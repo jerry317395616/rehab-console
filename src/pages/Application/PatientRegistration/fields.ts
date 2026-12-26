@@ -1,4 +1,18 @@
-import type { Change } from './service';
+import type { Change, Options } from './service';
+
+export function displayChanges(changes: Change[], genders: Options['genders']) {
+  const genderLabel = (value: string) =>
+    genders.find((option) => option.value === value)?.label || value;
+  return changes.map((change) =>
+    change.field === 'sex'
+      ? {
+          ...change,
+          before: genderLabel(change.before),
+          after: genderLabel(change.after),
+        }
+      : change,
+  );
+}
 
 export const labels: Record<string, string> = {
   first_name: '姓名／名',

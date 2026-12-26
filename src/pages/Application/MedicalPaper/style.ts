@@ -43,6 +43,8 @@ header span{min-width:0;overflow-wrap:anywhere}
 footer{bottom:7mm;text-align:center}
 .sheet:first-child:only-child footer:empty{display:none}
 ${typeset('body .record')}
+.record-heading{text-align:center;border-bottom:.3mm solid #91a3ac;padding-bottom:2mm;margin-bottom:4mm}
+body .record .record-heading p{margin:0;font-size:10.5pt;line-height:1.65}
 @media print{
  html,body{background:white;overflow:visible;scrollbar-gutter:auto}
  #pages{zoom:1!important;padding:0;margin:0}

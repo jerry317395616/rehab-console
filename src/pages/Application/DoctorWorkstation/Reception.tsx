@@ -34,6 +34,7 @@ import {
   states as nativeStates,
   receptionLabels,
 } from '../PatientVisits/service';
+import { formatVisitTime } from '../PatientVisits/visitTime';
 import panel from '../QueueWorkspace.module.css';
 import css from './Reception.module.css';
 import * as R from './receptionApi';
@@ -251,7 +252,7 @@ function columnSet(
             </small>
             {mobile && (
               <small>
-                {r.name} · {r.date.slice(0, 10)} {r.time?.slice(0, 5)}
+                {r.name} · {r.date.slice(0, 10)} {formatVisitTime(r.time)}
               </small>
             )}
             {r.flow?.ticket && <Tag color="cyan">候诊号 {r.flow.ticket}</Tag>}
@@ -269,7 +270,7 @@ function columnSet(
         <div className={css.cell}>
           <span>{r.name}</span>
           <small>
-            {[r.visit_type, r.date.slice(0, 10), r.time?.slice(0, 5)]
+            {[r.visit_type, r.date.slice(0, 10), formatVisitTime(r.time)]
               .filter(Boolean)
               .join(' · ')}
           </small>

@@ -2459,7 +2459,12 @@ function ItemDetails({ item }: { item: S.OrderItem }) {
             pagination={false}
             columns={[
               { title: '风险项', dataIndex: 'label' },
-              { title: '核对结果', dataIndex: 'result' },
+              {
+                title: '核对结果',
+                dataIndex: 'result',
+                render: (value: string) =>
+                  S.riskCheckResults[value] || value || '—',
+              },
               { title: '发现', dataIndex: 'finding' },
             ]}
           />

@@ -17,6 +17,7 @@ import {
 import { type ReactNode, useCallback, useEffect, useState } from 'react';
 import { errorMessage } from '../ChargeCatalog/feedback';
 import { visitLabel } from '../PatientVisits/service';
+import { formatVisitTime } from '../PatientVisits/visitTime';
 import { dialogProps, SurfaceTitle } from './ClinicalSurface';
 import styles from './PatientPicker.module.css';
 import * as S from './service';
@@ -407,7 +408,7 @@ export default function PatientPicker({
                         >
                           <Space size={[8, 4]} wrap>
                             <Typography.Text strong>
-                              {[row.date, row.time?.slice(0, 5)]
+                              {[row.date, formatVisitTime(row.time)]
                                 .filter(Boolean)
                                 .join(' ') || '未登记日期'}
                             </Typography.Text>

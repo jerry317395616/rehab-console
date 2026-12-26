@@ -130,6 +130,9 @@ export default function ApplicationNavigation({
     const ancestors = ancestorSignature ? ancestorSignature.split('|') : [];
     setOpenKeys((keys) => [...new Set([...keys, ...ancestors])]);
   }, [ancestorSignature, selectedKey]);
+  useEffect(() => {
+    if (!collapsed) setPopupKeys([]);
+  }, [collapsed]);
 
   const flat = appName === 'rehab' && modules.length === 1 && !collapsed;
   const items = useMemo<NonNullable<MenuProps['items']>>(
@@ -159,7 +162,10 @@ export default function ApplicationNavigation({
                     title={node.title}
                     data-nav-key={node.key}
                     data-item-id={node.id}
-                    onClick={onNavigate}
+                    onClick={() => {
+                      if (collapsed) setPopupKeys([]);
+                      onNavigate();
+                    }}
                   >
                     {node.title}
                   </Link>
@@ -304,8 +310,10 @@ export default function ApplicationNavigation({
         )
       ) : (
         <Menu
+          key={collapsed ? `popup:${selectedKey ?? ''}` : 'inline'}
           aria-label="应用模块"
           mode="inline"
+          triggerSubMenuAction={collapsed ? 'click' : undefined}
           inlineIndent={16}
           inlineCollapsed={collapsed}
           items={items}

@@ -33,7 +33,7 @@ export function MedicalPaper({
   const [count, update] = useState(0);
   const [failure, warn] = useState('');
   const [zoom, change] = useState(0);
-  const { title, name, patient, visit, watermark } = context;
+  const { title, name, patient, visit, watermark, plainRecord } = context;
   useLayoutEffect(() => {
     update(0);
     warn('');
@@ -53,6 +53,7 @@ export function MedicalPaper({
             patient,
             visit,
             watermark,
+            plainRecord,
           });
           rendered = true;
           update(n);
@@ -80,7 +81,7 @@ export function MedicalPaper({
       observer.disconnect();
       root.replaceChildren();
     };
-  }, [doc, html, title, name, patient, visit, watermark, zoom]);
+  }, [doc, html, title, name, patient, visit, watermark, plainRecord, zoom]);
   return (
     <div className={css.paper} data-embedded={embedded}>
       <div className={css.bar}>

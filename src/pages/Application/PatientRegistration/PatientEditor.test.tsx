@@ -14,7 +14,10 @@ vi.mock('./service', () => ({
 }));
 
 const options: S.Options = {
-  genders: [{ value: 'Female', label: '女' }],
+  genders: [
+    { value: 'Female', label: '女' },
+    { value: 'Male', label: '男' },
+  ],
   countries: [],
   identity_types: [],
   sources: [],
@@ -67,6 +70,26 @@ async function previewPatient(report: S.Preview) {
     .toBe(true);
   return onSaved;
 }
+
+it.each(['', 'Male'])(
+  'uses the configured gender labels in the comparison from "%s" without changing the submitted code',
+  async (before) => {
+    const change = { field: 'sex', before, after: 'Female' };
+    await previewPatient({ ...preview, changes: [change] });
+    const review = page.getByRole('region', { name: '查重结果与资料核对' });
+    await expect
+      .element(review.getByText(before ? '男' : '—', { exact: true }))
+      .toBeVisible();
+    await expect.element(review.getByText('女', { exact: true })).toBeVisible();
+    expect(review.element().textContent).not.toMatch(/Male|Female/);
+    expect(change).toEqual({ field: 'sex', before, after: 'Female' });
+    expect(S.preview).toHaveBeenCalledWith(
+      expect.objectContaining({
+        values: expect.objectContaining({ sex: 'Female' }),
+      }),
+    );
+  },
+);
 
 it('warns about disabled customer linking without preventing registration', async () => {
   const billing_notice = '本站未开启自动关联收费客户。';

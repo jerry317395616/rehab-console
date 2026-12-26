@@ -1491,7 +1491,7 @@ it('does not offer to associate a report from outside the episode dates', async 
   });
   await step('中期评估').click();
   await expect
-    .element(page.getByText('请核对中评日期及疗程范围'))
+    .element(page.getByText('请核对评估日期及疗程范围'))
     .toBeVisible();
   expect(button('关联当前疗程').elements()).toHaveLength(0);
   expect(change).not.toHaveBeenCalled();

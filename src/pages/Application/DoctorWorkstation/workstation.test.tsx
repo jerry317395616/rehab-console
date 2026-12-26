@@ -252,6 +252,81 @@ it('distinguishes a missing field, explicit denial and an authorised progress sn
   await expect.element(button('模拟评估量表')).toBeVisible();
   await expect.element(page.getByText(/占用|剩余/)).not.toBeInTheDocument();
 });
+it.each(['issued order details', 'pending order review'])(
+  'shows distinct clinical check results and findings in %s',
+  async (view) => {
+    const row = treatment(1);
+    const checks = ['Clear', 'Precaution', 'Contraindicated', 'Unknown'].map(
+      (result, index) => ({
+        key: `key-${index}`,
+        label: `风险项 ${index}`,
+        result,
+        finding: `发现 ${index}`,
+      }),
+    );
+    const prescription = { risk: { checks } };
+    if (view === 'issued order details') {
+      await mount(1366, () => context(first, [row]));
+      write.mockResolvedValueOnce({
+        row,
+        content: { prescription_json: prescription },
+      });
+      await button('YZ-1').click();
+    } else {
+      const item = { ...row.order_items[0], prescription };
+      const items = [item, ...treatment(2).order_items];
+      const draft = {
+        name: 'D-1',
+        kind: 'OrderDraft',
+        doctype: 'Rehab Clinical Workspace',
+        status: 'Draft',
+        can_edit: true,
+        modified: 'V1',
+        order_items: items,
+      };
+      await mount(1366, () => context(first, [draft]));
+      write
+        .mockResolvedValueOnce({ row: draft, content: { items } })
+        .mockResolvedValueOnce({ name: draft.name, modified: 'V2', items })
+        .mockResolvedValueOnce({
+          token: 'preview',
+          action: 'submit',
+          notice: '核对开立内容',
+          summary: {
+            rows: items.map((entry, index) => ({
+              index,
+              action: 'New',
+              item: entry,
+              candidates: [],
+            })),
+          },
+        });
+      await button('载入草稿').click();
+      await button('核对待开清单').click();
+      const notice = page.getByText('核对开立内容');
+      await expect.element(notice).toBeVisible();
+      const expand = notice
+        .element()
+        .closest('[role="dialog"]')
+        ?.querySelector<HTMLButtonElement>(
+          'tbody button[aria-expanded="false"]',
+        );
+      if (!expand)
+        throw Error('Expected the first pending item expansion button');
+      await userEvent.click(expand);
+    }
+    const labels = ['已核对，可按要求治疗', '需注意', '存在禁忌', '尚未核实'];
+    for (const [index, label] of labels.entries()) {
+      const riskRow = page.getByRole('row', {
+        name: new RegExp(`^风险项 ${index}`),
+      });
+      await expect
+        .element(riskRow.getByText(label, { exact: true }))
+        .toBeVisible();
+      expect(riskRow.element().textContent).toContain(`发现 ${index}`);
+    }
+  },
+);
 it('clears previous filters and ignores a late refresh after switching encounters', async () => {
   let respond: (value: unknown) => void = () => {};
   const read = vi
