@@ -27,6 +27,7 @@ import {
   settlementStates,
 } from './executionChargeService';
 import { errorMessage } from './feedback';
+import { BusinessLabel, type Pricing, PricingBasis } from './PricingBasis';
 import SettlementPanel from './SettlementPanel';
 import { get, post, searchPriceOptions } from './service';
 
@@ -39,9 +40,10 @@ type BillingLine = {
   quantity_mode: 'Fixed' | 'Actual';
 };
 type Selection = { session: string; price_list: string };
-type Preview = {
+type Preview = Pricing & {
   rows: {
     rehab_charge_line: string;
+    rehab_charge_price?: string;
     item_code: string;
     uom: string;
     qty: string;
@@ -296,7 +298,10 @@ function ChargeInvoiceEditor({
           title="本次收费项目"
           fields={[
             { title: '收费项目', value: (line) => line.item_code },
-            { title: '计价单位', value: (line) => line.uom },
+            {
+              title: '计价单位',
+              value: (line) => <BusinessLabel code={line.uom} />,
+            },
             {
               title: '计费属性',
               value: (row) =>
@@ -448,7 +453,11 @@ function ChargeInvoiceEditor({
               dataSource={source}
               columns={[
                 { title: '治疗记录', dataIndex: 'session' },
-                { title: '销售价目表', dataIndex: 'price_list' },
+                {
+                  title: '销售价目表',
+                  dataIndex: 'price_list',
+                  render: () => <BusinessLabel code={source.price_list} />,
+                },
               ]}
             />
           </DataSection>
@@ -462,7 +471,21 @@ function ChargeInvoiceEditor({
             {
               title: '数量',
               numeric: true,
-              value: (line) => `${line.qty} ${line.uom}`,
+              value: (line) => (
+                <>
+                  {line.qty} <BusinessLabel code={line.uom} />
+                </>
+              ),
+            },
+            {
+              title: '价格来源',
+              value: (line) => (
+                <PricingBasis
+                  pricing={preview}
+                  reference={line.rehab_charge_price}
+                  list={source?.price_list}
+                />
+              ),
             },
             {
               title: '目录单价',

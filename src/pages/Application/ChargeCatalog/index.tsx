@@ -45,6 +45,7 @@ import { periodColors, periods } from './ChargeChecks';
 import ChargeExchange from './ChargeExchange';
 import { errorMessage } from './feedback';
 import ItemEditor, { type ItemEditorState } from './ItemEditor';
+import { BusinessLabel } from './PricingBasis';
 import {
   type ChargeItem,
   type ChargeOptions,
@@ -92,8 +93,15 @@ function effectivePrice(price: ChargeItem['price']) {
   return (
     <span className={styles.price}>
       <strong>{amountFormat.format(price.amount)}</strong> {price.currency} /{' '}
-      {price.uom}
-      {price.period === 'expiring' && <Tag color="warning">即将到期</Tag>}
+      <BusinessLabel code={price.uom} />
+      {price.period === 'expiring' && (
+        <Tag
+          color="warning"
+          title="请在价格管理中核对后续有效期，避免漏定价或日期重叠。"
+        >
+          {price.valid_upto ? price.valid_upto + ' 到期' : '即将到期'}
+        </Tag>
+      )}
     </span>
   );
 }

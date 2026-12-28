@@ -47,7 +47,17 @@ export default function Trial({
     setResult(undefined);
     setError('');
   };
+  const answered = items.filter((_, index) => answers[index] != null).length;
+  const complete =
+    !!result &&
+    result.answered > 0 &&
+    result.answered === result.count &&
+    result.details?.ready !== false;
   const calculate = async () => {
+    if (!answered) {
+      setError('请至少填写一道题的分值后再试算，实际为零分时请填 0。');
+      return;
+    }
     setLoading(true);
     setError('');
     setResult(undefined);
@@ -130,8 +140,7 @@ export default function Trial({
         </DataSection>
       )}
       <DataTitle icon={<ProfileOutlined />}>
-        试算作答 · {items.filter((_, index) => answers[index] != null).length}/
-        {items.length} 题
+        试算作答 · {answered}/{items.length} 题
       </DataTitle>
       <Table
         scroll={phone ? undefined : { x: 540 }}
@@ -213,14 +222,22 @@ export default function Trial({
       {error && <Alert type="error" showIcon title={error} />}
       {result && (
         <Alert
-          type="success"
+          type={complete ? 'success' : 'warning'}
           showIcon
-          title={`试算得分 ${result.total} 分`}
+          title={
+            complete
+              ? `试算得分 ${result.total} 分`
+              : result.answered
+                ? `部分作答合计 ${result.total} 分 · 尚未完整作答`
+                : '尚未填写有效题目，请核对跳题条件'
+          }
           description={`已作答 ${result.answered} / ${result.count} 题 · 完整作答总分范围 ${result.range[0]}–${result.range[1]} 分`}
         />
       )}
-      {result?.details && <ScoreBreakdown value={result.details} />}
-      {result?.comparison && (
+      {result?.details && (
+        <ScoreBreakdown value={result.details} partial={!complete} />
+      )}
+      {complete && result?.comparison && (
         <>
           <Typography.Text strong>
             修订前 V{result.comparison.version} ·{' '}
@@ -264,7 +281,13 @@ export default function Trial({
   );
 }
 
-export function ScoreBreakdown({ value }: { value: S.ScoreDetails }) {
+export function ScoreBreakdown({
+  value,
+  partial = false,
+}: {
+  value: S.ScoreDetails;
+  partial?: boolean;
+}) {
   const normText =
     value.norm?.status === 'Matched'
       ? `${value.norm.value} 分 · ${value.norm.label} ${value.norm.version}`
@@ -274,7 +297,7 @@ export function ScoreBreakdown({ value }: { value: S.ScoreDetails }) {
   return (
     <Flex vertical gap={8}>
       <Typography.Text>
-        {value.ready ? '已达到出分条件' : '仍有缺项'} · 舍入前{' '}
+        {partial || !value.ready ? '仍有缺项' : '已达到出分条件'} · 舍入前{' '}
         {value.exact_total} 分
         {value.applicability && ` · 适用条件 ${value.applicability}`}
       </Typography.Text>
@@ -286,19 +309,25 @@ export function ScoreBreakdown({ value }: { value: S.ScoreDetails }) {
             .join('，')}
         </Typography.Text>
       )}
-      {value.norm && <Typography.Text>标准分 · {normText}</Typography.Text>}
-      {Object.entries(value.grades).map(([metric, grade]) => (
-        <Typography.Text key={metric}>
-          {metric === 'total'
-            ? '总分'
-            : metric === 'standard'
-              ? '标准分'
-              : value.dimensions.find((row) => `dimension:${row.id}` === metric)
-                  ?.label}
-          等级 ·{' '}
-          {grade ? `${grade.label} ${grade.interpretation}` : '未匹配结果区间'}
-        </Typography.Text>
-      ))}
+      {!partial && value.norm && (
+        <Typography.Text>标准分 · {normText}</Typography.Text>
+      )}
+      {!partial &&
+        Object.entries(value.grades).map(([metric, grade]) => (
+          <Typography.Text key={metric}>
+            {metric === 'total'
+              ? '总分'
+              : metric === 'standard'
+                ? '标准分'
+                : value.dimensions.find(
+                    (row) => `dimension:${row.id}` === metric,
+                  )?.label}
+            等级 ·{' '}
+            {grade
+              ? `${grade.label} ${grade.interpretation}`
+              : '未匹配结果区间'}
+          </Typography.Text>
+        ))}
       <Table
         size="small"
         rowKey="idx"

@@ -38,6 +38,7 @@ import {
 } from '../PatientIntake/ClinicalSection';
 import styles from '../PatientIntake/clinical.module.css';
 import { PatientIdentity } from '../PatientIntake/PatientIdentity';
+import { readFailureMessage, retryReadOnce } from '../retryReadOnce';
 import {
   arrivalActions,
   call,
@@ -126,7 +127,10 @@ export default function TaskDrawer({
     let active = true;
     setContent(undefined);
     setError(undefined);
-    load<TaskDetail>('detail', { name, episode })
+    retryReadOnce(
+      () => load<TaskDetail>('detail', { name, episode }),
+      () => active,
+    )
       .then((value) => {
         if (!active) return;
         if (value?.task?.name !== name) {
@@ -137,7 +141,10 @@ export default function TaskDrawer({
         setContent(value);
       })
       .catch((reason) => {
-        if (active) setError(errorMessage(reason));
+        if (active)
+          setError(
+            `${readFailureMessage(reason, errorMessage(reason)).replace(/。$/, '')}。请刷新任务，无需重复提交已成功的操作。`,
+          );
       });
     return () => {
       active = false;
@@ -184,11 +191,27 @@ export default function TaskDrawer({
   useEffect(() => {
     const refreshAfter = content?.start_window?.refresh_after_ms;
     if (!refreshAfter || mode || busy) return;
-    const timer = window.setTimeout(
-      () => setVersion((value) => value + 1),
-      Math.min(refreshAfter + 100, 2_147_000_000),
-    );
-    return () => window.clearTimeout(timer);
+    // Time spent in a form or a background tab still counts toward the server window.
+    const due = receivedAt.current + refreshAfter + 100;
+    let timer: number;
+    let requested = false;
+    const check = () => {
+      window.clearTimeout(timer);
+      if (requested || writing.current) return;
+      const remaining = due - performance.now();
+      if (remaining > 0) {
+        timer = window.setTimeout(check, Math.min(remaining, 2_147_000_000));
+        return;
+      }
+      requested = true;
+      setVersion((value) => value + 1);
+    };
+    check();
+    document.addEventListener('visibilitychange', check);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener('visibilitychange', check);
+    };
   }, [content, mode, busy]);
 
   async function perform(operation: string, payload: Record<string, unknown>) {

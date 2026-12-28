@@ -7,10 +7,21 @@ import {
   MedicineBoxOutlined,
   TeamOutlined,
 } from '@ant-design/icons';
-import { Button, Tag } from 'antd';
+import { Alert, Button, Tag } from 'antd';
+import dayjs from 'dayjs';
 import type { CSSProperties, ReactNode } from 'react';
 import styles from './directory.module.css';
 import { kinds, type Plan, type WeekSlot, weekdays } from './service';
+
+export function planExpiry(
+  plan: Pick<Plan, 'enabled' | 'ends_on' | 'site_today'>,
+) {
+  if (!plan.enabled || !plan.site_today || !plan.ends_on) return '';
+  const days = dayjs(plan.ends_on).diff(dayjs(plan.site_today), 'day');
+  if (days < 0) return '计划有效期已结束';
+  if (days === 0) return '计划今日到期';
+  return days <= 14 ? `计划将于 ${days} 天后到期` : '';
+}
 
 function minutes(value: string) {
   const [hour, minute] = value.split(':').map(Number);
@@ -201,6 +212,14 @@ export default function PlanOverview({
           </div>
         </div>
       </div>
+      {planExpiry(plan) && (
+        <Alert
+          showIcon
+          type="warning"
+          title={planExpiry(plan) + ' · ' + plan.ends_on}
+          description={`请核对 ${dayjs(plan.ends_on).add(1, 'day').format('YYYY-MM-DD')} 起的排班明细。若无接续班次，${plan.can_create ? '可复制计划，调整有效期后预览并生成班次。' : '请联系排班负责人安排。'}`}
+        />
+      )}
       <WeekChart
         slots={plan.weekly_slots}
         total={plan.slots_count}

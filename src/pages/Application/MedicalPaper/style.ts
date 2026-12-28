@@ -71,7 +71,15 @@ export function styleTemplateEditor(doc: Document) {
   if (!editor?.parentElement || !doc.defaultView) return;
   const host = editor.parentElement;
   const style = doc.createElement('style');
-  style.textContent = editorStyle;
+  // Suite's embedded header derives relative time from the browser clock.
+  // Hide only its "Edited …" label. The outer toolbar displays the server receipt.
+  const relative = doc.querySelector<HTMLElement>(
+    '.border-b.justify-between > .font-semibold + .text-ink-gray-5.text-xs',
+  );
+  if (relative?.textContent?.trim().startsWith('Edited '))
+    relative.dataset.rehabRelative = 'true';
+  style.textContent =
+    editorStyle + '\n[data-rehab-relative="true"]{display:none!important}';
   doc.head.appendChild(style);
   const size = () =>
     host.style.setProperty(
@@ -87,6 +95,7 @@ export function styleTemplateEditor(doc: Document) {
   observer.observe(host);
   size();
   return () => {
+    if (relative) delete relative.dataset.rehabRelative;
     observer.disconnect();
     style.remove();
     host.style.removeProperty('--clinical-scale');

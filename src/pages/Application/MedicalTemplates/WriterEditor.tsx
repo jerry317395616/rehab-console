@@ -21,6 +21,8 @@ import { Paper } from './TemplatePaper';
 type EmbeddedEditor = HTMLElement & {
   editor?: {
     getHTML(): string;
+    on?(event: 'update', listener: () => void): void;
+    off?(event: 'update', listener: () => void): void;
     commands: {
       focus(): boolean;
       insertContent(value: string): boolean;
@@ -28,6 +30,16 @@ type EmbeddedEditor = HTMLElement & {
     };
   };
 };
+
+// Frappe returns the hospital's wall time, independent of the operator's browser.
+export function savedTime(modified: string, timezone?: string) {
+  const part = /^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2}:\d{2})(?:\.\d+)?$/.exec(
+    modified,
+  );
+  return part
+    ? `已自动保存 · 医院时间 ${part[1]} ${part[2]}${timezone ? ' (' + timezone + ')' : ''}`
+    : '已自动保存';
+}
 
 function embeddedEditor(frame: HTMLIFrameElement | null, url: string) {
   const doc = frame?.contentDocument;
@@ -91,6 +103,7 @@ export default function WriterEditor({
     let interval: number;
     let timeout: number;
     let initialized: Document | null = null;
+    let unsubscribe: (() => void) | undefined;
     let unstyle: (() => void) | undefined;
     function mark(e: Event) {
       if (
@@ -100,6 +113,7 @@ export default function WriterEditor({
         schedule.current();
     }
     function detach() {
+      unsubscribe?.();
       unstyle?.();
       initialized?.removeEventListener('input', mark, true);
       window.clearTimeout(timer.current);
@@ -123,6 +137,17 @@ export default function WriterEditor({
           if (active.getHTML() !== original) setLocalDraft(original);
         }
         initialBody.current = active.getHTML();
+        // Toolbar commands may emit a transaction without a DOM input event.
+        const breakCount = () =>
+          active.getHTML().split('data-page-break="true"').length - 1;
+        let previous = breakCount();
+        const trackBreak = () => {
+          const current = breakCount();
+          if (previous !== current) schedule.current();
+          previous = current;
+        };
+        active.on?.('update', trackBreak);
+        unsubscribe = () => active.off?.('update', trackBreak);
         initialized = iframe?.contentDocument ?? null;
         initialized?.addEventListener('input', mark, true);
         if (initialized) unstyle = styleTemplateEditor(initialized);
@@ -242,7 +267,7 @@ export default function WriterEditor({
       if (auto || changed) {
         onAutoSave?.(updated);
         if (changed) schedule.current();
-        else status('已自动保存 · ' + new Date().toLocaleTimeString('zh-CN'));
+        else status(savedTime(updated.modified, session.timezone));
       } else onSave(updated);
     } catch (reason) {
       status('草稿未保存');
@@ -343,12 +368,14 @@ export default function WriterEditor({
             插入字段
           </Button>
           {options && (
-            <>
-              <Button loading={checking} disabled={!ready} onClick={validate}>
-                校验与预览
-              </Button>
-              <Typography.Text type="secondary">{notice}</Typography.Text>
-            </>
+            <Button loading={checking} disabled={!ready} onClick={validate}>
+              校验与预览
+            </Button>
+          )}
+          {onAutoSave && (
+            <Typography.Text type="secondary" aria-live="polite">
+              {notice}
+            </Typography.Text>
           )}
         </div>
         {!ready && !loadError && (

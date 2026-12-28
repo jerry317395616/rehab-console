@@ -20,6 +20,7 @@ import {
 } from '../DataWorkspace';
 import EffectiveEndDate from './EffectiveEndDate';
 import { errorMessage } from './feedback';
+import { labelFor } from './PricingBasis';
 import {
   type Capability,
   getPrices,
@@ -101,12 +102,12 @@ export default function PriceManager({
             hideInTable: !readable.has('price_list') && !readable.has('uom'),
             render: (_, row) => (
               <RecordLabel
-                name={
-                  readable.has('price_list') ? row.price_list : row.uom || '—'
-                }
+                name={labelFor(
+                  readable.has('price_list') ? row.price_list : row.uom,
+                )}
                 detail={
                   readable.has('uom') && readable.has('price_list')
-                    ? row.uom
+                    ? labelFor(row.uom)
                     : undefined
                 }
               />
@@ -316,9 +317,9 @@ export default function PriceManager({
               description={
                 action?.kind === 'change' ? (
                   <span>
-                    {action.price.price_list}　原价{' '}
+                    {labelFor(action.price.price_list)}　原价{' '}
                     {action.price.price_list_rate} {action.price.currency} /{' '}
-                    {action.price.uom}
+                    {labelFor(action.price.uom)}
                   </span>
                 ) : undefined
               }

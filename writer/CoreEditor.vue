@@ -6,7 +6,7 @@
    <template #default="{editor}">
     <div class="tools" role="toolbar" aria-label="Writer 排版工具" v-if="editor">
      <button v-for="[text,label,action,mark] of tools" :key="label" :title="label" :aria-label="label"
-       :class="{active:mark&&editor.isActive(mark)}" :disabled="!editable"
+       :class="{active:mark&&editor.isActive(mark)}" :disabled="!editable||(label==='插入分页符' && (editor.isActive('table') || editor.isActive('listItem') || editor.isActive('blockquote')))"
        @mousedown.prevent @click="action(editor.chain().focus()).run()">{{text}}</button>
      <a href="#" @click.prevent="source">Writer 源码</a>
     </div>
@@ -20,6 +20,7 @@
 <script setup>
 import {computed,ref,watch,onBeforeUnmount} from 'vue'
 import {Editor as FTextEditor, EditorContent, RichTextKit} from 'frappe-ui/editor'
+import {Node as TipTapNode} from '@tiptap/vue-3'
 import {CharacterCount, Selection} from '@tiptap/extensions'
 import {CoreEditorExtension} from './extensions/core-editor'
 import CleanStyles from './extensions/clean-styles'
@@ -31,7 +32,13 @@ const localContent=ref(props.rawContent??'')
 const textEditor=ref(null)
 const editor=computed(()=>textEditor.value?.editor)
 const editable=ref(true)
+const PageBreak = TipTapNode.create({
+ name:'pageBreak',group:'block',atom:true,
+ parseHTML:()=>[{tag:'div[data-page-break="true"]',getAttrs:node=>node.childNodes.length?false:null}],
+ renderHTML:()=>['div',{'data-page-break':'true'}]
+})
 const editorExtensions=[
+ PageBreak,
  RichTextKit.configure({starterKit:{paragraph:false,code:false,codeBlock:false},image:false,video:false,
   attachment:false,iframe:false,mention:false,tag:false,emoji:false,taskList:false,link:false,
   slashCommands:false,highlight:false,typography:false,contentPaste:false}),
@@ -45,6 +52,7 @@ const tools=[
  ['I','斜体',c=>c.toggleItalic(),'italic'],['U','下划线',c=>c.toggleUnderline(),'underline'],
  ['• 列表','无序列表',c=>c.toggleBulletList(),'bulletList'],['1. 列表','有序列表',c=>c.toggleOrderedList(),'orderedList'],
  ['左对齐','左对齐',c=>c.setTextAlign('left')],['居中','居中',c=>c.setTextAlign('center')],
+ ['分页','插入分页符',c=>c.insertContent([{type:'pageBreak'},{type:'paragraph'}])],
  ['表格','插入表格',c=>c.insertTable({rows:3,cols:3,withHeaderRow:true})],
  ['＋行','插入行',c=>c.addRowAfter()],['＋列','插入列',c=>c.addColumnAfter()],['删表','删除表格',c=>c.deleteTable()]
 ]
@@ -91,6 +99,8 @@ function source(){
 }
 </script>
 <style>
+.ProseMirror div[data-page-break="true"]{border-top:1px dashed #759398;margin:18px 0;position:relative}
+.ProseMirror div[data-page-break="true"]::after{content:"分页符";position:absolute;top:-11px;left:46%;background:white;padding:0 8px;font-size:12px;color:#57747a}
 *{box-sizing:border-box}
 body{margin:0;color:#1e3346;font:14px system-ui,'Microsoft Yahei',sans-serif;background:#f0f4f7}
 .tools{background:white;border-bottom:1px solid #dfe7ec;display:flex;align-items:center;gap:2px;overflow:auto;white-space:nowrap;padding:6px 9px;min-height:46px}

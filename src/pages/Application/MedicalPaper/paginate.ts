@@ -26,6 +26,13 @@ function blocks(doc: Document, html: string) {
       continue;
     }
     for (const attr of node.getAttributeNames()) {
+      if (
+        attr === 'data-page-break' &&
+        node.tagName === 'DIV' &&
+        !node.hasChildNodes() &&
+        node.getAttribute(attr) === 'true'
+      )
+        continue;
       if (!['colspan', 'rowspan', 'style', 'start'].includes(attr))
         node.removeAttribute(attr);
     }
@@ -67,7 +74,25 @@ function blocks(doc: Document, html: string) {
       inline.append(node);
     }
   }
-  return result;
+  // Writer can append an empty editing paragraph after a trailing break.
+  const output: HTMLElement[] = [];
+  let pending: HTMLElement | undefined;
+  let hasContent = false;
+  for (const block of result) {
+    if (block.matches('div[data-page-break="true"]')) {
+      if (hasContent) pending = block;
+      continue;
+    }
+    const visible = !!block.textContent?.trim() || block.matches('table,hr');
+    if (pending) {
+      if (!visible) continue;
+      output.push(pending);
+      pending = undefined;
+    }
+    hasContent ||= visible;
+    output.push(block);
+  }
+  return output;
 }
 
 function identity(ctx: PageContext) {
@@ -382,6 +407,10 @@ export function paginate(root: HTMLElement, html: string, ctx: PageContext) {
   }
   const list = paperBlocks(doc, html, ctx);
   for (const [i, block] of list.entries()) {
+    if (block.matches('div[data-page-break="true"]')) {
+      if (area.firstChild) next();
+      continue;
+    }
     if (block.tagName === 'TABLE') {
       const following = list[i + 1];
       const signature =

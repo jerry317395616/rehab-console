@@ -30,6 +30,7 @@ import { permissionDelta, permissionLabels } from '../RolePermissions/service';
 import { AuditFilters, type Filters } from './Audit';
 import { Confirm, scopeText } from './Governance';
 import s from './Jobs.module.css';
+import { SpecialNotice } from './SpecialNotice';
 import {
   type Change,
   call,
@@ -699,55 +700,61 @@ export function Check({
               </p>
             )}
           </div>
-          {!!value.special.length && (
-            <div className={s.box}>
-              <h4>个人专项授权</h4>
-              <p className={s.hint}>
-                只在康复业务入口生效，保留原有机构、岗位和单据限制。按站点日期到期。
-              </p>
-              {value.special.map((item) => (
-                <div className={s.spread} key={item.key}>
-                  <b>{item.label}</b>
-                  <span className={s.hint}>
-                    {item.enabled && !item.active ? '当前未生效 · ' : ''}
-                    {stateText(item)}
-                    {item.expires_soon && (
-                      <Tag color="warning">14 天内到期</Tag>
-                    )}
-                  </span>
-                  <Space>
-                    {item.can_edit && (
-                      <Button
-                        type="link"
-                        onClick={() =>
-                          set({
-                            action: 'grant',
-                            user,
-                            key: item.key,
-                            company: item.company,
-                            until: item.until,
-                          })
-                        }
-                      >
-                        {item.enabled ? '调整期限' : '授权'}
-                      </Button>
-                    )}
-                    {item.can_edit && item.enabled && (
-                      <Button
-                        type="link"
-                        danger
-                        onClick={() =>
-                          set({ action: 'revoke', user, key: item.key })
-                        }
-                      >
-                        撤销
-                      </Button>
-                    )}
-                  </Space>
-                </div>
-              ))}
-            </div>
-          )}
+          <SpecialNotice value={value} />
+          {value.special_visibility !== 'unavailable' &&
+            !!value.special.length && (
+              <div className={s.box}>
+                <h4>个人专项授权</h4>
+                <p className={s.hint}>
+                  只在康复业务入口生效，保留原有机构、岗位和单据限制。按站点日期到期。
+                </p>
+                {value.special.map((item) => (
+                  <div className={s.spread} key={item.key}>
+                    <b>{item.label}</b>
+                    <span className={s.hint}>
+                      {item.expired
+                        ? '已过期 · '
+                        : item.enabled && !item.active
+                          ? '当前未生效 · '
+                          : ''}
+                      {stateText(item)}
+                      {item.expires_soon && (
+                        <Tag color="warning">14 天内到期</Tag>
+                      )}
+                    </span>
+                    <Space>
+                      {item.can_edit && (
+                        <Button
+                          type="link"
+                          onClick={() =>
+                            set({
+                              action: 'grant',
+                              user,
+                              key: item.key,
+                              company: item.company,
+                              until: item.until,
+                            })
+                          }
+                        >
+                          {item.enabled ? '调整期限' : '授权'}
+                        </Button>
+                      )}
+                      {item.can_edit && item.enabled && (
+                        <Button
+                          type="link"
+                          danger
+                          onClick={() =>
+                            set({ action: 'revoke', user, key: item.key })
+                          }
+                        >
+                          撤销
+                        </Button>
+                      )}
+                    </Space>
+                  </div>
+                ))}
+              </div>
+            )}
         </div>
       )}
       {log && (

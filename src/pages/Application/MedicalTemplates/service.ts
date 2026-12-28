@@ -75,7 +75,11 @@ export type Options = {
   preference_key?: string;
 };
 export type Preview = { body: string; html?: string; revision: number };
-export type WriterSession = { url: string; modified: string };
+export type WriterSession = {
+  url: string;
+  modified: string;
+  timezone?: string;
+};
 
 async function command<T>(method: string, data: object) {
   return (

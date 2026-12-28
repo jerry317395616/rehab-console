@@ -206,7 +206,7 @@ it('automatically syncs only after an edit and uses the returned stamp on the ne
   const row = makeRow('初诊');
   const next = {
     ...row,
-    modified: 'new',
+    modified: '2026-12-27 15:43:16.897004',
     rich_body: '<p>正文{{patient_name}}</p>',
   };
   api.sync
@@ -217,7 +217,11 @@ it('automatically syncs only after an edit and uses the returned stamp on the ne
     <App>
       <WriterEditor
         name="doc"
-        session={{ url: '/writer/w/qa-body', modified: 'before' }}
+        session={{
+          url: '/writer/w/qa-body',
+          modified: 'before',
+          timezone: 'Asia/Shanghai',
+        }}
         savedBody="<p>正文</p>"
         fields={{ patient_name: '患者姓名' }}
         onClose={vi.fn()}
@@ -263,10 +267,21 @@ it('automatically syncs only after an edit and uses the returned stamp on the ne
   await page.getByRole('button', { name: '插入字段' }).click();
   await expect.poll(() => auto.mock.calls.length, { timeout: 6000 }).toBe(1);
   expect(api.sync).toHaveBeenCalledWith('doc', 'before', next.rich_body);
+  await expect
+    .element(
+      page.getByText(
+        '已自动保存 · 医院时间 2026-12-27 15:43:16 (Asia/Shanghai)',
+      ),
+    )
+    .toBeVisible();
   expect(saved).not.toHaveBeenCalled();
   await page.getByRole('button', { name: /保存模板正文/ }).click();
   await expect.poll(() => saved.mock.calls.length).toBe(1);
-  expect(api.sync.mock.lastCall).toEqual(['doc', 'new', next.rich_body]);
+  expect(api.sync.mock.lastCall).toEqual([
+    'doc',
+    next.modified,
+    next.rich_body,
+  ]);
 });
 
 it('keeps state and action in separate columns on small screens', async () => {

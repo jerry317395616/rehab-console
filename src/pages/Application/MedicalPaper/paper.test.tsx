@@ -27,6 +27,39 @@ const ctx = {
   watermark: '草稿',
 };
 
+it('paginates explicit Writer breaks once without extra blank or missing sheets', () => {
+  const { root, frame } = workspace();
+  const marker = '<div data-page-break="true"></div>';
+  try {
+    const html =
+      marker +
+      '<p>A</p><div></div>' +
+      marker +
+      '<p></p>' +
+      marker +
+      '<table><tr><td>B</td></tr></table>' +
+      marker +
+      '<p>C</p>' +
+      marker +
+      '<p></p>';
+    expect(paginate(root, html, ctx)).toBe(3);
+    expect(
+      Array.from(root.querySelectorAll('main'), (el) => el.textContent),
+    ).toEqual(['A', 'B', 'C']);
+    expect(root.querySelectorAll('header')).toHaveLength(2);
+    expect(
+      paginate(
+        root,
+        '<p>A</p><div data-page-break="true">保留</div><div data-page-break="false"></div><div></div><p>B</p>',
+        ctx,
+      ),
+    ).toBe(1);
+    expect(root.textContent).toContain('保留');
+  } finally {
+    frame.remove();
+  }
+});
+
 it('preserves long rich paragraphs and table cell content across numbered sheets', () => {
   const { root, frame } = workspace();
   try {

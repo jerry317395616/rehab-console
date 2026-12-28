@@ -19,6 +19,12 @@ import styles from './ChargeQueue.module.css';
 import { chargeReadError, chargeRetryNotice } from './chargeRetry';
 import type { ExecutionChargeRow } from './executionChargeService';
 import { errorMessage } from './feedback';
+import {
+  BusinessLabel,
+  labelFor,
+  type Pricing,
+  PricingBasis,
+} from './PricingBasis';
 import { get, post } from './service';
 
 type SettlementAction =
@@ -39,7 +45,7 @@ type SettlementLine = {
   price_reference?: string;
   available_return_qty: string;
 };
-type SettlementDetail = {
+type SettlementDetail = Pricing & {
   invoice: {
     name: string;
     customer: string;
@@ -263,7 +269,11 @@ export default function SettlementPanel({
           columns={[
             { title: '客户', dataIndex: 'customer' },
             { title: '入账日期', dataIndex: 'posting_date' },
-            { title: '销售价目表', dataIndex: 'selling_price_list' },
+            {
+              title: '销售价目表',
+              dataIndex: 'selling_price_list',
+              render: () => <BusinessLabel code={invoice.selling_price_list} />,
+            },
             ...(invoice.docstatus === 1
               ? [
                   {
@@ -329,7 +339,11 @@ export default function SettlementPanel({
           {
             title: '数量',
             numeric: true,
-            value: (row) => `${row.qty} ${row.uom}`,
+            value: (row) => (
+              <>
+                {row.qty} <BusinessLabel code={row.uom} />
+              </>
+            ),
           },
           {
             title: '单价',
@@ -345,7 +359,17 @@ export default function SettlementPanel({
               </strong>
             ),
           },
-          { title: '价格来源', value: (row) => row.price_reference },
+          {
+            title: '价格来源',
+            value: (row) => (
+              <PricingBasis
+                history
+                pricing={detail}
+                reference={row.price_reference}
+                list={invoice.selling_price_list}
+              />
+            ),
+          },
         ]}
       />
       {linked.length > 0 && (
@@ -692,7 +716,7 @@ export default function SettlementPanel({
                     <ProFormDigit
                       key={line.name}
                       name={['quantities', line.name]}
-                      label={`${line.item_name || line.item_code}（可退 ${line.available_return_qty} ${line.uom}）`}
+                      label={`${line.item_name || line.item_code}（可退 ${line.available_return_qty} ${labelFor(line.uom)}）`}
                       extra={`原单价 ${line.rate} ${invoice.currency}`}
                       min={0}
                       max={Number(line.available_return_qty)}

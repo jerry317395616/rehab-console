@@ -1,31 +1,6 @@
-type ReadFailure = {
-  code?: string;
-  response?: { status?: number; headers?: Record<string, unknown> };
-};
+import { type ReadFailure, transient } from '../retryReadOnce';
 
-function transient(reason: unknown) {
-  const error = reason as ReadFailure | null;
-  const status = error?.response?.status;
-  if (status != null) return [408, 502, 503, 504].includes(status);
-  return ['ERR_NETWORK', 'ECONNABORTED', 'ETIMEDOUT'].includes(
-    error?.code || '',
-  );
-}
-
-// Only the read-only get_options request is eligible. Preview and save have separate recovery.
-export async function loadChangeOptions<T>(
-  read: () => Promise<T>,
-  current: () => boolean,
-) {
-  try {
-    return await read();
-  } catch (reason) {
-    if (!current() || !transient(reason)) throw reason;
-    await new Promise((resolve) => setTimeout(resolve, 450));
-    if (!current()) throw reason;
-    return read();
-  }
-}
+export { retryReadOnce as loadChangeOptions } from '../retryReadOnce';
 
 export function changeLoadHint(reason: unknown, task: string, message: string) {
   const { code, response } = (reason as ReadFailure | null) ?? {};

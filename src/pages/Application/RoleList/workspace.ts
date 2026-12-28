@@ -59,6 +59,7 @@ export type Special = SpecialState & {
   label: string;
   active: boolean;
   expires_soon?: boolean;
+  expired?: boolean;
   can_edit: boolean;
 };
 export type Diagnosis = {
@@ -69,6 +70,7 @@ export type Diagnosis = {
   actions?: { role: string; title: string; doctype: string; notes: string[] }[];
   checks: Job[];
   special: Special[];
+  special_visibility?: 'unavailable' | 'partial' | 'full';
   scopes: { kind: string; value: string; applies?: string }[];
 };
 export type Change =

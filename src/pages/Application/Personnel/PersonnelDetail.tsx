@@ -17,6 +17,7 @@ import {
   Typography,
 } from 'antd';
 import { useState } from 'react';
+import { SpecialSummary } from '../RoleList/SpecialNotice';
 import { type Diagnosis, useData } from '../RoleList/workspace';
 import ActionEditor, { type Action, actions } from './ActionEditor';
 import s from './Center.module.css';
@@ -121,16 +122,7 @@ function Permissions({ user }: { user: string }) {
           ))
         : '暂无可检查的业务入口'}
       <h4>专项授权</h4>
-      <div>
-        {value.special
-          .filter((k) => k.active)
-          .map((k) => (
-            <Tag key={k.key}>
-              {k.label} · {k.until || '长期'}
-            </Tag>
-          ))}
-        {!value.special.some((k) => k.active) && '暂无有效专项授权'}
-      </div>
+      <SpecialSummary value={value} />
       <h4>数据范围</h4>
       <div>
         {value.scopes.map((k) => (

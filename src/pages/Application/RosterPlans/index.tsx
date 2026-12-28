@@ -133,7 +133,13 @@ export default function RosterPlans({ links = {} }: { links?: RosterLinks }) {
           setPage(last);
           return;
         }
-        setDirectory(result);
+        setDirectory({
+          ...result,
+          data: result.data.map((row) => ({
+            ...row,
+            site_today: row.site_today || options.site_today,
+          })),
+        });
         if (!result.data.length) setPane('list');
       })
       .catch((cause) => {

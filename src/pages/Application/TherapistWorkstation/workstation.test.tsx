@@ -130,6 +130,64 @@ it.each([false, true])(
   },
 );
 
+it('refreshes eligibility at the server boundary and retries only a transient read', async () => {
+  let reads = 0;
+  api.mockImplementation(async (url) => {
+    if (!url.endsWith('.detail')) throw Error('unexpected command');
+    reads++;
+    if (reads === 2) throw { response: { status: 504 } };
+    return {
+      message: {
+        task: {
+          name: 'TASK-R',
+          status: 'Accepted',
+          patient: 'P',
+          modified: 'V',
+          therapy_type: '模拟训练',
+          execution: {},
+        },
+        identity: { patient_name: '用例' },
+        own: true,
+        episode: 'EP',
+        episodes: [],
+        plans: [],
+        capabilities: {},
+        visit: { key: 'pe:V', name: 'V' },
+        arrival: { label: '已到诊', status: 'Waiting' },
+        qualification: { passed: true },
+        run: { units: [], observations: [] },
+        onsite: {
+          can_verify: true,
+          clinical_ready: true,
+          identity: true,
+          risk_check: true,
+        },
+        start_window:
+          reads === 1
+            ? { reason: '未到预约开始时间', refresh_after_ms: 350 }
+            : {},
+      },
+    };
+  });
+  const changed = vi.fn();
+  await render(
+    <ConfigProvider theme={{ token: { motion: false } }}>
+      <App>
+        <TaskDrawer name="TASK-R" onClose={vi.fn()} onChanged={changed} />
+      </App>
+    </ConfigProvider>,
+  );
+  const drawer = page.getByRole('dialog', { name: /治疗任务/ });
+  await expect
+    .element(drawer.getByText('未到预约开始时间'))
+    .toBeInTheDocument();
+  await expect
+    .element(drawer.getByRole('button', { name: '开始治疗' }))
+    .toBeVisible();
+  expect(reads).toBe(3);
+  expect(changed).not.toHaveBeenCalled();
+});
+
 it('keeps edited fields and the request id on retry, and distinguishes a saved task from a failed reload', async () => {
   await page.viewport(390, 768);
   const changed = vi.fn();

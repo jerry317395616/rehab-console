@@ -30,10 +30,18 @@ const row = {
   can_review: true,
 };
 const code = `CODE-${'X'.repeat(52)}`;
+const pricing = {
+  pricing_date: '2026-12-28',
+  price_periods: {
+    标准目录: { valid_from: '2026-12-22', valid_upto: '2026-12-31' },
+  },
+};
 const detail = {
+  ...pricing,
   invoice: {
     name: invoice,
     customer: '隔离客户甲',
+    selling_price_list: 'Standard Selling',
     total: '36.00',
     outstanding: '20.00',
     received: '16.00',
@@ -52,7 +60,7 @@ const detail = {
       name: 'LINE-2',
       item_code: code,
       qty: '2',
-      uom: '次',
+      uom: 'Nos',
       rate: '18.00',
       amount: '36.00',
       price_reference: '标准目录',
@@ -84,13 +92,15 @@ const detail = {
 };
 beforeEach(() => {
   post.mockReset().mockResolvedValue({
+    ...pricing,
     confirmation: 'PREVIEW',
     rows: [
       {
         rehab_charge_line: 'L2',
+        rehab_charge_price: '标准目录',
         item_code: code,
         qty: '2',
-        uom: '次',
+        uom: 'Nos',
         rate: 18,
         currency: 'CNY',
       },
@@ -189,6 +199,10 @@ it.each([390, 1366])(
     await page.getByRole('button', { name: '预览收费' }).click();
     const dialog = await assertRecord('确认生成收费草稿');
     await expect.element(dialog.getByText('18 CNY')).toBeVisible();
+    await expect
+      .element(dialog.getByText('价格有效期 2026-12-22 至 2026-12-31'))
+      .toBeVisible();
+    await expect.element(dialog.getByText('个', { exact: true })).toBeVisible();
     expect(post).toHaveBeenCalledTimes(1);
     expect(post).toHaveBeenCalledWith(
       'charge_billing',
@@ -201,7 +215,13 @@ it('keeps the patient, record, customer and server balances distinct when record
   await open(390);
   await page.getByRole('tab', { name: '收费记录' }).click();
   await page.getByRole('button', { name: '查看详情' }).click();
-  await expect.element(page.getByText('标准目录')).toBeVisible();
+  await expect.element(page.getByText('价格编号 标准目录')).toBeVisible();
+  await expect
+    .element(page.getByText('当前目录有效期 2026-12-22 至 2026-12-31'))
+    .toBeVisible();
+  await expect
+    .element(page.getByText('标准销售', { exact: true }).first())
+    .toBeVisible();
   const drawer = await assertRecord('执行收费核对');
   await expect.element(drawer.getByText('36.00 CNY').first()).toBeVisible();
   await drawer.getByRole('button', { name: '登记收款', exact: true }).click();
