@@ -7,6 +7,7 @@ import { Alert, Button, Popover, Spin } from 'antd';
 import { useEffect, useState } from 'react';
 import { errorMessage } from './feedback';
 import styles from './OrderDirectory.module.css';
+import { labelFor } from './PricingBasis';
 import { get, getOrderItem, type OrderItem } from './service';
 
 export function Configuration({ row }: { row: OrderItem }) {
@@ -134,7 +135,7 @@ function ChargeDetails({
         <>
           {price_list && data.can_read_prices && (
             <small>
-              {price_list} · {on_date || '当日有效价格'}
+              {labelFor(price_list)} · {on_date || '当日有效价格'}
             </small>
           )}
           {priceError && <Alert type="warning" title={priceError} />}
@@ -156,7 +157,9 @@ function ChargeDetails({
                   {[
                     fields.has('default_qty') && r.default_qty != null
                       ? String(r.default_qty) +
-                        (fields.has('uom') && r.uom ? ` ${r.uom}` : '')
+                        (fields.has('uom') && r.uom
+                          ? ` ${labelFor(r.uom)}`
+                          : '')
                       : '',
                     fields.has('quantity_mode') && r.quantity_mode
                       ? r.quantity_mode === 'Actual'

@@ -18,6 +18,7 @@ import {
 import styles from '../PatientIntake/clinical.module.css';
 import ui from '../PatientIntake/intake.module.css';
 import { PatientIdentity } from '../PatientIntake/PatientIdentity';
+import { sexLabel } from '../PatientRegistration/fields';
 import PatientEditor from '../PatientRegistration/PatientEditor';
 import * as P from '../PatientRegistration/service';
 import * as S from './service';
@@ -224,7 +225,13 @@ export default function VisitIntake({
                         ? [
                             { title: '患者姓名', dataIndex: 'patient_name' },
                             { title: '患者编号', dataIndex: 'name' },
-                            { title: '性别', dataIndex: 'sex' },
+                            {
+                              title: '性别',
+                              dataIndex: 'sex',
+                              render: (sex: unknown) =>
+                                sexLabel(sex, registrationOptions?.genders) ||
+                                '—',
+                            },
                             { title: '出生日期', dataIndex: 'dob' },
                           ]
                         : [
@@ -235,7 +242,13 @@ export default function VisitIntake({
                                   <strong>{row.patient_name}</strong>
                                   <small>{row.name}</small>
                                   <small>
-                                    {[row.sex, row.dob]
+                                    {[
+                                      sexLabel(
+                                        row.sex,
+                                        registrationOptions?.genders,
+                                      ),
+                                      row.dob,
+                                    ]
                                       .filter(Boolean)
                                       .join(' · ')}
                                   </small>

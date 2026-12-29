@@ -2,6 +2,7 @@ import { App } from 'antd';
 import { expect, it, vi } from 'vitest';
 import { page } from 'vitest/browser';
 import { render } from 'vitest-browser-react';
+import { sexLabel } from './fields';
 import PatientEditor from './PatientEditor';
 import * as S from './service';
 
@@ -70,6 +71,18 @@ async function previewPatient(report: S.Preview) {
     .toBe(true);
   return onSaved;
 }
+
+it('respects site labels and preserves unknown, missing and already localized sex values', () => {
+  expect(sexLabel('Female', [{ value: 'Female', label: '院内女' }])).toBe(
+    '院内女',
+  );
+  expect(sexLabel('Male', [{ value: 'Male', label: 'Male' }])).toBe('男');
+  expect(sexLabel('Other')).toBe('其他');
+  expect(sexLabel('女')).toBe('女');
+  expect(sexLabel('未说明')).toBe('未说明');
+  expect(sexLabel(null)).toBe('');
+  expect(sexLabel(undefined)).toBe('');
+});
 
 it.each(['', 'Male'])(
   'uses the configured gender labels in the comparison from "%s" without changing the submitted code',

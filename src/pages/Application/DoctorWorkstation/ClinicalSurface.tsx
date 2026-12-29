@@ -22,6 +22,7 @@ import { ProCard } from '@ant-design/pro-components';
 import { Drawer, type DrawerProps, type ModalProps, Tag } from 'antd';
 import type { ReactNode } from 'react';
 import { VisitIdentity } from '../PatientIntake/PatientIdentity';
+import { sexLabel } from '../PatientRegistration/fields';
 import type { Row as Visit } from '../PatientVisits/service';
 import styles from './ClinicalSurface.module.css';
 
@@ -72,7 +73,7 @@ export function PatientBar({
   extra?: ReactNode;
   label?: string;
 }) {
-  const demo = [row.sex, row.age == null ? '' : `${row.age} 岁`]
+  const demo = [sexLabel(row.sex), row.age == null ? '' : `${row.age} 岁`]
     .filter(Boolean)
     .join(' · ');
   return (

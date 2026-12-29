@@ -214,6 +214,56 @@ it('uses a group drawer on small screens and respects read-only capabilities', a
     window.innerWidth + 1,
   );
 });
+it.each([390, 1366, 1920])(
+  '收费目录在 %i px 按布局显示中文单位，保留原编码与院内单位',
+  async (width) => {
+    await page.viewport(width, 820);
+    api.getOptions.mockResolvedValue({ ...options, workspace: true });
+    api.searchPriceOptions.mockResolvedValue([]);
+    const items = [{ ...rows[0], stock_uom: 'Nos' }, rows[1]];
+    api.getItems.mockResolvedValue({
+      data: items,
+      total: items.length,
+      success: true,
+    });
+    await mount();
+    const row = page.getByRole('row').filter({ hasText: '步态训练' });
+    await expect
+      .element(
+        row.getByText(width < 1600 ? 'SF-000021 · 个' : '个', { exact: true }),
+      )
+      .toBeVisible();
+    expect(row.element().textContent).not.toContain('Nos');
+    await expect
+      .element(
+        page
+          .getByRole('row')
+          .filter({ hasText: '平衡功能训练' })
+          .getByText(width < 1600 ? 'SF-000022 · 次' : '次', { exact: true }),
+      )
+      .toBeVisible();
+    expect(items[0].stock_uom).toBe('Nos');
+  },
+);
+
+it('无单位字段读取权限时不在收费目录副标题显示单位', async () => {
+  await page.viewport(1366, 820);
+  api.getOptions.mockResolvedValue({
+    ...options,
+    item: {
+      ...rights,
+      read_fields: itemFields.filter((key) => key !== 'stock_uom'),
+    },
+    workspace: true,
+  });
+  await mount();
+  const row = page.getByRole('row').filter({ hasText: '步态训练' });
+  await expect
+    .element(row.getByText('SF-000021', { exact: true }))
+    .toBeVisible();
+  expect(row.element().textContent).not.toContain('SF-000021 · 次');
+});
+
 it('区分未建价格和指定价目表下无有效价，按完整目录统计并筛选', async () => {
   await page.viewport(1366, 768);
   api.getOptions.mockResolvedValue({

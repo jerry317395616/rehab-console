@@ -12,6 +12,7 @@ import {
 import { useEffect, useState } from 'react';
 import { errorMessage } from './feedback';
 import styles from './OrderItemCharges.module.css';
+import { labelFor } from './PricingBasis';
 import { get, type LinkOption } from './service';
 
 export function useChargeOptions(open: boolean, keyword: string) {
@@ -178,7 +179,7 @@ export default function OrderItemChargesBatch({
                     <strong>{item.label}</strong>
                     <small>
                       {item.value}
-                      {showUnit && item.uom && ` · ${item.uom}`}
+                      {showUnit && item.uom && ` · ${labelFor(item.uom)}`}
                     </small>
                   </span>
                   {linked && <Tag>已关联</Tag>}

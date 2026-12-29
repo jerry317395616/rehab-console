@@ -1,7 +1,8 @@
 import { App, ConfigProvider } from 'antd';
 import { expect, it, vi } from 'vitest';
-import { page } from 'vitest/browser';
+import { page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-react';
+import ApplicationBody from '../ApplicationBody';
 import type { Context } from '../DoctorWorkstation/service';
 import PatientCourse from './index';
 
@@ -127,18 +128,20 @@ async function load(problems = [problem], extra: Record<string, unknown> = {}) {
   await render(
     <ConfigProvider theme={{ token: { motion: false } }}>
       <App>
-        <PatientCourse
-          context={
-            {
-              context: bound,
-              visit: { row: { ...bound, kind: 'outpatient' } },
-            } as Context
-          }
-          onSelect={select}
-          patient={bound.patient}
-          encounterKey={bound.key}
-          encounterName="qa"
-        />
+        <ApplicationBody appName="rehab">
+          <PatientCourse
+            context={
+              {
+                context: bound,
+                visit: { row: { ...bound, kind: 'outpatient' } },
+              } as Context
+            }
+            onSelect={select}
+            patient={bound.patient}
+            encounterKey={bound.key}
+            encounterName="qa"
+          />
+        </ApplicationBody>
       </App>
     </ConfigProvider>,
   );
@@ -226,18 +229,21 @@ it('decomposes a long goal with a numerical baseline of zero', async () => {
   await page.getByLabelText('目标描述').fill('短期目标样例');
   await page.getByLabelText('预期达到的表现').fill('目标样例');
   await page.getByLabelText('评价方式').fill('复评样例');
-  await page.getByLabelText('目标日期').fill('2026-12-15');
   await page.getByRole('switch', { name: '记录量化指标' }).click();
   await page.getByLabelText('指标名称').fill('样例数值');
   await page.getByLabelText('计量单位').fill('米');
   await page.getByLabelText('基线值', { exact: true }).fill('0');
   await page.getByLabelText('目标值', { exact: true }).fill('8');
+  await page.getByLabelText('目标日期').fill('2026-12-16');
+  await userEvent.keyboard('{Enter}');
+  expect(save).not.toHaveBeenCalled();
   await button('保存目标').click();
   await expect
     .poll(() => save.mock.calls[0]?.[0].goal)
     .toMatchObject({
       parent: 'long',
       goal_type: 'Short Term',
+      due_on: '2026-12-16',
       metric: { label: '样例数值', unit: '米', baseline: 0, target: 8 },
     });
   expect(save.mock.calls[0]?.[0].goal).not.toHaveProperty('measure');

@@ -20,6 +20,7 @@ import {
 import { type RehabUser, statusOf } from '@/services/rehab/auth';
 import { localRoute } from '@/services/rehab/session';
 import defaultSettings from '../../../config/defaultSettings';
+import ApplicationBody from './ApplicationBody';
 import ApplicationNavigation from './ApplicationNavigation';
 import navigationStyles from './ApplicationNavigation.module.css';
 import ChargeCatalog from './ChargeCatalog';
@@ -383,7 +384,8 @@ function Application({ appName, user }: { appName: string; user: RehabUser }) {
           loading ? { spinning: true, description: '正在读取应用模块' } : false
         }
       >
-        <div
+        <ApplicationBody
+          appName={appName}
           ref={directory}
           className={
             fullHeight ? navigationStyles.transparent : navigationStyles.content
@@ -746,7 +748,7 @@ function Application({ appName, user }: { appName: string; user: RehabUser }) {
                 </Empty>
               </ProCard>
             ))}
-        </div>
+        </ApplicationBody>
       </PageContainer>
       <Drawer
         open={summaryOpen}

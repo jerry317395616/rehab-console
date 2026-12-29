@@ -32,6 +32,7 @@ import {
   ClinicalTitle,
 } from '../PatientIntake/ClinicalSection';
 import { PatientIdentity } from '../PatientIntake/PatientIdentity';
+import { sexLabel } from '../PatientRegistration/fields';
 import DeviceCapture, { pendingCapture } from './DeviceCapture';
 import { activeSelf, SelfReview } from './SelfReview';
 import * as S from './service';
@@ -517,7 +518,7 @@ function AssessmentForm({
         <Tag>{S.stages[task.stage] || task.stage}</Tag>
         <span>{S.visitCaption(data)}</span>
         <span>
-          {identity.sex}{' '}
+          {sexLabel(identity.sex)}{' '}
           {identity.age != null ? String(identity.age) + ' 岁' : ''}
         </span>
         <small>评估任务 {task.name}</small>

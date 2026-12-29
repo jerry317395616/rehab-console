@@ -2,6 +2,7 @@ import { UserOutlined } from '@ant-design/icons';
 import { Tag } from 'antd';
 import type { ReactNode } from 'react';
 import ui from '../Evaluation.module.css';
+import { sexLabel } from '../PatientRegistration/fields';
 import type { Context } from './service';
 
 export default function AssessmentHeader({
@@ -22,7 +23,7 @@ export default function AssessmentHeader({
             <Tag color="cyan">
               {visit.kind === 'inpatient' ? '住院' : '门诊'}
             </Tag>
-            {visit.sex && <span>{visit.sex}</span>}
+            {visit.sex && <span>{sexLabel(visit.sex)}</span>}
             {visit.age != null && <span>{visit.age} 岁</span>}
           </div>
           <small>患者编号 {visit.patient}</small>

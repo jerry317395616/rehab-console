@@ -33,6 +33,7 @@ import {
 import { useEffect, useRef, useState } from 'react';
 import { errorMessage } from '../ChargeCatalog/feedback';
 import { post } from '../ChargeCatalog/service';
+import { sexLabel } from '../PatientRegistration/fields';
 import type { Choice, Options, Row } from '../PatientVisits/service';
 import { ClinicalTitle } from './ClinicalSection';
 import type { Flow } from './QueueActions';
@@ -77,11 +78,6 @@ const title = {
   arrive: '扫码签到',
   register: '自助预登记',
   screen: '门诊叫号屏',
-};
-const gender: Record<string, string> = {
-  Female: '女',
-  Male: '男',
-  Other: '其他',
 };
 
 function Pass({
@@ -370,8 +366,7 @@ function Handle({
           {detail && (
             <span>
               {' '}
-              · {gender[detail.profile.sex] || detail.profile.sex} ·{' '}
-              {detail.profile.dob}
+              · {sexLabel(detail.profile.sex)} · {detail.profile.dob}
             </span>
           )}
         </div>

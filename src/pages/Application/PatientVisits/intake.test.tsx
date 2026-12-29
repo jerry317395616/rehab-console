@@ -47,7 +47,7 @@ function backend(withVisit: boolean) {
         });
         return {
           message: {
-            data: [{ name: 'P17', patient_name: '示例患者' }],
+            data: [{ name: 'P17', patient_name: '示例患者', sex: 'Male' }],
             total: 1,
             success: true,
           },
@@ -95,6 +95,9 @@ async function selectExistingPatient() {
   await page.getByRole('button', { name: '登记就诊' }).click();
   await page.getByRole('searchbox', { name: '查找患者' }).fill('13700001111');
   await page.getByRole('button', { name: '查找患者' }).click();
+  const result = page.getByRole('row').filter({ hasText: 'P17' });
+  await expect.element(result.getByText('男', { exact: true })).toBeVisible();
+  expect(result.element().textContent).not.toContain('Male');
   await page.getByRole('button', { name: '选择患者' }).click();
 }
 

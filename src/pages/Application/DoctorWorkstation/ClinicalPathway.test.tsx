@@ -2,6 +2,7 @@ import { App, ConfigProvider } from 'antd';
 import { expect, it, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-react';
+import ApplicationBody from '../ApplicationBody';
 import ClinicalPathway from './ClinicalPathway';
 import type { ListedOrder } from './OrderTables';
 import type { Pathway } from './pathway';
@@ -170,19 +171,21 @@ async function start(overrides: Record<string, unknown> = {}, edit = true) {
   await render(
     <ConfigProvider theme={{ token: { motion: false } }}>
       <App>
-        <ClinicalPathway
-          context={context}
-          orders={[order]}
-          pending={false}
-          locked={false}
-          selectEpisode={vi.fn()}
-          onGoals={vi.fn()}
-          onJump={jump}
-          onActivity={vi.fn()}
-          onAssess={assess}
-          onRefresh={refresh}
-          onOpen={vi.fn()}
-        />
+        <ApplicationBody appName="rehab">
+          <ClinicalPathway
+            context={context}
+            orders={[order]}
+            pending={false}
+            locked={false}
+            selectEpisode={vi.fn()}
+            onGoals={vi.fn()}
+            onJump={jump}
+            onActivity={vi.fn()}
+            onAssess={assess}
+            onRefresh={refresh}
+            onOpen={vi.fn()}
+          />
+        </ApplicationBody>
       </App>
     </ConfigProvider>,
   );
@@ -401,7 +404,7 @@ it('distinguishes an unreadable section from visible appointment and execution r
   await expect.element(page.getByText(/测试治疗师/)).toBeVisible();
   await expect.element(page.getByText('已提交示例')).toBeVisible();
 });
-it('records the goal observation with its current interim source and hospital time', async () => {
+it('confirms hospital time with Enter and saves a goal only from the save button', async () => {
   change.mockResolvedValueOnce({ name: 'g' });
   await start(withReview);
   await step('中期评估').click();
@@ -411,8 +414,19 @@ it('records the goal observation with its current interim source and hospital ti
   await page.getByLabelText('实际评价发现').fill('隔离发现');
   await page.getByLabelText('未完全达成原因').fill('隔离原因');
   await page.getByLabelText('后续建议').fill('隔离建议');
-  await button('保存目标评价').click();
+  const observed = page.getByLabelText('实际评价时间（医院时间）');
+  const save = button('保存目标评价').element() as HTMLButtonElement;
+  const activation = vi.fn();
+  save.addEventListener('click', activation);
+  await observed.fill('2026-12-15 09:55:13');
+  await userEvent.keyboard('{Enter}');
+  await expect.element(observed).toHaveValue('2026-12-15 09:55:13');
+  expect(activation).not.toHaveBeenCalled();
+  expect(change).not.toHaveBeenCalled();
+  save.focus();
+  await userEvent.keyboard('{Enter}');
   await expect.poll(() => change.mock.calls.length, { timeout: 3000 }).toBe(1);
+  expect(activation).toHaveBeenCalledTimes(1);
   expect(change.mock.calls[0][1]).toMatchObject({
     ...bound,
     episode: 'ep',
@@ -422,7 +436,7 @@ it('records the goal observation with its current interim source and hospital ti
     evaluation: {
       outcome: 'Partially Achieved',
       assessment: 'report',
-      observed_at: '2026-12-15 10:00:00',
+      observed_at: '2026-12-15 09:55:13',
       observation: '隔离发现',
       reason: '隔离原因',
       recommendations: '隔离建议',

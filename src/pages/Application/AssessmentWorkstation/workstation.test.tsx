@@ -38,6 +38,8 @@ const workspace = {
   identity: {
     name: 'P-01',
     patient_name: '用例患者',
+    sex: 'Female',
+    age: 0,
     scope_label: '本次门诊接诊',
   },
   timezone: 'Asia/Shanghai',
@@ -187,6 +189,7 @@ it.each([414, 1366])(
     });
     await render(<AssessmentWorkstation />);
     await page.getByRole('button', { name: '打开评估' }).click();
+    await expect.element(page.getByText('女 0 岁')).toBeVisible();
     if (mobile) {
       await page.getByRole('button', { name: '定位未答', exact: true }).click();
       await page.getByRole('button', { name: '0 分', exact: true }).click();
@@ -229,6 +232,8 @@ it.each([414, 1366])(
     await expect.element(archive.getByText('活动量表 · 初评')).toBeVisible();
     await page.getByRole('button', { name: '确认提交' }).click();
     await expect.element(page.getByText('评估已提交')).toBeVisible();
+    await expect.element(page.getByText('女 0 岁')).toBeVisible();
+    expect(workspace.identity.sex).toBe('Female');
     expect(mutations).toHaveLength(2);
     expect(mutations[1]).toMatchObject({
       expected_modified: 'v2',

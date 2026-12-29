@@ -16,6 +16,7 @@ import {
 } from 'antd';
 import { type ReactNode, useCallback, useEffect, useState } from 'react';
 import { errorMessage } from '../ChargeCatalog/feedback';
+import { sexLabel } from '../PatientRegistration/fields';
 import { visitLabel } from '../PatientVisits/service';
 import { formatVisitTime } from '../PatientVisits/visitTime';
 import { dialogProps, SurfaceTitle } from './ClinicalSurface';
@@ -351,7 +352,7 @@ export default function PatientPicker({
                         <Typography.Text type="secondary">
                           {[
                             row.patient,
-                            row.sex,
+                            sexLabel(row.sex),
                             row.age == null ? '' : `${row.age} 岁`,
                           ]
                             .filter(Boolean)

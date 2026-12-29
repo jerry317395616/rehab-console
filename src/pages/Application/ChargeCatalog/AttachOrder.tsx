@@ -8,6 +8,7 @@ import { Alert, App, Button, Descriptions, Form, Modal, Space } from 'antd';
 import { useRef, useState } from 'react';
 import s from './ChargeCatalog.module.css';
 import { errorMessage } from './feedback';
+import { labelFor } from './PricingBasis';
 import { getOrderItem, getOrderItems, post } from './service';
 
 const fields = [
@@ -167,7 +168,9 @@ export default function AttachOrder({
             <Alert
               showIcon
               type="info"
-              title={[label, code, unit].filter(Boolean).join(' · ')}
+              title={[label, code, unit && labelFor(unit)]
+                .filter(Boolean)
+                .join(' · ')}
               description="新增一条启用的收费明细，已有明细保留。已冻结的临床医嘱不变。"
             />
             {error && <Alert type="error" showIcon title={error} />}
@@ -257,7 +260,8 @@ export default function AttachOrder({
                       ready.values.quantity_mode === 'Actual'
                         ? '按实际数量'
                         : '固定数量',
-                      String(ready.values.default_qty) + (unit || ''),
+                      String(ready.values.default_qty) +
+                        (unit ? labelFor(unit) : ''),
                     ].join(' · '),
                   },
                   {

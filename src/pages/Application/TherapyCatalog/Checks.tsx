@@ -21,6 +21,7 @@ import {
 } from 'antd';
 import dayjs from 'dayjs';
 import { useEffect, useRef, useState } from 'react';
+import { labelFor } from '../ChargeCatalog/PricingBasis';
 import { get, searchPriceOptions } from '../ChargeCatalog/service';
 import s from './Center.module.css';
 import {
@@ -227,13 +228,14 @@ export function ChargeLines({
                   </span>
                   <span>
                     {line.quantity_mode === 'Actual' ? '据实 · 默认' : '固定'}{' '}
-                    {line.default_qty} {line.uom}
+                    {line.default_qty} {line.uom && labelFor(line.uom)}
                   </span>
                   {line.issue ? (
                     <span className={s.warn}>{line.issue}</span>
                   ) : line.price.status === 'priced' ? (
                     <b>
-                      {line.price.currency} {line.price.amount} / {line.uom}
+                      {line.price.currency} {line.price.amount} /{' '}
+                      {labelFor(line.uom)}
                     </b>
                   ) : (
                     <span className={s.muted}>

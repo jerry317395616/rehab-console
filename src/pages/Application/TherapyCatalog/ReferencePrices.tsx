@@ -2,6 +2,7 @@ import { AccountBookOutlined, ReloadOutlined } from '@ant-design/icons';
 import { type ProColumns, ProTable } from '@ant-design/pro-components';
 import { Alert, Button, Empty, Select, Space, Tag, Typography } from 'antd';
 import { useEffect, useId, useState } from 'react';
+import { labelFor } from '../ChargeCatalog/PricingBasis';
 import {
   get,
   type LinkOption,
@@ -107,7 +108,7 @@ export default function ReferencePrices({ name }: { name: string }) {
           )}
           {row.default_qty != null && (
             <span>
-              {row.default_qty} {row.uom}
+              {row.default_qty} {row.uom && labelFor(row.uom)}
             </span>
           )}
         </Space>

@@ -45,7 +45,7 @@ import { periodColors, periods } from './ChargeChecks';
 import ChargeExchange from './ChargeExchange';
 import { errorMessage } from './feedback';
 import ItemEditor, { type ItemEditorState } from './ItemEditor';
-import { BusinessLabel } from './PricingBasis';
+import { BusinessLabel, labelFor } from './PricingBasis';
 import {
   type ChargeItem,
   type ChargeOptions,
@@ -325,8 +325,11 @@ export default function ChargeCatalog({
           {row.item_name && (
             <small className={styles.itemCode} title={row.item_group}>
               {row.name}
-              {options?.workspace && !screens.xxl && row.stock_uom
-                ? ` · ${row.stock_uom}`
+              {options?.workspace &&
+              !screens.xxl &&
+              readable.has('stock_uom') &&
+              row.stock_uom
+                ? ` · ${labelFor(row.stock_uom)}`
                 : ''}
             </small>
           )}
@@ -360,7 +363,16 @@ export default function ChargeCatalog({
     ...(readable.has('stock_uom') &&
     !compact &&
     (!options?.workspace || screens.xxl)
-      ? [{ title: '计价单位', dataIndex: 'stock_uom', width: 90 }]
+      ? [
+          {
+            title: '计价单位',
+            dataIndex: 'stock_uom',
+            width: 90,
+            render: (_: unknown, row: ChargeItem) => (
+              <BusinessLabel code={row.stock_uom} />
+            ),
+          },
+        ]
       : []),
     ...(canQuote && priceList
       ? [

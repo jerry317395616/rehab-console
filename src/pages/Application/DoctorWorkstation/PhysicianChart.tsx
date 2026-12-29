@@ -33,6 +33,7 @@ import { errorMessage } from '../ChargeCatalog/feedback';
 import { MedicalPaper } from '../MedicalPaper';
 import MedicalTemplates from '../MedicalTemplates';
 import PatientOutcome from '../PatientOutcome';
+import { sexLabel } from '../PatientRegistration/fields';
 import { formatVisitTime } from '../PatientVisits/visitTime';
 import css from './Chart.module.css';
 import { confirmProps } from './ClinicalSurface';
@@ -64,7 +65,7 @@ const emptyDraft = (identity: S.Base): S.Draft => ({
 function details(v: S.Base) {
   return [
     v.patient_name,
-    v.sex,
+    sexLabel(v.sex),
     v.age != null ? `${v.age} 岁` : '',
     v.kind === 'inpatient' ? '住院' : '门诊',
     v.date?.slice(0, 10),

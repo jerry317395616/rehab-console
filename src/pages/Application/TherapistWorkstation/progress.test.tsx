@@ -238,6 +238,54 @@ it('requires a reason to mark a missed call and checks both arrival and task ver
     },
   });
 });
+it('displays old combined warnings without changing the stored receipt', async () => {
+  const delay = '实际结束超出排定时段，须复核执行偏差；原始时间保留。';
+  const recorded =
+    '本人补录实际结束时间；实际发生与录入时间分别保留，须按院内规则复核。';
+  const ended = {
+    ...execution,
+    status: 'Ended',
+    actual_end: detail.now,
+    clinical_notice: `${delay}；${recorded}`,
+  };
+  responses({
+    ...detail,
+    task: { ...task, status: 'Completed' },
+    run: { ...run, execution: ended, can_record: false },
+  });
+  await mount();
+  await expect
+    .element(drawer().getByText(delay + recorded, { exact: true }))
+    .toBeVisible();
+  expect(ended.clinical_notice).toBe(`${delay}；${recorded}`);
+  expect(api).toHaveBeenCalledOnce();
+});
+it('keeps original precautions and allergy information on separate labelled lines', async () => {
+  responses({
+    ...detail,
+    episode: 'EP',
+    run: { units: [], observations: [] },
+    onsite: {
+      can_verify: true,
+      clinical_ready: true,
+      identity: { name: 'I-1' },
+      risk: {
+        precautions: '用例说明；请核实。',
+        allergies: '模拟资料待核实',
+        checks: [{ key: 'A', label: '用例核验' }],
+      },
+    },
+  });
+  await mount();
+  await button('核对治疗风险').click();
+  await expect
+    .element(drawer().getByText('注意事项 用例说明；请核实。', { exact: true }))
+    .toBeVisible();
+  await expect
+    .element(drawer().getByText('过敏信息 模拟资料待核实', { exact: true }))
+    .toBeVisible();
+  expect(api).toHaveBeenCalledOnce();
+});
 it('displays reviewed interruption without enabling billing or resubmission', async () => {
   responses({
     ...detail,

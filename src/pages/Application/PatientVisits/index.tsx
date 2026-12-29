@@ -59,6 +59,7 @@ import {
   PatientIdentity,
   VisitIdentity,
 } from '../PatientIntake/PatientIdentity';
+import { sexLabel } from '../PatientRegistration/fields';
 import { CompletionChecks, canConfirm } from './CompletionChecks';
 import IntakeAdvice from './IntakeAdvice';
 import * as S from './service';
@@ -1473,7 +1474,11 @@ export default function PatientVisits({
                         dataSource={selected.row}
                         columns={[
                           { title: '患者编号', dataIndex: 'patient' },
-                          { title: '性别', dataIndex: 'sex' },
+                          {
+                            title: '性别',
+                            dataIndex: 'sex',
+                            render: (_, row) => sexLabel(row.sex) || '—',
+                          },
                           {
                             title: '年龄',
                             render: () =>

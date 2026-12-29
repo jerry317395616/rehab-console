@@ -1,14 +1,25 @@
 import type { Change, Options } from './service';
 
+const sexLabels = new Map([
+  ['Female', '女'],
+  ['Male', '男'],
+  ['Other', '其他'],
+]);
+
+// Some clinical screens receive only the stored code, without the site's options.
+export function sexLabel(code: unknown, genders?: Options['genders']) {
+  if (typeof code !== 'string' || !code) return '';
+  const label = genders?.find((option) => option.value === code)?.label;
+  return label && label !== code ? label : (sexLabels.get(code) ?? code);
+}
+
 export function displayChanges(changes: Change[], genders: Options['genders']) {
-  const genderLabel = (value: string) =>
-    genders.find((option) => option.value === value)?.label || value;
   return changes.map((change) =>
     change.field === 'sex'
       ? {
           ...change,
-          before: genderLabel(change.before),
-          after: genderLabel(change.after),
+          before: sexLabel(change.before, genders),
+          after: sexLabel(change.after, genders),
         }
       : change,
   );

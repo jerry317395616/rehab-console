@@ -32,7 +32,7 @@ import IntakePanel from '../PatientIntake/IntakePanel';
 import ui from '../PatientIntake/intake.module.css';
 import { PatientIdentity } from '../PatientIntake/PatientIdentity';
 import PatientVisits from '../PatientVisits';
-import { columns, displayChanges, labels } from './fields';
+import { columns, displayChanges, labels, sexLabel } from './fields';
 import PatientEditor, { type RegistrationEditContext } from './PatientEditor';
 import * as S from './service';
 
@@ -130,9 +130,7 @@ export default function PatientRegistration({
     .filter(Boolean)
     .join('／');
   function demographics(row: S.Patient) {
-    const sex =
-      opts?.genders.find((gender) => gender.value === row.sex)?.label ||
-      row.sex;
+    const sex = sexLabel(row.sex, opts?.genders);
     return [
       showSex && (sex || '未记录'),
       showAge && (row.age == null ? '未记录' : `${row.age}岁`),
@@ -146,7 +144,7 @@ export default function PatientRegistration({
       dataSource={{
         ...row,
         ...revealed,
-        sex: opts?.genders.find((g) => g.value === row.sex)?.label || row.sex,
+        sex: sexLabel(row.sex, opts?.genders),
       }}
       columns={keys.filter(read).map((k) => ({
         title: labels[k],

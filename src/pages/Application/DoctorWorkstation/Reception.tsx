@@ -30,6 +30,7 @@ import dayjs from 'dayjs';
 import { useEffect, useRef, useState } from 'react';
 import { errorMessage } from '../ChargeCatalog/feedback';
 import QueueActions from '../PatientIntake/QueueActions';
+import { sexLabel } from '../PatientRegistration/fields';
 import {
   states as nativeStates,
   receptionLabels,
@@ -243,7 +244,8 @@ function columnSet(
             <div className={css.name}>
               <strong>{r.patient_name}</strong>
               <span>
-                {r.sex || '—'} · {r.age == null ? '年龄未知' : `${r.age} 岁`}
+                {sexLabel(r.sex) || '—'} ·{' '}
+                {r.age == null ? '年龄未知' : `${r.age} 岁`}
               </span>
             </div>
             <small>

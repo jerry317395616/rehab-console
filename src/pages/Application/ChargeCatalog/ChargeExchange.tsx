@@ -37,6 +37,7 @@ import { useRef, useState } from 'react';
 import s from './ChargeCatalog.module.css';
 import type { Preview, ReviewRow } from './ChargeChecks';
 import { errorMessage } from './feedback';
+import { BusinessLabel, labelFor } from './PricingBasis';
 import { type ChargeOptions, post } from './service';
 
 const modes = {
@@ -323,7 +324,8 @@ export default function ChargeExchange({
                     {
                       title: '价目表 / 分组',
                       hideInTable: mode === 'codes',
-                      render: (_, r) => r.price_list || r.group || '—',
+                      render: (_, r) =>
+                        r.price_list ? labelFor(r.price_list) : r.group || '—',
                     },
                     {
                       title: mode === 'codes' ? '变更前后' : '价格 / 单位',
@@ -332,7 +334,8 @@ export default function ChargeExchange({
                         (r.rate != null ? (
                           <>
                             {r.old_rate != null && <>{r.old_rate} → </>}
-                            <b>{r.rate}</b> {r.currency} / {r.unit}
+                            <b>{r.rate}</b> {r.currency} /{' '}
+                            <BusinessLabel code={r.unit} />
                           </>
                         ) : r.error ? (
                           '—'

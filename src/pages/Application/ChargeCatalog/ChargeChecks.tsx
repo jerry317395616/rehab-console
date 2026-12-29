@@ -23,6 +23,7 @@ import {
 import { useEffect, useState } from 'react';
 import s from './ChargeCatalog.module.css';
 import { errorMessage } from './feedback';
+import { labelFor } from './PricingBasis';
 import { type ChargeItem, get, searchPriceOptions } from './service';
 
 export const codes = [
@@ -164,7 +165,7 @@ export function InitialPrice({
           />
           <ProFormDigit
             name="price_list_rate"
-            label={`单价 / ${unit}`}
+            label={`单价 / ${labelFor(unit)}`}
             min={0}
             rules={[{ required: true, message: '请明确填写价格' }]}
           />
@@ -213,9 +214,9 @@ export function Review({
     收费项目: row.label,
     收费编码: '保存后自动生成',
     项目分组: row.group,
-    计价单位: row.unit,
+    计价单位: row.unit && labelFor(row.unit),
     状态: values.disabled ? '停用' : '启用',
-    销售价目表: row.price_list,
+    销售价目表: row.price_list && labelFor(row.price_list),
     价格: row.rate != null ? `${row.rate} ${row.currency}` : '待定价',
     有效期: row.start && `${row.start} 至 ${row.end || '长期'}`,
     价格依据: values.note,
@@ -292,14 +293,16 @@ export function Summary({
       <div className={s.summary}>
         <div>
           <small>核价条件</small>
-          <strong>{scope.priceList || '未选价目表'}</strong>
+          <strong>
+            {scope.priceList ? labelFor(scope.priceList) : '未选价目表'}
+          </strong>
           <small>{scope.onDate || '医院当天'}</small>
         </div>
         <div>
           <small>目录单价</small>
           <strong>
             {price?.amount != null
-              ? `${price.amount} ${price.currency} / ${price.uom}`
+              ? `${price.amount} ${price.currency} / ${labelFor(price.uom)}`
               : '—'}
           </strong>
           {price?.period && (
@@ -430,7 +433,10 @@ export function Relations({
               ),
             },
             { title: '来源', render: (_, r) => r.scheme || '直接关联' },
-            { title: '数量', render: (_, r) => `${r.default_qty} ${r.uom}` },
+            {
+              title: '数量',
+              render: (_, r) => `${r.default_qty} ${labelFor(r.uom)}`,
+            },
             {
               title: '数量规则',
               render: (_, r) =>

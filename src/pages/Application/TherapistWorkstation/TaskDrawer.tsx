@@ -21,6 +21,7 @@ import {
   Button,
   Col,
   Drawer,
+  Flex,
   Form,
   Select,
   Space,
@@ -49,6 +50,7 @@ import {
 } from './service';
 import { ProgressStrip, Receipt, RunningTime } from './TaskProgress';
 import { useInterruptionReceivers } from './useInterruptionReceivers';
+import ui from './Workstation.module.css';
 
 const titles = {
   ...arrivalActions,
@@ -689,7 +691,12 @@ export default function TaskDrawer({
               </ClinicalSection>
             )}
             {run?.clinical_notice && (
-              <Alert type="warning" showIcon title={run.clinical_notice} />
+              <Alert
+                type="warning"
+                showIcon
+                // Old receipts joined complete sentences with an extra separator.
+                title={run.clinical_notice.replaceAll('。；', '。')}
+              />
             )}
             {content.run.observations?.length > 0 && (
               <Space orientation="vertical">
@@ -1054,9 +1061,22 @@ function ModeForm({
                 type="info"
                 showIcon
                 title="注意事项和过敏信息"
-                description={[risks.precautions, risks.allergies]
-                  .filter(Boolean)
-                  .join('；')}
+                description={
+                  <Flex vertical gap={4} className={ui.details}>
+                    {risks.precautions && (
+                      <div>
+                        <Typography.Text strong>注意事项</Typography.Text>{' '}
+                        {risks.precautions}
+                      </div>
+                    )}
+                    {risks.allergies && (
+                      <div>
+                        <Typography.Text strong>过敏信息</Typography.Text>{' '}
+                        {risks.allergies}
+                      </div>
+                    )}
+                  </Flex>
+                }
               />
             )}
             <ProFormCheckbox.Group

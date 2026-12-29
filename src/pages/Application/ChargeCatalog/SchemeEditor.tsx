@@ -17,6 +17,7 @@ import { responsiveColumns } from '../OpsWorkspace';
 import opsStyles from '../OpsWorkspace.module.css';
 import EffectiveEndDate from './EffectiveEndDate';
 import { errorMessage } from './feedback';
+import { labelFor } from './PricingBasis';
 import {
   type ChargeLine,
   getScheme,
@@ -153,7 +154,7 @@ export default function SchemeEditor({
       editable: false,
       width: 100,
       render: (_, row) =>
-        unitByItem.current.get(row.item_code || '') || row.uom,
+        labelFor(unitByItem.current.get(row.item_code || '') || row.uom),
     },
     {
       title: '默认数量',

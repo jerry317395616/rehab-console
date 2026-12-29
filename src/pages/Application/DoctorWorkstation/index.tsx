@@ -43,6 +43,7 @@ import { errorMessage } from '../ChargeCatalog/feedback';
 import { pending as outpatientPending } from '../Followup/outpatient';
 import { inbox } from '../Followup/service';
 import PatientOutcome from '../PatientOutcome';
+import { sexLabel } from '../PatientRegistration/fields';
 import { visitLabel } from '../PatientVisits/service';
 import panel from '../QueueWorkspace.module.css';
 import type { ScoreDetails } from '../ScaleBank/service';
@@ -1107,7 +1108,7 @@ export default function DoctorWorkstation({
                     )}
                   </div>
                   <span>
-                    {patient.sex || '—'} · {patient.age ?? '—'} 岁
+                    {sexLabel(patient.sex) || '—'} · {patient.age ?? '—'} 岁
                   </span>
                 </div>
               </div>

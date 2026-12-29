@@ -30,6 +30,7 @@ import styles from './OrderItemCharges.module.css';
 import OrderItemChargesBatch, {
   useChargeOptions,
 } from './OrderItemChargesBatch';
+import { labelFor } from './PricingBasis';
 import {
   type DirectCharge,
   get,
@@ -98,7 +99,7 @@ function ChargePicker({
             <strong>{data.label}</strong>
             <small>
               {data.value}
-              {showUnit && data.uom && ` · ${data.uom}`}
+              {showUnit && data.uom && ` · ${labelFor(data.uom)}`}
             </small>
           </span>
           {data.disabled && <span className={styles.muted}>已关联</span>}
@@ -434,7 +435,7 @@ export default forwardRef<ChargesHandle, Props>(function OrderItemCharges(
                     <small>{row.item_code}</small>
                   )}
                 {showUnit && row.uom && !visible.has('default_qty') && (
-                  <small>计价单位 · {row.uom}</small>
+                  <small>计价单位 · {labelFor(row.uom)}</small>
                 )}
               </div>
               {showEnabled &&
@@ -504,7 +505,7 @@ export default forwardRef<ChargesHandle, Props>(function OrderItemCharges(
                       value={
                         row.default_qty == null ? null : Number(row.default_qty)
                       }
-                      suffix={showUnit && row.uom}
+                      suffix={showUnit && row.uom && labelFor(row.uom)}
                       status={invalid ? 'error' : undefined}
                       aria-invalid={invalid}
                       onChange={(value) =>
@@ -513,7 +514,8 @@ export default forwardRef<ChargesHandle, Props>(function OrderItemCharges(
                     />
                   ) : (
                     <strong>
-                      {row.default_qty ?? '—'} {showUnit && row.uom}
+                      {row.default_qty ?? '—'}{' '}
+                      {showUnit && row.uom && labelFor(row.uom)}
                     </strong>
                   )}
                   {invalid && (
